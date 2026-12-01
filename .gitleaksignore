@@ -53,3 +53,7 @@ a0f9b17f499e0c3a2c8fdc8d8a8b1d4dad8eba07:scripts/checks/redact-logs.sh:generic-a
 # token beside a long string. Recorded rather than rewriting history, per the
 # entry above. (The string itself is not quoted here: quoting it re-triggers.)
 216d2f152ec4a05a1dfc3c79e4f8086c96783828:apps/bothy-settings/checks/test_rotation.py:generic-api-key:96
+
+# The test_rotation.py fixture reviewed above, under main's squash commit: an
+# invented value in a test of secret rotation. Reviewed 2026-12-01.
+b19d27351b99a8a983e2a2cf51d723b78b6bba07:apps/bothy-settings/checks/test_rotation.py:generic-api-key:96
