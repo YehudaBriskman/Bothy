@@ -1,65 +1,42 @@
-import { useState, type MouseEvent } from 'react';
+import { useId, useState, type MouseEvent } from 'react';
 import { Tooltip } from './Tooltip';
 
-// The Bothy mark.
+// The Bothy mark: the Cube, an isometric box with a B on each visible side and a lit lid.
 //
-// A bothy is a small hut in the Scottish hills left unlocked for whoever needs
-// shelter - which is what this box is: one machine quietly holding everything,
-// open to anyone on the tailnet. The mark is that hut with the door open and the
-// light on, and the lit doorway is the only coloured part, so the logo says the
-// same thing the page does: something is running in there.
+// public/favicon.svg is the source of its geometry (the tab, the manifest and the home screen all show it); the four
+// paths below are copies, held identical by checks/mark-geometry.mjs. This rendering differs in paint only: the
+// faces take `currentColor` and the lid takes `--accent`, so the one place the app shows the mark - a large, faint
+// watermark in the Files empty state (pages/files/Editor.tsx) - works in every theme. The Bs are cut out of the
+// faces with a mask, so whatever is behind the mark shows through them.
 //
-// THIS IS THE OUTLINE RENDERING, AND IT IS NOT THE SOURCE OF THE MARK'S
-// GEOMETRY. public/favicon.svg is - it is what the browser tab, the PWA
-// manifest and the iOS home screen all show, and the repo-root
-// scripts/gen-icons.py rasterises it (and its 0.72-scale sibling
-// icon-maskable.svg) into all four PNGs. This component is a SECOND, deliberate
-// rendering of the same mark for a different job, and its coordinates differ
-// from the favicon's on purpose:
-//
-//   · favicon.svg is a SOLID silhouette on a dark tile, in three hard colours,
-//     drawn to survive 16 device pixels in a tab strip and an OS launcher,
-//     where a 2px stroke fills in and a thin outline disappears;
-//   · this is a 2px `currentColor` OUTLINE with the door on `--accent`, for the
-//     one place in this app that shows the mark - a 72px watermark at 13%
-//     opacity in the Files empty state (pages/files/Editor.tsx). It has to work
-//     in seven themes, which a fixed-colour silhouette cannot, and at 13% a
-//     filled mark is a grey slab rather than a drawing.
-//
-// The lockup in the topbar carries NO mark at all - see .brand-wordmark in
-// index.css, 2026-08-18.
-//
-// Neither rendering derives from the other; an inward offset of one does not
-// produce the other, and the roof pitches genuinely differ. What they must
-// share - the 24-unit box, the apex at (12, 4.2), a door centred on x=12 and
-// standing on that rendering's own ground line, a semicircular arch, exactly one
-// accent element, left-right symmetry - is asserted by checks/mark-geometry.mjs,
-// which also pins the differences that are allowed, so that moving a coordinate
-// here fails the suite until the difference is re-declared there and in
-// docs/brand/foundations/logo-and-app-icons.md.
+// The lockup in the topbar carries NO mark - see .brand-wordmark in index.css.
+const LID = 'M32 6L56 18L32 30L8 18Z';
+const LEFT = 'M8 18L32 30V58L8 46Z';
+const RIGHT = 'M32 30L56 18V46L32 58Z';
+const LETTER = 'M4 4H12.97A4.83 4.83 0 0 1 12.97 13.66H13.33A5.67 5.67 0 0 1 13.33 25H4ZM9 7.6H10.67A2.13 2.13 0 0 1 10.67 11.86H9ZM9 15.46H11.03A2.97 2.97 0 0 1 11.03 21.4H9Z';
 
 export function BothyMark({ size = 20 }: { size?: number }) {
+  const cut = useId();
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="0 0 64 64"
       aria-hidden="true"
       focusable="false"
       className="brand-svg"
     >
-      <g
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M2.4 11.6 L12 4.2 L21.6 11.6" />
-        <path d="M5.6 10.6 V20.4 H18.4 V10.6" />
+      <mask id={cut} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+        <rect width="64" height="64" fill="white" />
+        <path fill="black" fillRule="evenodd" transform="matrix(1 .5 0 1 8 18)" d={LETTER} />
+        <path fill="black" fillRule="evenodd" transform="matrix(1 -.5 0 1 32 30)" d={LETTER} />
+      </mask>
+      <g fill="currentColor" mask={`url(#${cut})`}>
+        <path d={LEFT} />
+        <path d={RIGHT} opacity=".72" />
       </g>
-      {/* The one coloured element in the whole mark. */}
-      <path className="brand-door" d="M10.15 20.4 V15.3 a1.85 1.85 0 0 1 3.7 0 V20.4 Z" />
+      {/* The one accented element in the whole mark. */}
+      <path className="brand-lid" d={LID} />
     </svg>
   );
 }

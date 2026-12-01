@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/testkit"
+	"github.com/BothyBox/bothy/cli/internal/testkit"
 )
 
 const rawMeta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"raw","version":"0"},"io.modelcontextprotocol/clientCapabilities":{}}`

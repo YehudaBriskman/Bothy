@@ -13,7 +13,7 @@ import (
 	"io/fs"
 	"path"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/stackgen"
+	"github.com/BothyBox/bothy/cli/internal/stackgen"
 )
 
 //go:generate go run ../../cmd/stackgen -repo ../../.. -out .

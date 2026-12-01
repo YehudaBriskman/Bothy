@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/api"
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/render"
-	"github.com/YehudaBriskman/Bothy/cli/internal/testkit"
+	"github.com/BothyBox/bothy/cli/internal/api"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/render"
+	"github.com/BothyBox/bothy/cli/internal/testkit"
 )
 
 func opFor(path string) string {

@@ -42,7 +42,7 @@
 # scripts/checks/bash32.sh enforces it.
 set -uo pipefail
 
-BOTHY_REPO_URL="${BOTHY_REPO_URL:-https://github.com/YehudaBriskman/Bothy.git}"
+BOTHY_REPO_URL="${BOTHY_REPO_URL:-https://github.com/BothyBox/bothy.git}"
 BOTHY_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/bothy/config"
 DEFAULT_DIR="$HOME/bothy"
 

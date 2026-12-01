@@ -41,7 +41,7 @@ bothy doctor --pre
 ## Path A: you have git and you want to read the repository first
 
 ```sh
-git clone https://github.com/YehudaBriskman/Bothy.git && cd Bothy
+git clone https://github.com/BothyBox/bothy.git && cd bothy
 cp .env.example .env
 just up
 just urls
@@ -54,7 +54,7 @@ just doctor
 ## Path B: the installer, for a machine with no checkout at all
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/YehudaBriskman/Bothy/main/scripts/bothy.sh -o bothy.sh
+curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/bothy.sh -o bothy.sh
 less bothy.sh
 sh bothy.sh
 ```

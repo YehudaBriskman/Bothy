@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/stackgen"
+	"github.com/BothyBox/bothy/cli/internal/stackgen"
 )
 
 func main() {

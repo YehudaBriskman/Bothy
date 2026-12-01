@@ -12,9 +12,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/api"
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/mcpserver"
+	"github.com/BothyBox/bothy/cli/internal/api"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/mcpserver"
 )
 
 type fake struct {
@@ -152,7 +152,7 @@ func TestNoSocketClientIsReachableFromMCP(t *testing.T) {
 		t.Fatalf("go list: %v", err)
 	}
 	for _, p := range strings.Fields(string(out)) {
-		if !strings.HasPrefix(p, "github.com/YehudaBriskman/Bothy/cli/") {
+		if !strings.HasPrefix(p, "github.com/BothyBox/bothy/cli/") {
 			continue // the standard library and the SDK are not Bothy's socket client
 		}
 		for _, bad := range []string{"/internal/cli", "/internal/config", "/hostd", "/socket", "/unix"} {

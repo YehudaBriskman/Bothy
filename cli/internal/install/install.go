@@ -16,7 +16,7 @@ import (
 )
 
 // PinnedManifestSHA is stamped at release build time
-// (-ldflags "-X github.com/YehudaBriskman/Bothy/cli/internal/install.PinnedManifestSHA=<hex>").
+// (-ldflags "-X github.com/BothyBox/bothy/cli/internal/install.PinnedManifestSHA=<hex>").
 // Empty means the checksums.txt check alone applies.
 var PinnedManifestSHA = ""
 
