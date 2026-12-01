@@ -41,7 +41,7 @@ export const SETTINGS_GROUPS_KEY = 'bothy-settings-groups-v1';
 export type Density = 'comfortable' | 'compact';
 export type Motion = 'system' | 'reduce';
 /** `theme` means "whatever the active theme declares". The others override the
- *  chrome accent on Bothy's two built-in palettes only - see index.css. */
+ *  chrome accent on BothyBox's two built-in palettes only - see index.css. */
 export type Accent = 'theme' | 'violet' | 'cyan';
 export type DocFont = 'sans' | 'serif';
 

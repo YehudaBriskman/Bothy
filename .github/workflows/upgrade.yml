@@ -1,6 +1,6 @@
 # Does an upgrade keep your data?
 #
-# The install job proves a FRESH box comes up. Nobody installs Bothy twice; they
+# The install job proves a FRESH box comes up. Nobody installs BothyBox twice; they
 # install it once and then pull. So the interesting question is not "does it
 # start" but "does it start on top of the box you already had, without eating
 # what was in it" - and nothing has ever asked that.

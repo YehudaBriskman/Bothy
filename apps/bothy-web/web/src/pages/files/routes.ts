@@ -3,7 +3,7 @@
 // Files is one nav entry and three destinations (docs/plans/reading-first.md §2,
 // docs/plans/the-guide-and-the-reader.md §1):
 //
-//   /files/guide  GUIDE Bothy's own manual. What a bare /files redirects to.
+//   /files/guide  GUIDE BothyBox's own manual. What a bare /files redirects to.
 //   /files        READ  the reader, over any root. Every deep link still lands.
 //   /files/edit   WORK  the IDE, unchanged, at a route.
 //
@@ -28,7 +28,7 @@ export const READ_PATH = '/files';
 export const EDIT_PATH = '/files/edit';
 export const GUIDE_PATH = '/files/guide';
 
-/** The root Bothy's own repository is mounted as, and the folder its manual
+/** The root BothyBox's own repository is mounted as, and the folder its manual
  *  lives in. They are HERE, in the module that owns Files URLs, because in guide
  *  mode they ARE the URL: `/files/guide?path=x` carries no `?root=` and no
  *  `?in=` precisely because both are implied, and a builder that implied one

@@ -1,4 +1,4 @@
-// Quick links: every published UI on the box, plus the Bothy pages that are not
+// Quick links: every published UI on the box, plus the BothyBox pages that are not
 // already in the Control sidebar two centimetres to the left (drawing Services,
 // Ports and Routes again in bigger boxes would be the footprint rule inverted -
 // the pre-2026-09-22 landing's rule). One click opens it.
@@ -71,7 +71,7 @@ export function QuickLinks({ nodes, gates }: { nodes: PortalNode[]; gates: Gates
     <Card id="ch-ql" title="Quick links" icon={Link2} meta={count} className="ch-links">
       <div className="ch-ql-groups">
         <div className="ch-ql-group">
-          <h3 className="eyebrow ch-ql-h">Bothy</h3>
+          <h3 className="eyebrow ch-ql-h">BothyBox</h3>
           <ul className="ch-ql-grid">
             {internal.map((i) => (
               <li key={i.key}>

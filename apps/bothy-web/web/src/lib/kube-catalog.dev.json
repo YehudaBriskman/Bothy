@@ -284,7 +284,7 @@
     {
       "id": "run-template",
       "title": "Run template",
-      "meaning": "Start a job from a template shipped with Bothy, on the backend's current image.",
+      "meaning": "Start a job from a template shipped with BothyBox, on the backend's current image.",
       "target": "template",
       "method": "POST",
       "role": "operator",

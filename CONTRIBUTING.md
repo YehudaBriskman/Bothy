@@ -132,7 +132,7 @@ ugly and they always work. See
 SSO **is** enforced, on the routes that change things. The three role gates -
 `sso-viewer`, `sso-editor` and `sso-operator` - are defined once, in
 `edge/dynamic/bothy-gates.yml`, and attached (each followed by `sso-errors`) to
-every router in the five Bothy tier files tabled in
+every router in the five BothyBox tier files tabled in
 [SECURITY.md § 1](SECURITY.md#1-sso-enforces-on-the-tiers-that-change-things-and-nowhere-else-yet).
 `scripts/checks/router-gates.sh` holds that table against `edge/dynamic/` in CI.
 
@@ -146,10 +146,10 @@ one-router-at-a-time exercise, not a per-service decision.
 So, for a new service:
 
 - **Give it its own login**, on the shared `DEV_LOGIN_*` credential. Every
-  service outside the Bothy tiers is still reachable from the tailnet without
+  service outside the BothyBox tiers is still reachable from the tailnet without
   passing an auth boundary, and that is the control it has.
 - **Do not attach `sso@file`.**
-- **A new Bothy route gets a role gate, never a bare `sso`** - a gate from
+- **A new BothyBox route gets a role gate, never a bare `sso`** - a gate from
   `bothy-gates.yml` followed by `sso-errors`, in its tier file. That changes the
   boundary, so update the tables in SECURITY.md § 1 (and the copies
   `scripts/checks/router-gates.sh` lists), run that check, and say so in the PR.
@@ -257,7 +257,7 @@ the bug.
 
 ## Working on the portal
 
-The portal - **Bothy**, served at `http://<node-ip>/` by the catch-all router -
+The portal - **BothyBox**, served at `http://<node-ip>/` by the catch-all router -
 is a Vite + React app in `apps/bothy-web/web`, built to static files by a
 multi-stage Docker image (Node builds, nginx serves `dist/`). It **discovers**
 what is running from read-only APIs under `/-/api/*` - it is not a hand-written

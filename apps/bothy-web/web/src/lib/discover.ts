@@ -32,12 +32,12 @@
 // rule and would be true again the moment anyone wrote one. What is gone is the
 // assumption that a host belongs to one specific namespace.
 
-// Bothy's own tiers are infra, not stack: filed under "Stack" they sit next to
+// BothyBox's own tiers are infra, not stack: filed under "Stack" they sit next to
 // the services they exist to describe, and the thing you are looking at reads as
 // one more workload on the box.
 //
 // THIS USED TO BE A LIST OF FIVE PROJECT NAMES and the list had already gone
-// wrong. `bothy-control` and `bothy-config` (bothy-ops and bothy-files since 2026-09) are Bothy - the action tier and the
+// wrong. `bothy-control` and `bothy-config` (bothy-ops and bothy-files since 2026-09) are BothyBox - the action tier and the
 // config tier, split out of the single `bothy` project after the set was written
 // - and because nobody remembered to add two strings they rendered as two
 // separate "Stack" systems beside monitoring and postgres.
@@ -46,17 +46,17 @@
 // Compose project names are global to this docker daemon and belong to whoever
 // claimed them first; this box runs `cvops`, `thales`, `mpeg` and
 // `monorepo-inherited` from ~/projects. A project checked out at
-// ~/projects/portal would have been declared part of Bothy on the strength of
+// ~/projects/portal would have been declared part of BothyBox on the strength of
 // its directory name.
 //
-// So ask disk instead, exactly as the stack/project split already does: Bothy's
+// So ask disk instead, exactly as the stack/project split already does: BothyBox's
 // tiers are the compose files under `<stackRoot>apps/`. That is derived, it
 // cannot go stale, and a foreign project named `portal` fails it.
 const INFRA_SUBDIR = 'apps/';
 
 // The name test survives for the two cases the path test cannot answer:
 //
-//   * `edge` is Bothy's edge but lives at `<stackRoot>edge/`, not under apps/;
+//   * `edge` is BothyBox's edge but lives at `<stackRoot>edge/`, not under apps/;
 //   * with NO stack root known (before the first `just up`, or with the file
 //     tier down) there is no path to test against, and the portal must still
 //     avoid misfiling ITSELF - see the null branch of classify().
@@ -710,7 +710,7 @@ export function nest(host: string | null): Nesting {
 //
 // THE PROBLEM THESE REPLACE. Two modules held this repo's absolute path as a
 // string literal - this file as `STACK_ROOT`, config.ts as `ROOT_PATHS`. Both
-// were correct on exactly one machine. Somebody who clones Bothy into
+// were correct on exactly one machine. Somebody who clones BothyBox into
 // ~/src/bothy got a portal that filed every one of its OWN services under
 // "Projects" (nothing starts with the literal) and a config tier that refused
 // every patch (no root matched), with no error anywhere pointing at the cause.
@@ -756,7 +756,7 @@ const asDir = (p: string): string => (p.endsWith('/') ? p : `${p}/`);
 const REPOS_MOUNT = /^\/repos\/([^/]+)$/;
 
 /**
- * Where the Bothy repository is checked out, or null if nothing says.
+ * Where the BothyBox repository is checked out, or null if nothing says.
  *
  * ANY container that binds `/repos/stacks`, not a named service, because this
  * asks about the REPOSITORY rather than about one tier's policy: the file tier
@@ -836,7 +836,7 @@ export function configRootsOf(containers: readonly Container[] = []): Readonly<R
 // ── Pure: placement - which section and subgroup a group is SHOWN in ────────
 //
 // Two fixed levels (project | stack | infra) could not say "keycloak is part of
-// Bothy" or "SonarQube is a helper, not a Tals workload": `auth` is a stack
+// BothyBox" or "SonarQube is a helper, not a Tals workload": `auth` is a stack
 // service by where its compose file lives, and the SonarQube pair is started from
 // the Tals repo. So a group now also carries a free-string `section` and an
 // optional `subgroup`, decided by three sources in a fixed order:
@@ -911,7 +911,7 @@ export function findPlacementRule(
 }
 
 /**
- * The derived default. Residue (`unmanaged`, `host`) is NOT Bothy even though
+ * The derived default. Residue (`unmanaged`, `host`) is NOT BothyBox even though
  * classify() calls it infra: a `docker run` nobody declared, or minikube, is
  * "everything else", and that is what the Projects section is.
  */
@@ -972,7 +972,7 @@ export function placeOf(
 
 // project vs stack vs infra, from the compose file's location on disk.
 // No hand-maintained list: a project is simply a compose file that doesn't
-// live under the Bothy repo.
+// live under the BothyBox repo.
 //
 // `stackRoot` is passed in rather than read from a constant: it is a fact about
 // the machine, derived from what docker reports for the repo's own bind mount
@@ -982,7 +982,7 @@ export function placeOf(
 // they already resolve projectNames() and declaredOneShots().
 //
 // NULL MEANS "NOTHING SAYS", and the honest reading of that is not "everything
-// is third-party" - it is that the stack/project split cannot be made. Bothy is
+// is third-party" - it is that the stack/project split cannot be made. BothyBox is
 // still recognised by project name (INFRA_PROJECTS below) so the portal does not
 // misfile ITSELF while its file tier is down; everything else falls to 'stack',
 // the answer that is right for every container on a box where this is the only
@@ -1052,11 +1052,11 @@ export function classify(
   const first = cfg.split(',')[0];
 
   // No root known: the stack/project split cannot be made at all, so fall back
-  // to the name test for Bothy alone and call everything else 'stack' - wrong
+  // to the name test for BothyBox alone and call everything else 'stack' - wrong
   // only in the direction of under-claiming. See the block comment above.
   if (!stackRoot) return decide(proj, INFRA_PROJECTS.has(proj) ? 'infra' : 'stack');
   if (!first.startsWith(stackRoot)) return decide(proj, 'project');
-  // In the repo. Bothy's own tiers live under `<stackRoot>apps/`; `edge` is the
+  // In the repo. BothyBox's own tiers live under `<stackRoot>apps/`; `edge` is the
   // one that does not, and is named.
   const own = first.startsWith(stackRoot + INFRA_SUBDIR) || INFRA_PROJECTS.has(proj);
   return decide(proj, own ? 'infra' : 'stack');

@@ -445,7 +445,7 @@ class AppDb(UpdateClass):
 
 
 class OwnCode(UpdateClass):
-    """Bothy itself (build step 6). Its plan, apply, verify and rollback are not
+    """BothyBox itself (build step 6). Its plan, apply, verify and rollback are not
     the image pipeline's at all - they live in owncode.py; this entry only makes
     the class known to the plan dispatch and to the spool's re-validation."""
     name = "own-code"

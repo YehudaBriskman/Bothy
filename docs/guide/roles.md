@@ -1,6 +1,6 @@
 # Roles
 
-Bothy has four roles: `viewer`, `editor`, `operator` and `shell`. They are flat
+BothyBox has four roles: `viewer`, `editor`, `operator` and `shell`. They are flat
 and deliberately **non-composite** - holding one never implies another - because
 `shell` grants an arbitrary terminal and must never be reachable by holding one
 of the other three. Composites are how that happens by accident.
@@ -14,8 +14,8 @@ behind SSO".**
 
 | Role | What holding it lets you do, today |
 |---|---|
-| `viewer` | read through Bothy Files - browse, search, follow links, see history and diffs, download raw bytes and archives. Read which compose fields are patchable in Settings. Read anything in the cluster - deployments, pods, jobs, events, logs - and read what an update is doing |
-| `editor` | write and delete a file through Bothy Files, and patch a declared field through a Settings form |
+| `viewer` | read through BothyBox Files - browse, search, follow links, see history and diffs, download raw bytes and archives. Read which compose fields are patchable in Settings. Read anything in the cluster - deployments, pods, jobs, events, logs - and read what an update is doing |
+| `editor` | write and delete a file through BothyBox Files, and patch a declared field through a Settings form |
 | `operator` | restart, stop and start a container; **change a cluster workload** - the 29 actions in `apps/bothy-ops/catalog.toml`, including scale, rollback, set-image, delete a pod or job and patch a ConfigMap key; request or pause an update; and read the admin tier (audit log, backups, credentials, users) |
 | `shell` | nothing. It is defined, granted to nobody, and referenced by no router |
 
@@ -174,7 +174,7 @@ in depth rather than the defence. It matters most on the control tier: a forged
 file write leaves a diff a human can read and revert, and a forged
 `stop postgres` is over before anybody reads anything.
 
-**`viewer` is not weaker than `operator` on this deployment.** Bothy Files
+**`viewer` is not weaker than `operator` on this deployment.** BothyBox Files
 serves `.env`, and `.env` contains the cookie secret. Anyone who can read it can
 mint a session for any role. That is a deliberate trade for a single-owner box
 and it is documented at the point it is made, in
@@ -229,6 +229,6 @@ credential.
 ## Related
 
 - [Operating it from the console](the-console.md) - what `operator` unlocks
-- [Bothy Files](files.md) - what `viewer` and `editor` unlock
+- [BothyBox Files](files.md) - what `viewer` and `editor` unlock
 - [Settings](settings.md) - where your roles are shown, and why that panel changes nothing
 - [`SECURITY.md`](../../SECURITY.md) - the threat model, and the case for and against a `shell` role that does something

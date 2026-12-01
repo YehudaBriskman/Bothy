@@ -43,7 +43,7 @@
 #   output     a JSON-Schema SUBSET for `data`: type, nullable, required,
 #              properties, items, enum. Unknown extra keys are always allowed
 #              (clients ignore them: doc 2.5 rule 4) EXCEPT that a string the
-#              schema does not mark is trusted text authored by Bothy.
+#              schema does not mark is trusted text authored by BothyBox.
 #              type = "untrusted" is the TRUST TYPING of doc 1.3: the value is
 #              served as {"text": ..., "trust": "untrusted", "source": <source>}
 #              and ONLY this schema decides which fields are wrapped, so the

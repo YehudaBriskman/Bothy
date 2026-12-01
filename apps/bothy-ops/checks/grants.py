@@ -174,7 +174,7 @@ _ops_nets = re.findall(r"^      - (\S+)", _m.group(1), re.M) if _m else []
 ok(sorted(_ops_nets) == ["controlsocknet", "opsnet"],
    f"bothy-ops is on exactly opsnet (in) + controlsocknet (out); thales-scc only via "
    f"the overlay ({_ops_nets})")
-# The uid became configurable so Bothy could be installed by somebody who is not
+# The uid became configurable so BothyBox could be installed by somebody who is not
 # uid 1000 - a macOS account is 501, a CI runner is 1001, and this service writes
 # an audit log into a bind mount. That parameterisation must not quietly become a
 # way to run the docker-socket client as root, so this checks BOTH halves: the

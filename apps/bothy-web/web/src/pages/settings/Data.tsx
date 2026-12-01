@@ -1,5 +1,5 @@
 // Data & refresh - how often this browser asks the box, what the charts open on,
-// how long the box keeps history, and what Bothy has left in this browser.
+// how long the box keeps history, and what BothyBox has left in this browser.
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -145,7 +145,7 @@ function LocalData() {
     bump((n) => n + 1);
   };
   if (!present.length) {
-    return <p className="set-empty">Bothy has nothing stored in this browser. Every page is at its defaults.</p>;
+    return <p className="set-empty">BothyBox has nothing stored in this browser. Every page is at its defaults.</p>;
   }
   return (
     <>
@@ -158,7 +158,7 @@ function LocalData() {
             {present.map((p) => (
               <tr key={p.key}>
                 <td className="mono">{p.key}</td>
-                <td data-label="Holds">{known.get(p.key)?.what ?? <span className="dim">not a key this version of Bothy uses</span>}</td>
+                <td data-label="Holds">{known.get(p.key)?.what ?? <span className="dim">not a key this version of BothyBox uses</span>}</td>
                 <td className="num tnum" data-label="Size">{p.bytes} B</td>
                 <td className="set-cell-act">
                   <Button variant="ghost" size="sm" onClick={() => clear([p.key])} aria-label={`Clear ${p.key}`}>Clear</Button>
@@ -179,7 +179,7 @@ function LocalData() {
           </>
         ) : (
           <>
-            <Button variant="ghost" size="sm" onClick={() => setConfirmAll(true)}>Clear all Bothy data in this browser</Button>
+            <Button variant="ghost" size="sm" onClick={() => setConfirmAll(true)}>Clear all BothyBox data in this browser</Button>
             <span className="set-note tnum">{present.length} keys, {total} B. Other browsers and the box are not affected.</span>
           </>
         )}

@@ -1,6 +1,6 @@
 """The updater never replaces itself in the middle of a run (docs/plans/updates.md §6).
 
-An update of Bothy moves the checkout. If the updater ran FROM that checkout, the
+An update of BothyBox moves the checkout. If the updater ran FROM that checkout, the
 program doing the update would change under itself between two steps: a module
 imported late, a rollback timer's command line, the next job's code. So on the
 box it runs from a COPY:

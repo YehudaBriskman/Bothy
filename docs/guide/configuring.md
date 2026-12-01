@@ -1,6 +1,6 @@
 # The files you will actually edit
 
-Bothy is a set of Docker Compose stacks, a Traefik file-provider directory, two
+BothyBox is a set of Docker Compose stacks, a Traefik file-provider directory, two
 policy files and one `.env`. This page maps "I want to change X" onto the file
 that decides it, and says what has to happen before the change is live - because
 in nearly every case here, **saving the file is not applying it**.
@@ -70,10 +70,10 @@ The whole recipe, for the overwhelmingly common case:
 3. put it on `[default, devnet]`;
 4. add it to `just urls`, which is a human-maintained list and not a registry;
 5. `docker compose -f <file> up -d`, then confirm on `http://<node-ip>/` that
-   Bothy noticed it.
+   BothyBox noticed it.
 
 That last step is the test of the whole design: **start any container and it
-appears on the Overview within ten seconds with no edit to Bothy.** If it does
+appears on the Overview within ten seconds with no edit to BothyBox.** If it does
 not appear, the problem is the container, not the console.
 
 > [!warning] Listing `networks:` on a service drops it off the compose default network
@@ -194,7 +194,7 @@ a label to be correct, the defaults are wrong. The labels are polish, read in
 | `dev.portal.icon` | an emoji |
 | `dev.portal.desc` | the card's body text |
 | `dev.portal.group`, `dev.portal.groupKind` | force which panel it lands in. Display only - what a service **is** cannot be moved by a label, so its accent colour and its old URL are unaffected |
-| `dev.portal.section`, `dev.portal.subgroup` | which Overview section (`bothy`, `projects`, or any name) and subgroup (`core`, `helpers`, ...) the system is shown under. `apps/portal-collector/placement.yml` overrides these; with neither, Bothy's own tiers go to Bothy › Core, shared stack services to Bothy › Helpers, everything else to Projects |
+| `dev.portal.section`, `dev.portal.subgroup` | which Overview section (`bothy`, `projects`, or any name) and subgroup (`core`, `helpers`, ...) the system is shown under. `apps/portal-collector/placement.yml` overrides these; with neither, BothyBox's own tiers go to BothyBox › Core, shared stack services to BothyBox › Helpers, everything else to Projects |
 | `dev.portal.hidden=true` | drop it from Services. Still listed under Ports and Routes |
 | `dev.portal.path` | a deep link, such as `/targets` |
 | `dev.portal.order` | sort order within a panel |
@@ -202,9 +202,9 @@ a label to be correct, the defaults are wrong. The labels are polish, read in
 `dev.portal.project` on **any** container in a project names the whole project,
 which is how `Edge · Traefik` and `Identity · Keycloak` get their titles. The
 naming form is `Role · Vendor`, and the argument for it is in
-`edge/compose.yml` beside the label: the Bothy prefix is earned by authorship,
-not proximity. Traefik is not "Bothy Edge" - if it breaks at 03:00 it is not
-Bothy's documentation you open.
+`edge/compose.yml` beside the label: the BothyBox prefix is earned by authorship,
+not proximity. Traefik is not "BothyBox Edge" - if it breaks at 03:00 it is not
+BothyBox's documentation you open.
 
 Labels are fixed at container creation. Editing one and running `docker restart`
 does nothing; the container has to be **recreated**.
@@ -217,13 +217,13 @@ parse error, or a declared root that does not exist stops the service starting.
 There is no permissive fallback, because the only safe default is "nothing" and
 a service that serves nothing looks broken in a way people work around.
 
-**`apps/bothy-files/policy.toml`** governs Bothy Files: which roots exist and
+**`apps/bothy-files/policy.toml`** governs BothyBox Files: which roots exist and
 which are writable, which directories are never served at any depth, which files
 are *labelled* sensitive, how many undo snapshots are kept, and what warning a
 given path shows before you overwrite it. It is itself editable through the
 explorer, and marked `critical` for the reason above - a bad edit here does not
 produce a permissive service, it produces one that will not come back until
-somebody repairs it from a shell on the box. See [Bothy Files](files.md).
+somebody repairs it from a shell on the box. See [BothyBox Files](files.md).
 
 **The `[config]` section of `apps/bothy-files/policy.toml`** governs the settings
 forms (a separate `apps/bothy-config/policy.toml` until 2026-09): one root, YAML

@@ -161,7 +161,7 @@ export function SettingsShell() {
   // is five different names.
   useEffect(() => {
     const prev = document.title;
-    document.title = section ? `${section.title} · Settings · Bothy` : 'Settings · Bothy';
+    document.title = section ? `${section.title} · Settings · BothyBox` : 'Settings · BothyBox';
     return () => { document.title = prev; };
   }, [section]);
 

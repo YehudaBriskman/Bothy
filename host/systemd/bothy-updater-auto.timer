@@ -1,5 +1,5 @@
 [Unit]
-Description=Bothy automatic updates - at most one `auto` patch a night, 03:30, after the 03:00 backup
+Description=BothyBox automatic updates - at most one `auto` patch a night, 03:30, after the 03:00 backup
 Documentation=file:///home/devssh/stacks/apps/bothy-ops/updater/auto.py
 
 [Timer]

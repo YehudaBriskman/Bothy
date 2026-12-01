@@ -21,7 +21,7 @@ but it is not how the box works today.
 Traefik still owns `:80`, and still matters, but for a smaller job than before:
 it serves the portal's catch-all and the portal's read-only `/-/api/*` data
 plane, all on host-less exact `Path()` rules - and the role-gated routes of
-Bothy's two backends. 54 committed routers exist in total, 50 of them role-gated,
+BothyBox's two backends. 54 committed routers exist in total, 50 of them role-gated,
 plus the generated Prometheus route. Those two numbers are held against
 `edge/dynamic/*.yml` by `scripts/checks/router-gates.sh`; before 2026-09-23 this
 sentence said nineteen and fourteen, having been written when that was true and
@@ -36,7 +36,7 @@ every service on its own published port; you lose the portal, not the box.
 **The diagrams here are generated, not drawn.** Each one is a mermaid source in
 `docs/diagrams/` rendered to an SVG by `just diagrams`; edit the `.mmd`, never
 the `.svg`. They used to be fenced mermaid blocks, which GitHub renders and
-Bothy's own docs reader cannot - so Bothy showed its own architecture as six code
+BothyBox's own docs reader cannot - so BothyBox showed its own architecture as six code
 blocks. `scripts/checks/diagrams.sh` fails if a source and its SVG drift apart.
 
 ---
@@ -118,7 +118,7 @@ browser reaches anything but the portal. What exists today:
 | Container | Host bind | Status |
 |---|---|---|
 | `traefik` | `0.0.0.0:80` | **The front door for the portal and its data plane**, and nothing else. |
-| `grafana` `victoriametrics` `loki` `cadvisor` `node-exporter` `keycloak` | `0.0.0.0:3000` `8428` `3100` `8082` `9100` `8090` | **The access path.** Not a legacy remnant and not a workaround - this is the model. Each is listed in `just urls`. `dozzle` (`:8080`), `kafka-ui` (`:8081`) and `portainer` (`:9000`) were here until 2026-08-17; Bothy Control and the service pages replaced them. |
+| `grafana` `victoriametrics` `loki` `cadvisor` `node-exporter` `keycloak` | `0.0.0.0:3000` `8428` `3100` `8082` `9100` `8090` | **The access path.** Not a legacy remnant and not a workaround - this is the model. Each is listed in `just urls`. `dozzle` (`:8080`), `kafka-ui` (`:8081`) and `portainer` (`:9000`) were here until 2026-08-17; BothyBox Control and the service pages replaced them. |
 | `postgres` | `127.0.0.1:5432` | **Loopback only, and non-negotiable.** Dropping the `127.0.0.1:` prefix hands the whole tailnet a database. Reached over an SSH tunnel, or by name over devnet from another container. `redis` (`:6379`) and `kafka` (`:9092`) sat here under the same rule until they were retired on 2026-08-12 - both idle, zero keys and zero topics. |
 | `bothy-web` `bothy-files` `bothy-ops` `oauth2-proxy` `bothy-socket-read` `bothy-socket-write` `alloy` and every exporter | none | Nothing needs to reach these except Traefik or VictoriaMetrics, over `devnet`. |
 
@@ -177,7 +177,7 @@ projects (and separate project repos under `~/projects`) share one edge.
 
 | Network | Members | Purpose |
 |---|---|---|
-| `devnet` | 16 of the stack's 20 services, plus any project container that opts in - **everything except the four isolated Bothy backends** below | The shared bus. Traefik discovers here (`--providers.docker.network=devnet`), VictoriaMetrics scrapes here, containers resolve each other by service name here. |
+| `devnet` | 16 of the stack's 20 services, plus any project container that opts in - **everything except the four isolated BothyBox backends** below | The shared bus. Traefik discovers here (`--providers.docker.network=devnet`), VictoriaMetrics scrapes here, containers resolve each other by service name here. |
 | `socketnet` | **Exactly two**: `traefik` and `bothy-socket-read` | Isolation for the read-only Docker socket proxy. |
 | `filesnet` | **Exactly two**: `traefik` and `bothy-files` | The only way into the file editor and the config forms. |
 | `opsnet` | **Exactly two**: `traefik` and `bothy-ops` | The only way into container and cluster actions. |
@@ -185,9 +185,9 @@ projects (and separate project repos under `~/projects`) share one edge.
 | `thales-scc` | minikube's own network; `bothy-ops` joins it only through `apps/bothy-ops/compose.cluster.yml` | bothy-ops' way out to the apiserver. Traefik is not on it. |
 
 The heading says two because `devnet` and `socketnet` are the two every stack
-shares; the other three are one-per-service isolation networks for Bothy's
+shares; the other three are one-per-service isolation networks for BothyBox's
 backends, which authenticate nobody. `confignet`, `controlnet` and `kubenet`
-existed until the 2026-09 consolidation (eight Bothy containers to five) and are
+existed until the 2026-09 consolidation (eight BothyBox containers to five) and are
 retired.
 
 ### Why `socketnet` exists
@@ -313,7 +313,7 @@ Notes on `apps/`:
   **Do not `docker compose down` the `bothy` project to restart the portal** -
   that project also owns `bothy-socket-read`, which the live portal depends on
   for `/-/api/docker`. Act on the one service.
-- **Bothy Files replaced every markdown viewer this box has had.** It is a route
+- **BothyBox Files replaced every markdown viewer this box has had.** It is a route
   in the portal (`/#/files`) backed by `apps/bothy-files`, and it reads the real
   file from a bind mount rather than a mirror of it - so there is no sync lag, no
   second copy to keep out of git, and the same surface can search, render and
@@ -428,7 +428,7 @@ pay for. Ports are ugly and they always work.
 
 ## 5. The portal and its discovery join
 
-The portal - **Bothy**, at `http://<node-ip>/` - **discovers what is running**.
+The portal - **BothyBox**, at `http://<node-ip>/` - **discovers what is running**.
 It is not a hand-written list and must never become one again.
 
 Note what the retirement did to that claim, recorded 2026-08-12: the discovery
@@ -522,7 +522,7 @@ compose file lives:
 
 | Config path | Classified as |
 |---|---|
-| Under `<stacks root>/apps/` — Bothy's own tiers | **infra** |
+| Under `<stacks root>/apps/` — BothyBox's own tiers | **infra** |
 | Elsewhere under the stacks root | **stack** (`edge` → **infra**, by name: it is not under `apps/`) |
 | Anywhere else | **project** |
 | Missing entirely (e.g. minikube) | **unmanaged / infra** |
@@ -538,7 +538,7 @@ names in `discover.ts` and the set had already gone stale — `bothy-control` an
 `bothy-config` were split out of the `bothy` project after it was written (and merged back into `bothy-files`/`bothy-ops` in 2026-09) and
 rendered as two more "Stack" systems. A name test is also unsafe: compose project
 names are global to the docker daemon and belong to whoever claimed them first,
-so a checkout at `~/projects/portal` was being declared part of Bothy. The names
+so a checkout at `~/projects/portal` was being declared part of BothyBox. The names
 survive only for the case the path test cannot answer — **no stack root known**,
 before the first `just up` or with the file tier down — where the portal must
 still avoid misfiling itself.

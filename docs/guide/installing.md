@@ -1,4 +1,4 @@
-# Installing Bothy
+# Installing BothyBox
 
 Two supported paths. Both end at the same place: a checkout you can read, a
 `.env` full of secrets that were generated rather than typed, and about twenty
@@ -17,7 +17,7 @@ every portability bug this repository has had looked fine at exactly one path.
 
 ## Before anything
 
-Bothy needs **docker with the compose v2 plugin, git, curl, python3 and
+BothyBox needs **docker with the compose v2 plugin, git, curl, python3 and
 openssl**. That list has one definition, in `check_prereqs()` in
 [`scripts/bothy`](../../scripts/bothy), and everything else asks that function
 rather than repeating it.
@@ -29,7 +29,7 @@ rather than repeating it.
   it should, and `scripts/bootstrap.sh` says so rather than staying quiet -
   `doctor.sh` learned the hard way that a missing `jq` reads as a clean bill of
   health.
-- Tailscale is not required. Without it Bothy resolves its own address to
+- Tailscale is not required. Without it BothyBox resolves its own address to
   `127.0.0.1`, which works and is reachable only from the machine itself.
 
 You can check the list before you have a checkout:
@@ -191,7 +191,7 @@ host port:
 
 | Port | Service |
 |---|---|
-| 80 | Traefik, which serves Bothy on the catch-all and the `/-/api/*` data plane |
+| 80 | Traefik, which serves BothyBox on the catch-all and the `/-/api/*` data plane |
 | 8100 | the sandbox origin - raw file bytes only, and nothing else may ever be routed here |
 | 8090 | Keycloak, admin console at `/admin` |
 | 3000 | Grafana |
@@ -212,12 +212,12 @@ tunnel; `just urls` prints the command with the right address in it.
 
 ## Machines that are not WSL2 Ubuntu
 
-Bothy is built and run on WSL2 / Ubuntu 24.04 and CI installs it on
+BothyBox is built and run on WSL2 / Ubuntu 24.04 and CI installs it on
 `ubuntu-latest`. Two other shapes are coded for, and it is worth being precise
 about how well each is covered.
 
 **Ordinary Linux.** This is the case CI proves. What is genuinely WSL-specific
-is not Bothy but the host: WSL2 destroys its VM sixty seconds after the last
+is not BothyBox but the host: WSL2 destroys its VM sixty seconds after the last
 Windows-side client disconnects, taking Docker and every container with it, so
 that box holds itself open with a Windows scheduled task. On a normal Linux
 machine none of that applies. The systemd units in
@@ -226,7 +226,7 @@ copies of host configuration that git cannot see; nothing in `just up` installs
 them, so on a fresh machine the nightly backup does not exist until you install
 the timer yourself.
 
-**macOS.** Bothy claims macOS and CI never runs there, so read this as intent
+**macOS.** BothyBox claims macOS and CI never runs there, so read this as intent
 rather than as a tested guarantee. Three things are handled explicitly:
 
 - `scripts/bothy` avoids every bash 4 construct because macOS ships bash 3.2,
@@ -238,7 +238,7 @@ rather than as a tested guarantee. Three things are handled explicitly:
   sharing.
 - `PUID`/`PGID` are written from your own uid. The first macOS account is 501
   and a GitHub runner is 1001; the three services that write into bind mounts
-  used to be hardcoded to `1000:1000`, which made Bothy installable only by
+  used to be hardcoded to `1000:1000`, which made BothyBox installable only by
   somebody who happened to *be* uid 1000. The failure was silent: the container
   starts, its writes fail, and the tier looks broken.
 

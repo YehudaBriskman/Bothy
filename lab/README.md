@@ -1,4 +1,4 @@
-# lab/ - disposable VMs for testing Bothy installs
+# lab/ - disposable VMs for testing BothyBox installs
 
 Design: `docs/plans/thin-bothy/vm-lab-and-connectivity.md` (section A). One script, `lab.sh`;
 all state in `~/lab/` (never in the repo).

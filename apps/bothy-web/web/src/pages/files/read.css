@@ -1,5 +1,5 @@
 /* ============================================================================
-   Bothy Files - the reader. Scoped under .bothy-files, (0,2,0), for the reason
+   BothyBox Files - the reader. Scoped under .bothy-files, (0,2,0), for the reason
    shell.css states at its top: main.tsx imports ./App before ./index.css, so a
    (0,1,0) rule here would lose to a (0,1,0) rule there whatever the file order.
 

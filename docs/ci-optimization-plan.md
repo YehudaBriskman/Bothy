@@ -1,11 +1,11 @@
-# CI optimisation - Bothy
+# CI optimisation - BothyBox
 
 Audited revision: `main` at `f726883a5430afc2598d7310ec3c60b30d3056e6`, 2026-11-02.
-This file is the Bothy part of a four-repository CI plan (portfolio_site, WindoM,
-Bothy, oci-free). It records what CI does today, what was measured, what is being
+This file is the BothyBox part of a four-repository CI plan (portfolio_site, WindoM,
+BothyBox, oci-free). It records what CI does today, what was measured, what is being
 changed and why, and what was deliberately **not** changed.
 
-Bothy is a **public** repository: GitHub-hosted standard-runner minutes cost
+BothyBox is a **public** repository: GitHub-hosted standard-runner minutes cost
 nothing here. Nothing below claims a billing saving. The goals are faster PR
 feedback, no unvalidated `main` commits, and a release that is tied to evidence
 about the exact commit it tags.
@@ -77,7 +77,7 @@ Change mix of the last 150 first-parent commits on `main`: 93 runtime/mixed,
 
 ## Deliberate departures from the cross-repo audit
 
-- **No path-based job selection in Bothy (yet).** *Narrowed by B4:* a PR
+- **No path-based job selection in BothyBox (yet).** *Narrowed by B4:* a PR
   now runs only the mutation rows its diff can reach, and a documentation-only
   PR skips the updater's end-to-end suites, which read no document. Everything
   below still holds for every other job. The plan's B1 proposes

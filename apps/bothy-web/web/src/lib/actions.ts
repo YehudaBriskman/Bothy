@@ -151,7 +151,7 @@ export function refusalOf(e: unknown, verb: Verb, container: string): Refusal {
   }
   if (kind === 'fault' || kind === 'unavailable') {
     return {
-      title: `Bothy Control could not ${verb} ${container}.`,
+      title: `BothyBox Control could not ${verb} ${container}.`,
       detail: (said ? `${said} ` : '')
         + 'The service that performs actions answered with a fault of its own. Its logs will say why; '
         + 'nothing was changed unless they say otherwise.',
@@ -159,14 +159,14 @@ export function refusalOf(e: unknown, verb: Verb, container: string): Refusal {
     };
   }
   return {
-    title: 'Bothy Control did not answer.',
+    title: 'BothyBox Control did not answer.',
     detail: 'Nothing that understands this request replied, so nothing was changed. The service that '
       + 'performs actions is either not running or not reachable from here.',
     needsRole: false,
   };
 }
 
-/** What a verb does to something Bothy itself is served through. */
+/** What a verb does to something BothyBox itself is served through. */
 export interface Consequence {
   /** True when acting on this can take away the page you are acting from. */
   selfAffecting: boolean;
@@ -221,11 +221,11 @@ export interface Consequence {
 // bothy-ops' guard.SEVERING; the sentence here is what the operator reads first.
 // checks/declared-actions.mjs asserts every key below still warns.
 const SELF: Record<string, string> = {
-  traefik: 'Bothy is served through Traefik. Stopping it takes this page down, and the way back is a terminal.',
+  traefik: 'BothyBox is served through Traefik. Stopping it takes this page down, and the way back is a terminal.',
   'bothy-web': 'This page is served by bothy-web. Stopping it takes this page down.',
-  'bothy-files': 'Bothy Files reads and writes through this. Stopping it leaves the editor unable to load or save.',
-  'bothy-socket-read': 'Bothy reads Docker through this, and every action begins by inspecting through it. Stopping it blinds every page that shows what is running.',
-  'bothy-socket-write': 'Every container action goes through this. Stopping it leaves Bothy unable to start anything again, including this.',
+  'bothy-files': 'BothyBox Files reads and writes through this. Stopping it leaves the editor unable to load or save.',
+  'bothy-socket-read': 'BothyBox reads Docker through this, and every action begins by inspecting through it. Stopping it blinds every page that shows what is running.',
+  'bothy-socket-write': 'Every container action goes through this. Stopping it leaves BothyBox unable to start anything again, including this.',
   'bothy-ops': 'Container and cluster actions run through this. Stopping it removes every action button, including the one that would start it again.',
   keycloak: 'Keycloak issues the session you are using. Stopping it means nobody can sign in again, including you.',
   'oauth2-proxy': 'Every role check goes through oauth2-proxy. Stopping it locks the editor and settings tiers.',
@@ -279,6 +279,6 @@ export async function act(container: string, verb: Verb): Promise<ActionResult> 
   return apiFetch<ActionResult>(`${BASE}/${verb}`, {
     body: { container },
     refused: (status) => `${verb} refused (${status})`,
-    notService: `${verb} was answered by something that is not Bothy Control`,
+    notService: `${verb} was answered by something that is not BothyBox Control`,
   });
 }

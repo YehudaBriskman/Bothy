@@ -52,7 +52,7 @@ export function App() {
             it needs the page to itself. */}
         {settingsRoutes()}
 
-        {/* Bothy Files - one nav entry, two destinations (docs/plans/
+        {/* BothyBox Files - one nav entry, two destinations (docs/plans/
             reading-first.md §2). `/files` opens as a READER; the IDE is
             unchanged at `/files/edit`.
 

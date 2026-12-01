@@ -254,7 +254,7 @@ function Freshness({ d }: { d: UpdatesStatus }) {
   );
 }
 
-// A Bothy update that changed the updater itself left its new copy STAGED: the
+// A BothyBox update that changed the updater itself left its new copy STAGED: the
 // host updater never replaces itself in the middle of a run, so switching is a
 // person's step, between jobs.
 function UpdaterStaged({ u }: { u: UpdaterInfo }) {
@@ -263,7 +263,7 @@ function UpdaterStaged({ u }: { u: UpdaterInfo }) {
       <Icon icon={AlertTriangle} size="sm" />
       <span>
         A new updater is staged (<span className="mono">{u.staged!.slice(0, 12)}</span>, <When iso={u.stagedAt} />) beside the
-        one that runs (<span className="mono">{u.current ? u.current.slice(0, 12) : 'none'}</span>). Bothy was updated; the
+        one that runs (<span className="mono">{u.current ? u.current.slice(0, 12) : 'none'}</span>). BothyBox was updated; the
         program that updates it switches only when you say so: <Cmd>just install-updater</Cmd> on the host.
       </span>
     </p>
@@ -515,7 +515,7 @@ function NightJobDialog({ d, onClose, onAsked }: { d: UpdatesStatus; onClose: ()
           <dt>What it may do</dt>
           <dd>Deploy <b>at most one</b> update: an <span className="mono">auto</span>-channel component whose plan is
             a <b>patch</b> of what <span className="mono">main</span> already pins. Never a minor, never a major,
-            never a one-way component, never Bothy itself.</dd>
+            never a one-way component, never BothyBox itself.</dd>
           <dt>What stops it</dt>
           <dd><ul className="upd-list">
             <li>Outside <span className="mono">{p.windowStart}</span>–<span className="mono">{p.windowEnd}</span> it
@@ -1427,7 +1427,7 @@ function PlanFacts({ plan, age }: { plan: Plan; age: number | null }) {
   );
 }
 
-// Bothy itself (class own-code, step 6): not a pin but a release tag, built before
+// BothyBox itself (class own-code, step 6): not a pin but a release tag, built before
 // anything changes and rolled back by a timer.
 function OwnFacts({ plan, own, age }: { plan: Plan; own: OwnPlan; age: number | null }) {
   const sha = (s: string | null) => (s ? s.slice(0, 12) : '?');
@@ -1566,7 +1566,7 @@ function Channels({ d }: { d: UpdatesStatus | null }) {
       <div className="kv"><div className="kv-k">notify</div><div className="kv-v">
         Shown here with its step, and applied by a person.
         <InfoHint label="Which components are notify" side="top" align="start">
-          <p>Grafana, Traefik, Bothy itself and the cluster add-ons.</p>
+          <p>Grafana, Traefik, BothyBox itself and the cluster add-ons.</p>
         </InfoHint>
         {d && <span className="set-note">{count('notify')} components.</span>}
       </div></div>
@@ -1972,9 +1972,9 @@ function Apply({ d }: { d: UpdatesStatus | null }) {
             </p>
           </InfoHint>
         </div></div>
-        <div className="kv"><div className="kv-k">Bothy itself</div><div className="kv-v">
+        <div className="kv"><div className="kv-k">BothyBox itself</div><div className="kv-v">
           Deploys the newest <b>release tag</b> CI marked green, never main&rsquo;s tip.
-          <InfoHint label="How Bothy updates itself" side="top" align="start">
+          <InfoHint label="How BothyBox updates itself" side="top" align="start">
             <p>
               <span className="mono">release.yml</span> tags only a commit whose CI passed on{' '}
               <span className="mono">main</span>. The new images are built before anything running changes; a

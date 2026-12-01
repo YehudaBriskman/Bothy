@@ -338,7 +338,7 @@ export interface UpdatesStatus {
    *  every control behind it draws only when the field is there. */
   asks?: Asks;
   /** Step 6: which copy of the host updater runs, and a newer one staged by an
-   *  update of Bothy itself, waiting for `just install-updater`. Null: not installed. */
+   *  update of BothyBox itself, waiting for `just install-updater`. Null: not installed. */
   updater?: UpdaterInfo | null;
   /** One per `apply` recipe with two or more components to apply at once. Absent
    *  from an older service, so the block that draws them draws nothing then. */
@@ -365,13 +365,13 @@ export interface Plan {
   title: string;
   class: 'stateless' | 'timeseries' | 'app-db' | 'own-code' | 'cluster' | 'database';
   createdAt: string;
-  /** A major only for Bothy itself (calendar versions), and then type-the-name. */
+  /** A major only for BothyBox itself (calendar versions), and then type-the-name. */
   level: Level;
   /** 'type-name' (every one-way plan, and any major) means confirm must equal the component id. */
   confirm: 'click' | 'type-name';
   from: { image: string; tag: string | null; version: string | null; digest: string | null; container: string };
   to: { image: string; tag: string | null; version: string | null; digest: string | null };
-  /** `service` is null for Bothy itself, whose "pin" is VERSION. */
+  /** `service` is null for BothyBox itself, whose "pin" is VERSION. */
   pin: { file: string; service: string | null; line: number; commit: string };
   /** Every pin line the plan moves - Keycloak's image is pinned twice. Absent from an older service. */
   pins?: { file: string; service: string; line: number | null }[];
@@ -389,7 +389,7 @@ export interface Plan {
   preflight: string[];
   verify: string[];
   rollback: string;
-  /** Bothy itself (class own-code, step 6): a green release tag instead of a pin. */
+  /** BothyBox itself (class own-code, step 6): a green release tag instead of a pin. */
   own?: OwnPlan;
   /** Step 8: a cluster add-on, or the Postgres major (a guided, manual procedure). Null for the rest. */
   kind?: 'cluster' | 'postgres-major' | null;
@@ -439,7 +439,7 @@ export interface OwnPlan {
   diffstat: string | null;
   /** Which images' SOURCE changed. All three are recreated regardless. */
   apps: string[];
-  /** Bothy's own compose files - applied by `just up-apps`. */
+  /** BothyBox's own compose files - applied by `just up-apps`. */
   compose: string[];
   /** edge/dynamic - Traefik reloads them the moment the checkout moves. */
   edge: string[];
@@ -464,7 +464,7 @@ export interface PlanAnswer {
 
 export type JobState = 'queued' | 'running' | 'succeeded' | 'rolled_back' | 'aborted' | 'failed' | 'refused';
 export type StepName = 'validate' | 'preflight' | 'snapshot' | 'pull' | 'apply' | 'verify' | 'rollback' | 'restore' | 'record'
-  // Bothy itself (step 6): build before anything changes, arm the rollback timer,
+  // BothyBox itself (step 6): build before anything changes, arm the rollback timer,
   // move the checkout, stage a new updater.
   | 'build' | 'arm' | 'switch' | 'stage'
   // The Postgres major (step 8): writers stopped, dump, a new volume, load, compare, start.
@@ -719,7 +719,7 @@ export interface JobFeed {
   id: string | null;
   job: Job | null;
   /** A poll is failing and the host has not said the job is over: reconnecting.
-   *  Never an end state - an update to Bothy itself interrupts this tab on purpose. */
+   *  Never an end state - an update to BothyBox itself interrupts this tab on purpose. */
   lost: { since: number; why: string } | null;
   /** The SERVICE answered 404: the host has no such job. That IS an answer. */
   gone: boolean;

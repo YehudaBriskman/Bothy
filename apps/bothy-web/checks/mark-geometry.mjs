@@ -1,4 +1,4 @@
-// The Bothy mark (the Cube) lives in two SVGs, a React component and four PNGs. This is what stops them becoming
+// The BothyBox mark (the Cube) lives in two SVGs, a React component and four PNGs. This is what stops them becoming
 // different logos.
 //
 //   1. SAME PATHS. favicon.svg, icon-maskable.svg and components/Brand.tsx carry the same four paths, character for

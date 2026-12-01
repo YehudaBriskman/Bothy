@@ -92,7 +92,7 @@ export function NotFound({
   /** The document title; defaults to the heading. */
   docTitle?: string;
 }) {
-  useDocTitle(`${docTitle ?? title} · Bothy`);
+  useDocTitle(`${docTitle ?? title} · BothyBox`);
   return (
     <div className="state state-404">
       <h1>{title}</h1>

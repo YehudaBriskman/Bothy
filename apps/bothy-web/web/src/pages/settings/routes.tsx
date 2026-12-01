@@ -57,7 +57,7 @@ function UnknownSection() {
       docTitle="No such settings section · Settings"
       actions={<>
         <Link className={buttonClass({ variant: 'ghost', size: 'sm' })} to="/settings/profile">Profile &amp; session</Link>
-        <Link className={buttonClass({ variant: 'ghost', size: 'sm' })} to="/settings/about">About Bothy</Link>
+        <Link className={buttonClass({ variant: 'ghost', size: 'sm' })} to="/settings/about">About BothyBox</Link>
       </>}
     />
   );

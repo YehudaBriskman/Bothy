@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The Bothy CLI.
+# The BothyBox CLI.
 #
 # ── what this is, and deliberately is not ───────────────────────────────────
 #
-# Bothy already had a CLI: `just`. up, down, doctor, verify, backup, logs, ps,
+# BothyBox already had a CLI: `just`. up, down, doctor, verify, backup, logs, ps,
 # urls, psql, ci-install - all of it, with the reasoning for each decision in
 # the comments above the recipe. Rewriting that here would create a second copy
 # of every operation, and this repository has paid for that mistake enough times
@@ -36,7 +36,7 @@
 #
 # ── bash 3.2 ────────────────────────────────────────────────────────────────
 #
-# macOS ships bash 3.2 and Bothy claims macOS. No associative arrays, no `${x,,}`,
+# macOS ships bash 3.2 and BothyBox claims macOS. No associative arrays, no `${x,,}`,
 # no `mapfile` - those are bash 4 and fail at PARSE time there, so the script does
 # not run at all and the error names a line that looks fine.
 # scripts/checks/bash32.sh enforces it.
@@ -57,7 +57,7 @@ die()  { red "$*"; exit 1; }
 #   2. the config file what `init` wrote. The normal answer.
 #   3. the cwd         so running it inside a clone works before `init` ever ran,
 #                      which is how a contributor will meet this script.
-# A directory only counts if it looks like Bothy - a justfile AND the apps/bothy
+# A directory only counts if it looks like BothyBox - a justfile AND the apps/bothy
 # compose file. Either alone matches too many repositories.
 looks_like_bothy() {
   [ -f "$1/justfile" ] && [ -f "$1/apps/bothy/compose.yml" ]
@@ -65,7 +65,7 @@ looks_like_bothy() {
 
 find_home() {
   if [ -n "${BOTHY_HOME:-}" ]; then
-    looks_like_bothy "$BOTHY_HOME" || die "BOTHY_HOME=$BOTHY_HOME is not a Bothy checkout"
+    looks_like_bothy "$BOTHY_HOME" || die "BOTHY_HOME=$BOTHY_HOME is not a BothyBox checkout"
     printf '%s\n' "$BOTHY_HOME"; return 0
   fi
   if [ -f "$BOTHY_CONFIG" ]; then
@@ -83,7 +83,7 @@ find_home() {
 }
 
 require_home() {
-  home=$(find_home) || die "No Bothy checkout found. Run \`bothy init\` first, or set BOTHY_HOME."
+  home=$(find_home) || die "No BothyBox checkout found. Run \`bothy init\` first, or set BOTHY_HOME."
   printf '%s\n' "$home"
 }
 
@@ -104,7 +104,7 @@ check_prereqs() {
   fi
   if [ -n "$missing" ]; then
     red "missing:$missing"
-    say "Bothy needs docker (with the compose plugin), git, curl, python3 and openssl."
+    say "BothyBox needs docker (with the compose plugin), git, curl, python3 and openssl."
     return 1
   fi
   say "ok - docker, git, curl, python3, openssl all present"
@@ -162,7 +162,7 @@ cmd_init() {
   check_prereqs || exit 1
 
   if looks_like_bothy "$dir"; then
-    say "== already a Bothy checkout at $dir - reusing it =="
+    say "== already a BothyBox checkout at $dir - reusing it =="
   elif [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
     die "$dir exists and is not empty. Pass another directory."
   else
@@ -203,12 +203,12 @@ cmd_download() {
       || printf '    (some images could not be pulled - see `docker compose -f %s pull`)\n' "$f"
   done
   say "  $found compose file(s)"
-  # `pull` skips build-only services, and Bothy's own three are exactly that.
+  # `pull` skips build-only services, and BothyBox's own three are exactly that.
   # `just up-apps` BUILDS them (it must, or an upgrade never applies new app
   # code), and that build fetches base images and npm packages. Building here,
   # labelled the way up-apps labels it, leaves the later build all cache hits.
   # (No attestations for the same reason as there: see the justfile's up-apps.)
-  say "== building Bothy's own images =="
+  say "== building BothyBox's own images =="
   BOTHY_REVISION="$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
   BUILDX_NO_DEFAULT_ATTESTATIONS=1 \
     docker compose -f apps/bothy/compose.yml --env-file .env build --quiet 2>/dev/null \
@@ -239,7 +239,7 @@ cmd_upgrade() {
   # `just install-updater` exists to replace.
   updater="${BOTHY_UPDATER_LIB:-$HOME/.local/lib/bothy-updater}/current/apps/bothy-ops"
   if [ -d "$updater/updater" ]; then
-    say "== the host updater is installed - updating Bothy through it =="
+    say "== the host updater is installed - updating BothyBox through it =="
     cd "$updater" || die "cannot enter $updater"
     exec python3 -m updater upgrade "$@"
   fi
@@ -258,7 +258,7 @@ cmd_upgrade() {
   say "== applying =="
   # No `down`, no `-v`. The Upgrade CI tier asserts that this preserves data and
   # does not recreate volumes; adding a `down` here would quietly break that.
-  # `just up` REBUILDS Bothy's own images (up-apps runs `compose build` first);
+  # `just up` REBUILDS BothyBox's own images (up-apps runs `compose build` first);
   # a bare `up` would keep serving the old code. upgrade.yml asserts the running
   # images are labelled with the new commit.
   just up
@@ -274,7 +274,7 @@ cmd_self_update() {
   # inside a checkout; nothing catches it for the copy on your PATH.
   home=$(require_home) || exit 1
   src="$home/scripts/bothy"
-  [ -f "$src" ] || die "no scripts/bothy in $home - is that really a Bothy checkout?"
+  [ -f "$src" ] || die "no scripts/bothy in $home - is that really a BothyBox checkout?"
 
   # Where THIS process was started from, resolved through symlinks, rather than
   # an assumed ~/.local/bin: somebody may have put it elsewhere, and overwriting
@@ -313,7 +313,7 @@ cmd_version() {
   cd "$home" || return 0
   # VERSION FIRST, git second. `git describe` needs a checkout with tags, and a
   # tarball from the Releases page has neither - which is how anyone who is not a
-  # contributor gets Bothy. The file is readable either way.
+  # contributor gets BothyBox. The file is readable either way.
   if [ -f VERSION ]; then
     say "bothy   $(tr -d '[:space:]' < VERSION)"
   else
@@ -330,7 +330,7 @@ cmd_version() {
 
 usage() {
   cat <<'EOF'
-bothy - install and run a Bothy box
+bothy - install and run a BothyBox box
 
   bothy init [dir]      clone, install prerequisites, and bring it up
                         (default ~/bothy)

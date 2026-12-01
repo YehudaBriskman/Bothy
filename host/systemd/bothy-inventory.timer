@@ -1,5 +1,5 @@
 [Unit]
-Description=Refresh the Bothy admin inventory every five minutes
+Description=Refresh the BothyBox admin inventory every five minutes
 
 [Timer]
 OnBootSec=2min

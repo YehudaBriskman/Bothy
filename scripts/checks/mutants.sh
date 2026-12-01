@@ -433,8 +433,8 @@ mutant "the devnet recipe offers an isolated backend to copy" \
 # the map line, not on the paragraph above it.
 mutant "a SELF key stops naming a live container" \
   apps/bothy-web/web/src/lib/actions.ts \
-  "  'bothy-socket-read': 'Bothy reads Docker" \
-  "  'bothy-control-socket-read': 'Bothy reads Docker" \
+  "  'bothy-socket-read': 'BothyBox reads Docker" \
+  "  'bothy-control-socket-read': 'BothyBox reads Docker" \
   -- bash scripts/checks/doc-facts.sh
 
 # And the count itself, which until 2026-10-06 was uncheckable: the map held nine
@@ -899,7 +899,7 @@ echo "── the grant that would make a browser root ────────�
 # image's granular ALLOW_* lines are `allow` rules with a broad `^/containers`
 # rule below them and no deny in between, so POST=1 together with CONTAINERS=1
 # permits every POST under /containers - /containers/create included, and a
-# create with a bind mount of / is root on this box. Bothy runs two proxies
+# create with a bind mount of / is root on this box. BothyBox runs two proxies
 # (apps/bothy/compose.socket-proxy.yml) precisely so that neither one holds both flags.
 #
 # This row plants the pair on the WRITE proxy: the exact edit somebody reaching
@@ -1333,7 +1333,7 @@ mutant "bothy-ops may ask for a GROUP as the night job" \
 
 echo
 echo "── one allowlisted compose value (2026-10-11) ──────────────────────"
-# This is the first power in Bothy where a VALUE from the browser reaches a file
+# This is the first power in BothyBox where a VALUE from the browser reaches a file
 # on the host. SECURITY.md rule 8 says what bounds it, and every bound is one
 # line of code; each row below removes exactly one, as a well-meaning
 # simplification would. Every anchor is an EXECUTABLE line unique to its own
@@ -1539,17 +1539,17 @@ mutant "bothy-ops may write a config request as the night job" \
   -- python3 apps/bothy-ops/checks/api_updates_config.py
 
 echo
-echo "── what Bothy will deploy of itself (step 6) ───────────────────────"
-# Bothy updating itself moves the checkout and restarts the UI that asked. What
+echo "── what BothyBox will deploy of itself (step 6) ───────────────────────"
+# BothyBox updating itself moves the checkout and restarts the UI that asked. What
 # keeps it to reviewed code is four refusals in the plan and one fact about where
 # the updater runs. Each row removes one, as a "why is it refusing?" fix would.
-mutant "Bothy deploys a release CI did not pass" \
+mutant "BothyBox deploys a release CI did not pass" \
   apps/bothy-ops/updater/owncode.py \
   'if not ci.get("green"):' \
   'if False:' \
   -- python3 apps/bothy-ops/checks/test_owncode.py
 
-mutant "Bothy deploys a tag that is not on main" \
+mutant "BothyBox deploys a tag that is not on main" \
   apps/bothy-ops/updater/owncode.py \
   '    rc, _ = git(cfg.repo, "merge-base", "--is-ancestor", sha, "refs/remotes/origin/main")
     if rc != 0:' \
@@ -1557,7 +1557,7 @@ mutant "Bothy deploys a tag that is not on main" \
     if False:' \
   -- python3 apps/bothy-ops/checks/test_owncode.py
 
-mutant "Bothy moves (and may reset) a dirty checkout" \
+mutant "BothyBox moves (and may reset) a dirty checkout" \
   apps/bothy-ops/updater/owncode.py \
   'if rc != 0 or dirty:' \
   'if rc != 0:' \

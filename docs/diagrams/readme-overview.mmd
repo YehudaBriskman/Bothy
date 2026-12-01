@@ -12,7 +12,7 @@ flowchart TB
 
     T["<b>Traefik</b> :80<br/>19 routers, zero Host rules<br/>catch-all (prio 1) + exact Path() (prio 100)"]
 
-    T -->|"PathPrefix(/) - answers everything"| PORTAL["<b>Bothy</b> - React, served static"]
+    T -->|"PathPrefix(/) - answers everything"| PORTAL["<b>BothyBox</b> - React, served static"]
     T -->|"exact Path /-/api/traefik/…"| TAPI["Traefik API<br/>api@internal · dashboard OFF"]
     T -->|"exact Path /-/api/docker/…"| SP["bothy-socket-read<br/>read-only · no auth · socketnet"]
     T -->|"exact Path /-/api/loki, /-/api/prom"| OBS2["Loki · VictoriaMetrics"]

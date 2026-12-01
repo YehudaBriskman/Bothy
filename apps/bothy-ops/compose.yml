@@ -1,5 +1,5 @@
 # bothy-ops: restart/stop/start a container, and a handful of OpenShift-console
-# verbs on two cluster namespaces. Everything in Bothy that acts on something
+# verbs on two cluster namespaces. Everything in BothyBox that acts on something
 # RUNNING, in one process since 2026-09 (it was bothy-control + bothy-kube).
 #
 # Included by apps/bothy/compose.yml - bring it up with `just up-apps`, which

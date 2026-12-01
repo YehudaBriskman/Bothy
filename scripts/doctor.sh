@@ -38,13 +38,13 @@ echo "== containers =="
 # traefik, oauth2-proxy and bothy-socket-read are the front door and the login
 # for everything else, and were missing from this list entirely.
 #
-# `wiki` was retired and replaced by Bothy Files - it sat here reporting a
+# `wiki` was retired and replaced by BothyBox Files - it sat here reporting a
 # permanent red ✗ that had to be explained away every single sweep, which is how
 # a health check teaches you to ignore it. `portal` - the original pure-HTML
 # nginx portal, retired behind traefik.enable=false and kept as a rollback - was
 # deleted on 2026-08-17 and comes out of this list with it. The rollback was a
 # fiction anyway: the HTML it served linked to hostnames that no longer resolve.
-# `portainer` and `dozzle` came out on 2026-08-17: Bothy Control took over
+# `portainer` and `dozzle` came out on 2026-08-17: BothyBox Control took over
 # start/stop/restart and the service pages read logs from Loki, so both were
 # stopped. Their compose file is kept - if you start them again, put them back
 # here, because a health check that does not know about a service you rely on is
@@ -58,7 +58,7 @@ echo "== containers =="
 # as idle. Leaving them here made `just doctor` report five phantom absences,
 # which is the fastest way to teach someone to ignore the health check.
 # keycloak/oauth2-proxy are the identity layer added the same day.
-# 2026-09: Bothy is FIVE containers - bothy-config folded into bothy-files,
+# 2026-09: BothyBox is FIVE containers - bothy-config folded into bothy-files,
 # bothy-control and bothy-kube into bothy-ops, and the two read-only socket
 # proxies (bothy-socket-proxy, bothy-control-socket-read) into bothy-socket-read.
 # bothy-ops is always expected: without the cluster it still runs and answers
@@ -173,10 +173,10 @@ if ! command -v kubectl >/dev/null 2>&1; then
   # compose file, no script, no CI job, and the cluster this section was written
   # for was retired on 2026-08-12. A machine that never installed kubectl is
   # therefore in its expected state, and calling that a fault made `just doctor
-  # strict` report a defect on every fresh install for a tool Bothy does not
+  # strict` report a defect on every fresh install for a tool BothyBox does not
   # need. Absence is not breakage; it only reads as breakage when the report has
   # no third state to put it in.
-  dim "kubectl is not installed - nothing in Bothy needs it"
+  dim "kubectl is not installed - nothing in BothyBox needs it"
 else
   # The default `minikube` profile was retired and deleted on 2026-08-12. Since
   # 2026-09-01 the one cluster is profile `thales-scc` (Tals' OpenShift SCC

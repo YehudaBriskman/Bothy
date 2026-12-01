@@ -239,7 +239,7 @@ export function systemsOf(nodes: PortalNode[]): System[] {
 // title-cased and sorted after them alphabetically. Change the order here, in
 // one place.
 const SECTION_META: Record<string, { title: string; order: number }> = {
-  bothy: { title: 'Bothy', order: 0 },
+  bothy: { title: 'BothyBox', order: 0 },
   projects: { title: 'Projects', order: 1 },
 };
 const SUBGROUP_META: Record<string, { title: string; order: number }> = {

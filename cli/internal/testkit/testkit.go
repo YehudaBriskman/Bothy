@@ -1,4 +1,4 @@
-// Package testkit serves the Python-generated golden files as a fake Bothy
+// Package testkit serves the Python-generated golden files as a fake BothyBox
 // server. It is for tests only. The goldens are the contract and are never
 // edited from here (checks/golden/v1/README.md).
 package testkit

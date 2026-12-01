@@ -184,7 +184,7 @@ func (s Source) Latest(ctx context.Context) (CalVer, error) {
 		}
 	}
 	if !found {
-		return CalVer{}, errors.New("GitHub lists no stable release of Bothy (drafts, prereleases and non-CalVer tags are ignored)")
+		return CalVer{}, errors.New("GitHub lists no stable release of BothyBox (drafts, prereleases and non-CalVer tags are ignored)")
 	}
 	return best, nil
 }

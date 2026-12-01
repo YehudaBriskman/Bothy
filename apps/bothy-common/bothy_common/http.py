@@ -1,4 +1,4 @@
-"""The HTTP half every Bothy backend shares: server, JSON answer, CSRF, actor.
+"""The HTTP half every BothyBox backend shares: server, JSON answer, CSRF, actor.
 
 ── none of these services authenticates anybody ─────────────────────────────
 

@@ -280,7 +280,7 @@ fi
 
 # STATE - the audit logs, the two trash directories and the token store. Host directories, so a
 # plain tar. The audit logs are the only record of who changed what through
-# Bothy; the trash directories are the undo for the file editor and the config
+# BothyBox; the trash directories are the undo for the file editor and the config
 # forms. Members are stored relative to their roots - apps/... under the repo,
 # bothy/... under $STATE_ROOT - so a restore can put them back anywhere.
 state_args=()

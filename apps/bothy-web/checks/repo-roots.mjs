@@ -1,4 +1,4 @@
-// Where does Bothy think it is checked out?
+// Where does BothyBox think it is checked out?
 //
 // This is the check for the two functions that replaced a hardcoded home
 // directory. The failure they exist to prevent is silent in both directions and
@@ -87,7 +87,7 @@ eq('a file elsewhere is a project',       inRepo('/home/ada/projects/cvops/compo
 // Asserted rather than left to a comment, because the honest fallback is not
 // obvious: with no root, "does this live in the repo" cannot be answered, and
 // answering "no" would file the whole stack as third-party. It answers 'stack'
-// for everything and keeps recognising Bothy itself by project name, so the
+// for everything and keeps recognising BothyBox itself by project name, so the
 // portal never misfiles the page you are reading while its file tier is down.
 console.log('\n── with no root known, nothing is misfiled as third-party ───────────');
 
@@ -97,7 +97,7 @@ const noRoot = (proj, cfg) => classify(
 ).groupKind;
 
 eq('a stack service stays stack',         noRoot('monitoring', '/anywhere/monitoring/compose.yml'), 'stack');
-eq('Bothy is still recognised as infra',  noRoot('bothy', '/anywhere/apps/bothy/compose.yml'), 'infra');
+eq('BothyBox is still recognised as infra',  noRoot('bothy', '/anywhere/apps/bothy/compose.yml'), 'infra');
 eq('edge is still recognised as infra',   noRoot('edge', '/anywhere/edge/compose.yml'), 'infra');
 eq('a container with no compose labels',  classify({ Labels: {} }, null).group, 'unmanaged');
 eq('no container at all',                 classify(null, null).group, 'host');

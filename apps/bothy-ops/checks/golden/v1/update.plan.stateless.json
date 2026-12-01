@@ -18,13 +18,13 @@
           "tag": "2.0.0",
           "version": "2.0.0"
         },
-        "id": "31e5ede045650bc9be4a276a",
+        "id": "c0d2dcc945bcf24ce2a5fba1",
         "kind": null,
         "level": "patch",
         "oneWay": false,
         "oneWayWhy": null,
         "pin": {
-          "commit": "d0fe1170bbb86688c0c3cccc6a6f0e77f9b2ae09",
+          "commit": "0873b9838b42945d0023e5bf59de0d7f15fb842c",
           "file": "other.yml",
           "line": 4,
           "service": "solo"

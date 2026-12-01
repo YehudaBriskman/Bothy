@@ -1,6 +1,7 @@
-# The Bothy guide
+# The BothyBox guide
 
-Bothy is a self-discovering console for one machine. This directory is the half
+**One box. Nothing hidden.** BothyBox is home for everything you run: a console
+for one machine that finds what is running by asking Docker. This directory is the half
 of the documentation written for somebody who has **not** read the source: how to
 install it, which files you will actually end up editing, what the interface can
 and cannot do, who is allowed to do it, and how to make it look like yours.
@@ -20,7 +21,7 @@ the four reasons somebody opens this directory.
 
 | If you want to | Read |
 |---|---|
-| get it running on a machine that has never had it | [Installing Bothy](installing.md) |
+| get it running on a machine that has never had it | [Installing BothyBox](installing.md) |
 | know what `bothy up` actually does, and where it looks for your checkout | [The `bothy` command](the-cli.md) |
 | know which YAML is load-bearing, and what happens when you save it | [The files you will actually edit](configuring.md) |
 
@@ -29,7 +30,7 @@ the four reasons somebody opens this directory.
 | If you want to | Read |
 |---|---|
 | use the thing - Overview, Control, the three verbs | [Operating it from the console](the-console.md) |
-| read, search and edit the box's own files from a browser | [Bothy Files](files.md) |
+| read, search and edit the box's own files from a browser | [BothyBox Files](files.md) |
 | know why Settings mostly does not change anything | [Settings](settings.md) |
 | understand `viewer`, `editor`, `operator` and the role nobody holds | [Roles](roles.md) |
 | pick a theme, or write one | [Themes](themes.md) |
@@ -71,7 +72,7 @@ the four reasons somebody opens this directory.
 
 ## What this guide does not pretend
 
-- **Bothy is not a production platform.** Plain HTTP everywhere, one node, one
+- **BothyBox is not a production platform.** Plain HTTP everywhere, one node, one
   user, backups on the disk they protect. It is safe on a WireGuard tailnet and
   it is not safe on a LAN or the internet. `SECURITY.md` argues this properly.
 - **There is no shell in the browser, and that is a decision.** `docker exec` is
@@ -87,7 +88,7 @@ the four reasons somebody opens this directory.
 
 ## A note on addresses
 
-Every page here writes the machine's address as `<node-ip>`. Bothy publishes a
+Every page here writes the machine's address as `<node-ip>`. BothyBox publishes a
 host port per browser-facing service and is reached at
 `http://<node-ip>:<port>`; there is no name layer, and a `Host()` rule in
 Traefik would register happily and then match nothing, forever. `just urls`

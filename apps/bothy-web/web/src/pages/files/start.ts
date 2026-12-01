@@ -3,7 +3,7 @@
 // The data behind the Start surface (issue #94). Two questions, and they are the
 // only two somebody arrives at Files with:
 //
-//   "how does this thing work?"  → the shelf. Bothy's own documentation, named
+//   "how does this thing work?"  → the shelf. BothyBox's own documentation, named
 //                                  and blurbed, one click from the landing.
 //   "where was I?"               → the recents. The documents THIS BROWSER has
 //                                  opened, newest first.
@@ -31,7 +31,7 @@
 // logic they wrap is pure and exported separately, which is the half worth
 // asserting.
 
-/** The root Bothy's own repository is mounted as (apps/bothy-files/policy.toml,
+/** The root BothyBox's own repository is mounted as (apps/bothy-files/policy.toml,
  *  `[roots.stacks]`). A constant rather than a guess: the shelf below names
  *  paths INSIDE this repository, so if this root is not mounted the shelf is
  *  about a place that is not there. Start checks for it and draws nothing
@@ -62,7 +62,7 @@ export interface ShelfItem {
 }
 
 /**
- * Bothy's own documentation, in the order somebody meets it.
+ * BothyBox's own documentation, in the order somebody meets it.
  *
  * CURATED AND NOT DERIVED, which is the whole point. `docs/` holds 36 topic
  * documents plus the brand system plus the diagrams; listing them is what the
@@ -89,7 +89,7 @@ export const DOC_SHELF: readonly ShelfItem[] = [
     kind: 'doc',
     path: 'README.md',
     label: 'README',
-    blurb: 'What Bothy is, the map of the repository, and how to get it running.',
+    blurb: 'What BothyBox is, the map of the repository, and how to get it running.',
   },
   {
     id: 'architecture',

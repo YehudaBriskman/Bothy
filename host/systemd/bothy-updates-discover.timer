@@ -1,5 +1,5 @@
 [Unit]
-Description=Discover Bothy updates every six hours (registries, GitHub releases, the helm index)
+Description=Discover BothyBox updates every six hours (registries, GitHub releases, the helm index)
 
 [Timer]
 OnBootSec=10min

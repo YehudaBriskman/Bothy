@@ -1,13 +1,13 @@
 # Operating it from the console
 
-Bothy is the web application on `:80`. Open `http://<node-ip>/` and you land on
+BothyBox is the web application on `:80`. Open `http://<node-ip>/` and you land on
 the Overview; everything else is one of three top-level destinations.
 
 | Route | What it is |
 |---|---|
 | `/` | **Overview** - the box at a glance, and the front door |
 | `/control` | **Control** - triage, then Services, Ports, Routes and Topology in a left sidebar |
-| `/files` | **Bothy Files** - every document on the box, rendered. Its own page: [Bothy Files](files.md) |
+| `/files` | **BothyBox Files** - every document on the box, rendered. Its own page: [BothyBox Files](files.md) |
 | `/settings` | reachable from the person menu rather than the nav |
 
 The nav carries three entries and not six on purpose. Services, Access and
@@ -34,11 +34,11 @@ Ordered by the question it answers, largest type first:
    standing in front of the one sentence you came to read.
 5. **Open a UI**, **Data and disk**, and the busiest containers.
 
-**Everything on this page was discovered by asking Docker.** Bothy joins two
+**Everything on this page was discovered by asking Docker.** BothyBox joins two
 read-only APIs, both proxied under its own origin: Traefik's router table is the
 skeleton, and the Docker socket proxy is enrichment. Either can die and the page
 still renders. Start any container and it appears within ten seconds with no
-edit to Bothy; stop it and its dot goes red just as fast.
+edit to BothyBox; stop it and its dot goes red just as fast.
 
 One consequence worth knowing before you file a bug: a route with no container
 is rendered loudly, as `unknown` with a "no container" badge, and it is not a
@@ -66,7 +66,7 @@ rack view.
 
 ## The three verbs
 
-Bothy Control does exactly three things to a container:
+BothyBox Control does exactly three things to a container:
 
 | Verb | What it means |
 |---|---|
@@ -129,7 +129,7 @@ Every action, refusal and failure is appended to an audit log at
 `apps/bothy-ops/audit/actions.log` (shared with the cluster actions), naming the actor from the session. It is
 bind-mounted so that a rebuild does not erase it.
 
-## What Bothy Control deliberately will not do
+## What BothyBox Control deliberately will not do
 
 There is **no `exec`**, and no shell in the browser. `docker exec` is root on
 this box, so the verb does not exist:
@@ -165,7 +165,7 @@ exists to point at as already done.
 
 Two more things went at the same time and are worth naming: image, volume and
 network management, which are the docker CLI; and a true streaming log tail -
-Bothy polls Loki over a range instead, which also means logs survive the
+BothyBox polls Loki over a range instead, which also means logs survive the
 container that produced them.
 
 ## Settings
@@ -186,7 +186,7 @@ request; it explains, in advance, the 403 that would have come back.
 
 ## Next
 
-- [Bothy Files](files.md) - the reading and editing tier
+- [BothyBox Files](files.md) - the reading and editing tier
 - [Settings](settings.md) - and why most of it is read-only
 - [Roles](roles.md) - who may do which of the above
 - [Declaring a project](projects.md) - how a project of yours gets a card here

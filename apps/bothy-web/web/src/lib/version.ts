@@ -1,6 +1,6 @@
-// "Bothy updated - reload" (docs/plans/updates.md §6, build step 6).
+// "BothyBox updated - reload" (docs/plans/updates.md §6, build step 6).
 //
-// An open tab keeps running the bundle it loaded. When Bothy updates itself
+// An open tab keeps running the bundle it loaded. When BothyBox updates itself
 // underneath it, that bundle is no longer the one being served - and the next
 // lazy chunk it asks for has a content hash the new build does not have, which
 // the SPA catch-all answers with index.html and a 200 (rule 7, one level down).

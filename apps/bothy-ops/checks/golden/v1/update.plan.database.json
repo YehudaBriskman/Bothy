@@ -18,13 +18,13 @@
           "tag": "13.1.4",
           "version": "13.1.4"
         },
-        "id": "56f6f9d79eb4c3bf5ef9fb59",
+        "id": "3af7d649ae485ab41010fbb1",
         "kind": null,
         "level": "minor",
         "oneWay": true,
         "oneWayWhy": "grafana.db's schema migrates on first start and cannot be downgraded",
         "pin": {
-          "commit": "d0fe1170bbb86688c0c3cccc6a6f0e77f9b2ae09",
+          "commit": "0873b9838b42945d0023e5bf59de0d7f15fb842c",
           "file": "graf.yml",
           "line": 4,
           "service": "grafana"

@@ -87,7 +87,7 @@ def _pinned_in(catalog: updates.Catalog | None, rel: str) -> list[str]:
     """Every component whose pin lives in `rel` - how far one dirty file reaches.
 
     The silent cliff this exists to close: a single uncommitted line in
-    `monitoring/compose.yml` - which an `editor` can write through Bothy Files
+    `monitoring/compose.yml` - which an `editor` can write through BothyBox Files
     today, and which docs/plans/updates.md calls user work rather than drift -
     refuses the plan for ALL SIX components pinned in that file. Until
     2026-10-08 each of the six said only that the file had local changes, so the
@@ -189,7 +189,7 @@ def plan(component: str, target: str | None = None, *, cfg: Config | None = None
                           f"timeseries, app-db, own-code, cluster and the Postgres major) - update it by hand: "
                           f"merge its pin, then `{comp.apply}`")
     if comp.cls == "own-code":
-        # Bothy itself: HEAD -> the newest green release tag (build step 6). Not
+        # BothyBox itself: HEAD -> the newest green release tag (build step 6). Not
         # a compose pin at all, so before the pin rules below.
         from . import owncode
         return owncode.plan(comp, cfg, catalog, available, target)

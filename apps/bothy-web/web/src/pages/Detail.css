@@ -195,7 +195,7 @@
 .detail-head-actions .svc-act-btn { opacity: 1; width: 30px; height: 30px; }
 
 /* ── starting what has never been started ──────────────────────────────────
-   The panel that says which declared services Bothy cannot start and prints the
+   The panel that says which declared services BothyBox cannot start and prints the
    command that can. Text and one code block, no controls: there is deliberately
    nothing here to press, because pressing it would mean /containers/create. */
 .detail .start-why, .detail .start-run, .detail .start-where, .detail .start-warn {

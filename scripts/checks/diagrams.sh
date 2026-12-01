@@ -4,9 +4,9 @@
 # ── what breaks without this ─────────────────────────────────────────────────
 #
 # docs/ARCHITECTURE.md used to carry six mermaid fences. GitHub renders those;
-# Bothy's own docs reader cannot, because md.tsx builds React elements and never
+# BothyBox's own docs reader cannot, because md.tsx builds React elements and never
 # an HTML string - the property that lets it render arbitrary repo content with
-# no sanitiser - so it showed Bothy's own architecture as six code blocks.
+# no sanitiser - so it showed BothyBox's own architecture as six code blocks.
 #
 # The fix moved the mermaid out to docs/diagrams/*.mmd and put an <img> in the
 # document, which both readers understand. That buys a NEW failure: the source

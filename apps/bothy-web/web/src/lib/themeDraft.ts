@@ -60,7 +60,7 @@ export const requiredNames = (): string[] => requiredTokens(baseDeclarations());
 /** What the ACTIVE theme currently paints, for each name. This is what a new
  *  theme starts from - "begin with what you are looking at" needs no
  *  explanation and works for every theme including a user's own, whereas
- *  seeding from a hardcoded palette would silently start you on Bothy Dark
+ *  seeding from a hardcoded palette would silently start you on BothyBox Dark
  *  while the screen showed something else. */
 export function activeValues(names: readonly string[]): Record<string, string> {
   const cs = getComputedStyle(document.documentElement);
@@ -152,7 +152,7 @@ export const GROUPS: { title: string; note: string; tokens: string[] }[] = [
   },
   {
     title: 'Depth',
-    note: 'The shadow colour (its alpha is the strength) and the inset hairline that edges a raised surface - the four-step shadow geometry is Bothy\'s and is mixed from these two. The scrim dims the page behind a dialog and must darken it; the scroll fade marks an edge with more to scroll.',
+    note: 'The shadow colour (its alpha is the strength) and the inset hairline that edges a raised surface - the four-step shadow geometry is BothyBox\'s and is mixed from these two. The scrim dims the page behind a dialog and must darken it; the scroll fade marks an edge with more to scroll.',
     tokens: ['--shadow-color', '--shadow-hairline', '--scrim', '--scroll-shade'],
   },
 ];
@@ -175,7 +175,7 @@ export function toCss(d: Draft, order: readonly string[]): string {
     `   note: ${d.note}`,
     '*/',
     '',
-    '/* Written by Bothy\'s theme editor. Safe to edit by hand - it is read back',
+    '/* Written by BothyBox\'s theme editor. Safe to edit by hand - it is read back',
     '   the same way, and the header above is what names it in the picker.',
     '',
     '   Two selectors: the :root one wins on the page, the bare one lets the',

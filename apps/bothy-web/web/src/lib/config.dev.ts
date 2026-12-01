@@ -85,7 +85,7 @@ const PLACEMENT = {
     { service: 'project:headlamp', field: 'placement.title', value: 'Headlamp', line: 55 },
     { service: 'k8s:bothy', field: 'placement.section', value: 'bothy', line: 57 },
     { service: 'k8s:bothy', field: 'placement.subgroup', value: 'core', line: 58 },
-    { service: 'k8s:bothy', field: 'placement.title', value: 'Bothy Kube', line: 59 },
+    { service: 'k8s:bothy', field: 'placement.title', value: 'BothyBox Kube', line: 59 },
   ],
 };
 const PLACEMENT_FIELDS = ['dev.portal.project', 'placement.group', 'placement.section', 'placement.subgroup', 'placement.title'];

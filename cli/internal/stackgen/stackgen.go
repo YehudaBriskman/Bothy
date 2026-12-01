@@ -551,7 +551,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 			}
 		}
 		if mem == 0 {
-			return nil, fmt.Errorf("service %s has no memory limit; every Bothy container must have one", s)
+			return nil, fmt.Errorf("service %s has no memory limit; every BothyBox container must have one", s)
 		}
 		modMem[d.module] += mem
 		services[s] = def

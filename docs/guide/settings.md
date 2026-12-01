@@ -32,7 +32,7 @@ interval is a fact about the screen and the link you are on.
 | Profile & session | account, the four roles your token carries, sign out | `/oauth2/userinfo` | a session |
 | Appearance | theme, making a theme, reading size, document font, table density, motion, accent | this browser | - |
 | Layout & navigation | landing page, Overview section order and optional panels, reset remembered layout | this browser | - |
-| Data & refresh | poll interval, default chart range, retention (read from the config files), clear this browser's Bothy data | this browser; Files for retention | viewer for retention |
+| Data & refresh | poll interval, default chart range, retention (read from the config files), clear this browser's BothyBox data | this browser; Files for retention | viewer for retention |
 | Services & placement | `apps/bothy-collector/placement.yml` as a table; change a value a rule already sets | config forms | viewer to read, **editor** to change |
 | Users & roles | every account in realm `devbox`, its roles, password age, sessions | `/-/api/admin/users` | **operator** |
 | Credentials | every `.env` key, credential file and Keycloak client: set or not, mode, age, what reads it, the rotation command - **never a value** | `/-/api/admin/credentials` | **operator** |
@@ -42,7 +42,7 @@ interval is a fact about the screen and the link you are on.
 | Audit log | container and cluster actions, file writes, config patches and admin reads, filtered and paged | `/-/api/admin/audit` | **operator** |
 | Backups | each backup set's newest copy, count and size; the schedule and `just backup` | `/-/api/admin/backups` | **operator** |
 | Updates | every component's pinned, running and available version, patch/minor/major, image drift, *config* drift (the image matches and the merged compose configuration does not), one-way, channel and changelog; how to apply one by hand (applying from the page is not built yet) | `/-/api/updates/status` | viewer |
-| About & health | the five Bothy containers, the Traefik version and router table, documentation | Docker and Traefik reads | - |
+| About & health | the five BothyBox containers, the Traefik version and router table, documentation | Docker and Traefik reads | - |
 
 The role column is a courtesy. The edge decides; a block you may not read says
 which role it wanted, in words.

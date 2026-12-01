@@ -1,8 +1,8 @@
-# Where groups are SHOWN on the Bothy Overview - section, subgroup, title.
+# Where groups are SHOWN on the BothyBox Overview - section, subgroup, title.
 #
 # Precedence, per field: this file > the container's own `dev.portal.section` /
 # `dev.portal.subgroup` labels > the default derived from where its compose file
-# lives (Bothy's own tiers -> bothy/core, the shared stack -> bothy/helpers,
+# lives (BothyBox's own tiers -> bothy/core, the shared stack -> bothy/helpers,
 # everything else -> projects).
 #
 # Only write a rule where the default is wrong. Deleting this file changes
@@ -25,7 +25,7 @@
 # projects.json. Applied in apps/bothy-web/web/src/lib/discover.ts.
 
 rules:
-  # Sign-in is part of Bothy's front door, not a helper: oauth2-proxy and
+  # Sign-in is part of BothyBox's front door, not a helper: oauth2-proxy and
   # keycloak gate the dashboards. Its compose file is stacks/auth/, which the
   # default would call a shared stack service.
   - match: [project:auth]
@@ -45,7 +45,7 @@ rules:
   # Stack components that live INSIDE the minikube cluster rather than in compose:
   # kube-state-metrics + the pod-log shipper (namespace `monitoring`) feed the
   # stack's Prometheus/Loki, and `bothy` holds the bothy-kube ServiceAccount (bothy-ops' cluster identity). They
-  # are Bothy's, not a project's, even though discovery finds them as namespaces.
+  # are BothyBox's, not a project's, even though discovery finds them as namespaces.
   - match: [k8s:monitoring]
     section: bothy
     subgroup: helpers
@@ -59,4 +59,4 @@ rules:
   - match: [k8s:bothy]
     section: bothy
     subgroup: core
-    title: Bothy Kube
+    title: BothyBox Kube

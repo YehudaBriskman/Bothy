@@ -111,7 +111,7 @@ KEY_META: dict[str, dict] = {
         "rotate": "No recipe - each service keeps its own copy. Change it in Keycloak and Grafana, edit .env, then `just bootstrap --force` and `just bothy-prom-route`.",
     },
     "OAUTH2_COOKIE_SECRET": {
-        "purpose": "Signs every Bothy session cookie. Anyone holding it can mint a session for any role.",
+        "purpose": "Signs every BothyBox session cookie. Anyone holding it can mint a session for any role.",
         "rotate": "Set a new value (`openssl rand -base64 32 | tr -- '+/' '-_'`) in .env, then `just up-auth`. Signs everybody out.",
     },
     "KEYCLOAK_DB_PASSWORD": {

@@ -4,7 +4,7 @@
 // Title and description come from lib/settings-index.ts by id, never from props,
 // so the text the search finds is the text on the page.
 //
-// OPEN STATE. Expanded is the default: most of Bothy's blocks are live data
+// OPEN STATE. Expanded is the default: most of BothyBox's blocks are live data
 // rather than forms, and a page of closed boxes hides the one thing it exists
 // to show. What a person collapses is remembered per browser under
 // `bothy-settings-nav-v1` (block id -> false), the same "remember the change,

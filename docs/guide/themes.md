@@ -1,6 +1,6 @@
 # Themes
 
-Bothy ships five themes and will load any number you add. A theme you add is
+BothyBox ships five themes and will load any number you add. A theme you add is
 **one `.css` file in one directory** - no rebuild, no npm, no restart, and it
 survives `docker compose up --build`, which replaces the image and everything in
 it.
@@ -9,14 +9,14 @@ it.
 
 The moon button in the topbar is the quick dark / light / system toggle.
 The full list is in **Settings → Appearance**, tagged so you can tell a theme
-Bothy ships from one that came off the disk.
+BothyBox ships from one that came off the disk.
 
 The five:
 
 | Theme | Appearance |
 |---|---|
-| Bothy Dark | dark - the default, neutral zinc, control-room contrast |
-| Bothy Light | light - the same palette re-measured for a white page |
+| BothyBox Dark | dark - the default, neutral zinc, control-room contrast |
+| BothyBox Light | light - the same palette re-measured for a white page |
 | Tokyo Night | dark |
 | Gruvbox | dark |
 | Catppuccin Latte | light |
@@ -40,7 +40,7 @@ the same output.
 
 **In the theme editor** (`/settings/theme/new`). It starts from the theme you
 are looking at now - "begin with what you are looking at" needs no explanation,
-whereas seeding from a hard-coded palette would silently start you on Bothy Dark
+whereas seeding from a hard-coded palette would silently start you on BothyBox Dark
 while the screen showed something else. Every change applies to the whole page
 as you type, so you are judging the real thing rather than a swatch in a corner.
 It is its own route rather than a dialog for exactly that reason, and a URL
@@ -48,7 +48,7 @@ means an unfinished theme survives a reload.
 
 The editor has a form of grouped colour fields and a live CSS pane, and editing
 either updates the other, so the form and the file cannot disagree. Saving
-writes the file through Bothy Files and therefore needs the **`editor`** role;
+writes the file through BothyBox Files and therefore needs the **`editor`** role;
 without it everything else on the page still works and the preview is still
 live, you just cannot write.
 
@@ -87,7 +87,7 @@ anywhere in the bundle. The second, bare selector is what lets the picker paint
 your theme's swatches while you are looking at a different one.
 
 `color-scheme` is the one line not to omit. It is what makes the browser paint
-scrollbars and form controls correctly, and Bothy reads it to decide whether to
+scrollbars and form controls correctly, and BothyBox reads it to decide whether to
 start you on the dark or light base before your stylesheet has finished loading.
 Without it you may see one frame of the wrong palette.
 
@@ -95,7 +95,7 @@ Without it you may see one frame of the wrong palette.
 
 The rules a palette must satisfy live in one module,
 [`apps/bothy-web/web/src/lib/contract.ts`](../../apps/bothy-web/web/src/lib/contract.ts),
-imported by **two** consumers: the build-time check that holds Bothy's own
+imported by **two** consumers: the build-time check that holds BothyBox's own
 themes to them, and the editor, which runs them live as you type. One set of
 rules, because a rule that lives in the check and a rule that lives in the
 editor drift apart invisibly - the editor says a colour is fine, the check says
@@ -174,5 +174,5 @@ reclassified as structural, where they belonged.
 - [`docs/brand/foundations/theming.md`](../brand/foundations/theming.md) - how light and dark coexist without a flash on load
 - [`docs/brand/reference/tokens.md`](../brand/reference/tokens.md) - the token reference
 - [`docs/brand/foundations/colour.md`](../brand/foundations/colour.md) - the palette, and what each colour job is for
-- [Bothy Files](files.md) - the tier the theme editor saves through
+- [BothyBox Files](files.md) - the tier the theme editor saves through
 - [Settings](settings.md) - the picker's home, and what else lives in this browser

@@ -357,7 +357,7 @@ console.log('\n── hit targets, the elevation ladder, the scrim ────�
   // Contrast: the contract's rule 2b, for both shipped themes and every accent.
   const acc = (a, id) => tokensOf(`:root[data-accent='${a}'][data-bothy-theme='${id}']`);
   const palettes = [
-    ['Bothy Dark', 'dark', ROOT], ['Bothy Light', 'light', LIGHT],
+    ['BothyBox Dark', 'dark', ROOT], ['BothyBox Light', 'light', LIGHT],
     ['Dark + violet', 'dark', { ...ROOT, ...acc('violet', 'bothy-dark') }], ['Light + violet', 'light', { ...LIGHT, ...acc('violet', 'bothy-light') }],
     ['Dark + cyan', 'dark', { ...ROOT, ...acc('cyan', 'bothy-dark') }], ['Light + cyan', 'light', { ...LIGHT, ...acc('cyan', 'bothy-light') }],
   ];

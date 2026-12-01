@@ -176,7 +176,7 @@ export function kubeRefusalOf(e: unknown, spec: Pick<KubeActionSpec, 'title' | '
     // A 403 from the SERVICE carries its own reason (an out-of-scope namespace,
     // a cross-site request). A 403 from the edge carries none - that one is the role.
     if (said && !said.includes('refused (')) {
-      return { title: `Bothy would not ${verb} ${what}.`, detail: said, needsRole: false };
+      return { title: `BothyBox would not ${verb} ${what}.`, detail: said, needsRole: false };
     }
     return {
       title: `You may not ${verb} ${what}.`,

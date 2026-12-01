@@ -7,7 +7,7 @@
 // theme becomes mechanical: write the tokens, run this, fix what it names.
 //
 // It is deliberately run against the SHIPPED palette too. If a rule stated here
-// fails on Bothy's own dark and light themes, the rule is wrong - not the
+// fails on BothyBox's own dark and light themes, the rule is wrong - not the
 // palette - and this file is where that gets found out.
 //
 // WHAT A THEME OWES. (Counts as of 2026-09-21; the run prints the live ones.)
@@ -192,8 +192,8 @@ function checkTheme(name, appearance, toks, hl, declared = toks) {
 console.log(`  contract: ${REQUIRED.length} required tokens · `
   + `${DERIVED.size} derived (re-evaluate for free) · ${STRUCTURAL.size} structural (shared)`);
 
-checkTheme('Bothy Dark', 'dark', BASE, HL_DARK);
-checkTheme('Bothy Light', 'light', merge(BASE, LIGHT), merge(HL_DARK, HL_LIGHT));
+checkTheme('BothyBox Dark', 'dark', BASE, HL_DARK);
+checkTheme('BothyBox Light', 'light', merge(BASE, LIGHT), merge(HL_DARK, HL_LIGHT));
 
 // The per-browser accent overrides (Settings > Appearance > Accent). Each is the
 // built-in palette with three tokens replaced, so it owes the whole contract -
@@ -247,7 +247,7 @@ if (existsSync(themeDir)) {
   // .bothy-files. Matching on `data-bothy-theme` alone matched both, so each
   // theme was checked twice - the second time with five syntax tokens layered
   // over the BASE palette, which of course passed, because it was measuring
-  // Bothy Dark and calling it Tokyo Night. A check that reports a PASS for a
+  // BothyBox Dark and calling it Tokyo Night. A check that reports a PASS for a
   // thing it did not look at is worse than one that reports nothing.
   const PALETTE = /^:?(?:root)?\[data-bothy-theme=['"]?([a-z0-9-]+)['"]?\](?:\[data-bothy-theme\])?$/;
   const SYNTAX = /^:root\[data-bothy-theme=['"]?([a-z0-9-]+)['"]?\]\s+\S/;

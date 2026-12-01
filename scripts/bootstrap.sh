@@ -155,7 +155,7 @@ esac
 
 # uid/gid: three services run as 1000:1000 and write into bind mounts. If the
 # installer is not 1000, docker creates root-owned directories and the services
-# refuse to start - a failure that looks like a permissions bug in Bothy.
+# refuse to start - a failure that looks like a permissions bug in BothyBox.
 me_u=$(id -u); me_g=$(id -g)
 if [ "$me_u" != "1000" ] || [ "$me_g" != "1000" ]; then
   say "you are ${me_u}:${me_g}, not 1000:1000 - PUID/PGID will be set below"
@@ -173,7 +173,7 @@ case "$(env_value BOX_IP)" in
     addr=$(bash scripts/lib/box-addr.sh)
     if [ "$addr" = "127.0.0.1" ]; then
       warn "no tailnet address and no BOX_IP - reachable only from this machine"
-      say "  that is a supported way to run Bothy; nothing else on your network will reach it"
+      say "  that is a supported way to run BothyBox; nothing else on your network will reach it"
     else
       ok "this box answers on $addr"
     fi ;;
@@ -323,7 +323,7 @@ case "$box_ip" in
       export BOX_IP="$resolved"
       ok "BOX_IP resolved to $resolved"
       if [ "$resolved" = "127.0.0.1" ]; then
-        warn "that is loopback - Bothy will work, but only from this machine"
+        warn "that is loopback - BothyBox will work, but only from this machine"
         say "  set BOX_IP in .env to this box's address to reach it from anywhere else"
       fi
     fi ;;
@@ -335,7 +335,7 @@ esac
 # bothy-files and bothy-ops write into bind-mounted host
 # directories - the audit logs, and for the editor tier the repositories
 # themselves. Their compose files ran them as a hardcoded `1000:1000`, which
-# made Bothy installable only by somebody who happens to BE uid 1000. That is
+# made BothyBox installable only by somebody who happens to BE uid 1000. That is
 # most single-user Linux boxes and NOBODY on macOS, where the first account is
 # 501; it is also not a GitHub runner, which is 1001.
 #
@@ -432,7 +432,7 @@ else
     && git -C "$NOTES_ROOT" init -q \
     && printf '# Notes\n\nBothy mounts this directory as the `notes` root.\n' > "$NOTES_ROOT/README.md" \
     && git -C "$NOTES_ROOT" add -A \
-    && git -C "$NOTES_ROOT" -c user.email=bothy@localhost -c user.name=Bothy commit -qm "notes: an empty start" \
+    && git -C "$NOTES_ROOT" -c user.email=bothy@localhost -c user.name=BothyBox commit -qm "notes: an empty start" \
     && warn "created an EMPTY notes repo at $NOTES_ROOT - yours, if you have one, goes here (NOTES_ROOT in .env)"
 fi
 

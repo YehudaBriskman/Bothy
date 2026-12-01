@@ -54,7 +54,7 @@
     }
   },
   "info": {
-    "title": "Bothy control plane",
+    "title": "BothyBox control plane",
     "version": "1",
     "x-min-client": "0.0.0"
   },

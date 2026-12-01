@@ -4,13 +4,13 @@
     python3 -m updater run                                     drain the spool (the systemd unit)
     python3 -m updater status                                  print status.json and the last jobs
     python3 -m updater install                                 install HEAD's updater and switch to it
-    python3 -m updater upgrade [--yes]                         `bothy upgrade`: update Bothy itself
+    python3 -m updater upgrade [--yes]                         `bothy upgrade`: update BothyBox itself
     python3 -m updater own-rollback <armed file>               the own-code rollback timer's command
 
 Run from apps/bothy-ops - on the box, from the INSTALLED copy
 ~/.local/lib/bothy-updater/current/apps/bothy-ops (host/systemd/bothy-updater.service
 sets WorkingDirectory; `just install-updater` puts it there), so that an update
-of Bothy itself never replaces the program running it (updater/install.py).
+of BothyBox itself never replaces the program running it (updater/install.py).
 Standard library only, like discover_updates.py and
 inventory.py: it runs under the system python3, as devssh, with no venv.
 

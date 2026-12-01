@@ -19,7 +19,7 @@ from .config import Config
 
 
 def main(argv: list[str] | None = None, cfg: Config | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python3 -m updater", description="Bothy's host update executor.")
+    ap = argparse.ArgumentParser(prog="python3 -m updater", description="BothyBox's host update executor.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run", help="drain the spool: validate, pre-flight, snapshot, apply, verify, roll back")
     p = sub.add_parser("plan", help="print (and with --write, store) the plan for components")
@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None, cfg: Config | None = None) -> int:
     sub.add_parser("status", help="the current job, the last ten, and the queue")
     auto.add_parsers(sub)
     sub.add_parser("install", help="copy HEAD's updater to ~/.local/lib/bothy-updater/<sha> and switch to it")
-    u = sub.add_parser("upgrade", help="update Bothy itself to the newest green release (`bothy upgrade`)")
+    u = sub.add_parser("upgrade", help="update BothyBox itself to the newest green release (`bothy upgrade`)")
     u.add_argument("--yes", action="store_true", help="do not ask")
     r = sub.add_parser("own-rollback", help="the own-code rollback timer's command (not for people)")
     r.add_argument("armed")

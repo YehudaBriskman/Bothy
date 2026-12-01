@@ -284,7 +284,7 @@ function State() {
         </a>
         <span className="set-note">
           Read from Grafana's own log lines through Loki - the same store every service's logs come from, so this
-          needs no route Bothy did not already have, and no Grafana credential.
+          needs no route BothyBox did not already have, and no Grafana credential.
           {data.verdict === 'failing'
             ? ' There is no "send a test" button because the box is already sending them: the failure above is live.'
             : ' Grafana\'s own contact-point page has a Test button, which is the cheapest way to prove the path end to end.'}

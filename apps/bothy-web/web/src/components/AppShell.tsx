@@ -216,7 +216,7 @@ export function AppShell() {
       <RouteFade as="main" id="content" className="content" routeKey={loc.pathname.split('/')[1] ?? ''} />
 
       <CommandPalette open={paletteOpen} onClose={closePalette} />
-      {/* "Bothy updated - reload": the served build is no longer this tab's. */}
+      {/* "BothyBox updated - reload": the served build is no longer this tab's. */}
       <UpdateBanner />
       {/* WHAT THE BOX IS DOING, ON EVERY PAGE. A round indicator in the corner
           while an update job is being followed, which opens to the step it is on

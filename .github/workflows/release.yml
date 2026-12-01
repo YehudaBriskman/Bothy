@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$V" -m "Bothy v$V" "$SHA"
+          git tag -a "v$V" -m "BothyBox v$V" "$SHA"
           # Two commits carrying the same new VERSION can both reach here (each
           # has its own concurrency group). The push is the arbiter: the loser
           # is rejected, and says which commit owns the tag rather than failing
@@ -169,7 +169,7 @@ jobs:
             echo "::error::v$V already exists at $owner, not $SHA. Two commits carried VERSION $V; bump VERSION."
             exit 1
           fi
-          gh release create "v$V" --verify-tag --generate-notes --title "Bothy v$V"
+          gh release create "v$V" --verify-tag --generate-notes --title "BothyBox v$V"
           echo "published=true" >> "$GITHUB_OUTPUT"
           echo "::notice::Released v$V at $SHA. Next: a PR moving scripts/bothy.sh BOTHY_PIN_VERSION/BOTHY_PIN_SHA to v$V / $SHA, and BOTHY_PIN_CHECKSUMS_SHA256 to the hash the release-manifest job prints in its summary (the FINAL checksums.txt, not the cli job's)."
 
@@ -242,7 +242,7 @@ jobs:
           gh attestation verify "$RUNNER_TEMP/dist/checksums.txt" -R "$GITHUB_REPOSITORY"
           gh attestation verify "$RUNNER_TEMP/dist/bothy_${V}_linux_amd64.tar.gz" -R "$GITHUB_REPOSITORY"
 
-  # ── D34: Bothy's own images, published by digest ───────────────────────────
+  # ── D34: BothyBox's own images, published by digest ───────────────────────────
   #
   # Runs only after the tag job published a release, from the TAGGED sha, with
   # the same Dockerfiles and contexts as ci.yml's "Every image builds" job.

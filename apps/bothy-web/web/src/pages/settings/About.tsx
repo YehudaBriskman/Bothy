@@ -1,4 +1,4 @@
-// About & health - the Bothy containers as Docker reports them, the edge as
+// About & health - the BothyBox containers as Docker reports them, the edge as
 // Traefik reports it, and where the documentation is. Everything here comes from
 // the portal's existing read-only data plane; nothing is written into the page.
 
@@ -120,7 +120,7 @@ function Edge() {
 
 function Docs() {
   const docs = [
-    { to: filesHref('guide', 'stacks', 'docs/guide/index.md'), t: 'The guide', d: 'How to use Bothy, page by page.' },
+    { to: filesHref('guide', 'stacks', 'docs/guide/index.md'), t: 'The guide', d: 'How to use BothyBox, page by page.' },
     { to: filesHref('guide', 'stacks', 'docs/guide/settings.md'), t: 'Settings', d: 'What each section here reads, and what it stores where.' },
     { to: filesHref('guide', 'stacks', 'docs/guide/roles.md'), t: 'Roles', d: 'viewer, editor, operator and shell, and what each gates.' },
     { to: filesHref('read', 'stacks', 'SECURITY.md'), t: 'Security model', d: 'The load-bearing rules, and the accepted risks.' },

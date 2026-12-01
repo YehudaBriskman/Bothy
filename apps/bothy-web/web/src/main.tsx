@@ -32,9 +32,9 @@ stampAppearance(readAppearance(), document.documentElement);
   if (to) history.replaceState(null, '', to);
 }
 
-// A lazy chunk that no longer exists - Bothy was updated under this tab, and the
+// A lazy chunk that no longer exists - BothyBox was updated under this tab, and the
 // catch-all answers the old hash with index.html - reloads the page once.
-// lib/version.ts; the "Bothy updated" banner covers the case before a chunk fails.
+// lib/version.ts; the "BothyBox updated" banner covers the case before a chunk fails.
 installChunkReload();
 
 // HashRouter (not BrowserRouter): the app is served as static files by nginx

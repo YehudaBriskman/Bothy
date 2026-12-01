@@ -312,7 +312,7 @@ export function ProjectDetail() {
         )}
 
         {/* Starting what has never been started - the honest half of #91.
-            Only when there is something here Bothy genuinely cannot start; a
+            Only when there is something here BothyBox genuinely cannot start; a
             project whose containers all exist has nothing to read and gets no
             panel. */}
         {declaredProject?.start && unstartable.length > 0 && (
@@ -320,7 +320,7 @@ export function ProjectDetail() {
             <div className="panel-h">
               Starting this project
               <span className="sub">
-                {unstartable.length} {unstartable.length === 1 ? 'service' : 'services'} Bothy cannot start
+                {unstartable.length} {unstartable.length === 1 ? 'service' : 'services'} BothyBox cannot start
               </span>
             </div>
             <div className="panel-b">
@@ -329,7 +329,7 @@ export function ProjectDetail() {
                     reads as identifiers rather than as a lowercase mistake. */}
                 <span className="mono">{unstartable.map((n) => n.name).join(', ')}</span>{' '}
                 {unstartable.length === 1 ? 'has' : 'have'} no container for Docker to start - starting
-                {unstartable.length === 1 ? ' it' : ' them'} means creating one, and Bothy deliberately
+                {unstartable.length === 1 ? ' it' : ' them'} means creating one, and BothyBox deliberately
                 cannot create containers. The socket proxy behind Restart, Stop and Start is granted four
                 container paths and nothing else, so a create never reaches the daemon even if this page
                 asked for one.
@@ -368,7 +368,7 @@ export function ProjectDetail() {
         <motion.section className="panel span-12" {...rise(panel++)}>
           <div className="panel-h">
             Name
-            <span className="sub">{pending ? 'Written, not yet applied' : 'What Bothy calls this system'}</span>
+            <span className="sub">{pending ? 'Written, not yet applied' : 'What BothyBox calls this system'}</span>
           </div>
           <div className="panel-b">
             {/* Keyed on the system, so a draft typed on one page does not follow

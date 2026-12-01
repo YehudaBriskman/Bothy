@@ -226,7 +226,7 @@ function JobCard({ onFinished }: { onFinished: () => void }) {
       {lost && !done && (
         <p className="set-note upd-lost" role="status">
           <Loader state="connect" size="sm" announce={false} /> Reconnecting - {lost.why}. The job runs on the host whatever this tab does;
-          an update to Bothy itself or to Traefik interrupts this page on purpose.
+          an update to BothyBox itself or to Traefik interrupts this page on purpose.
         </p>
       )}
       {job && (

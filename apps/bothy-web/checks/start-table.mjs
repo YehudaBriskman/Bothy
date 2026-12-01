@@ -3,7 +3,7 @@
 // Three rules, and every one of them fails silently in the browser.
 //
 // 1. THE SHELF NAMES FILES THAT EXIST. `DOC_SHELF` is a hand-written list of
-//    seven paths into Bothy's own repository, and this check is the only thing
+//    seven paths into BothyBox's own repository, and this check is the only thing
 //    standing between a rename and a landing page whose cards all open "No such
 //    file". Nothing errors when that happens: the page renders, the card looks
 //    fine, and the failure is one click later. The paths are checked against

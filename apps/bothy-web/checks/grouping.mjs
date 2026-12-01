@@ -101,7 +101,7 @@ eq('a container with no compose labels',         classify({ Labels: {} }, ROOT).
 // ── infra is a place on disk, not a list of names ───────────────────────────
 //
 // It WAS a list of five names and the list had already gone stale: bothy-control
-// and bothy-config are Bothy, were split out of the `bothy` project after the set
+// and bothy-config are BothyBox, were split out of the `bothy` project after the set
 // was written, and rendered as two more "Stack" systems beside monitoring. (Both
 // merged back in 2026-09, as bothy-ops and bothy-files - the cases below keep the
 // old project names because the rule is about the place on disk, not the name.)
@@ -109,7 +109,7 @@ eq('a container with no compose labels',         classify({ Labels: {} }, ROOT).
 // A name list is also the wrong shape for the question. Compose project names are
 // global to the docker daemon and belong to whoever claimed them first, and this
 // box runs four unrelated projects out of ~/projects.
-console.log('\n── Bothy is what lives under <root>apps/, not what is named ─────────');
+console.log('\n── BothyBox is what lives under <root>apps/, not what is named ─────────');
 
 const kindOf = (proj, cfg, root = ROOT) => classify(ctr(proj, cfg), root).groupKind;
 
@@ -130,10 +130,10 @@ eq('a shared stack service is stack, not infra',
 // THE TRAP, and it is the reason the path test exists. `docker compose` project
 // names are unique per daemon but unqualified: they are simply the directory the
 // compose file sat in. A project checked out at ~/projects/portal is somebody
-// else's `portal`, and the old name set declared it part of Bothy.
-eq('a FOREIGN project named `portal` is not Bothy',
+// else's `portal`, and the old name set declared it part of BothyBox.
+eq('a FOREIGN project named `portal` is not BothyBox',
   kindOf('portal', '/srv/box/projects/portal/compose.yml'), 'project');
-eq('a foreign project named `bothy` is not Bothy either',
+eq('a foreign project named `bothy` is not BothyBox either',
   kindOf('bothy', '/srv/box/projects/bothy/compose.yml'), 'project');
 eq('a sibling checkout of the repo is not the repo',
   kindOf('bothy', '/srv/box/stacks-old/apps/bothy/compose.yml'), 'project');
@@ -142,7 +142,7 @@ eq('a sibling checkout of the repo is not the repo',
 // is all there is - and it must still fire, or the portal misfiles the page you
 // are reading under "Stack" while its own file tier is down. This is the case the
 // dead deployment names are kept for.
-eq('no root known: Bothy is still recognised',
+eq('no root known: BothyBox is still recognised',
   kindOf('bothy', '/anywhere/apps/bothy/compose.yml', null), 'infra');
 eq('no root known: a retired tier name still lands right',
   kindOf('bothy-web', '/anywhere/apps/bothy-web/compose.yml', null), 'infra');

@@ -1,4 +1,4 @@
-# What Bothy knows how to keep current: every component it runs, how to update
+# What BothyBox knows how to keep current: every component it runs, how to update
 # it by hand, and how far an update may ever go without a person.
 #
 # THE ONLY HAND-WRITTEN UPDATE CATALOG (docs/plans/updates.md §3). Read by:
@@ -12,7 +12,7 @@
 #
 # The host updater (apps/bothy-ops/updater) deploys what `main` pins for the
 # classes it handles - stateless and timeseries (step 4), the one-way app-db,
-# Grafana and Keycloak (step 5), Bothy itself (own-code, step 6), the cluster
+# Grafana and Keycloak (step 5), BothyBox itself (own-code, step 6), the cluster
 # add-ons (cluster, step 8: `just k8s-monitoring ksm|alloy`) and the Postgres
 # MAJOR (database, step 8: the manual plan kind postgres-major - typed AND noted,
 # never automatic) - running `apply` and the canaries in updater/canaries.py.
@@ -210,7 +210,7 @@ one_way = false
 verify = ["the router count is unchanged", "bothy-web-fallback@docker is present", "an unrouted path still answers the portal (rule 7: bytes, not 200)"]
 
 [components.bothy]
-title = "Bothy (web, files, ops)"
+title = "BothyBox (web, files, ops)"
 class = "own-code"
 source = "github"
 repo = "BothyBox/bothy"
@@ -357,7 +357,7 @@ verify = ["every database of the dump exists, every table's row count equals the
 #
 # Counted 2026-10-11, with updater/composeenv.py's own reader: this repository's
 # compose files declare 127 environment names. 102 of them belong to a component
-# in [components] above and so reach the Config rows; the other 25 are Bothy's
+# in [components] above and so reach the Config rows; the other 25 are BothyBox's
 # own three services and its admin overlay, whose component is `bothy` - class
 # own-code, pinned by a VERSION file and not by a compose service - so this tier
 # cannot reach them at all, and [config_reasons.boundary] locks those files
@@ -368,7 +368,7 @@ verify = ["every database of the dump exists, every table's row count equals the
 # which is the tally that matters, because it is the one the interface prints:
 #
 #   54  socket-acl        the Docker socket proxies' allowlist
-#   29  boundary          the edge, the sign-in chain and Bothy's own services
+#   29  boundary          the edge, the sign-in chain and BothyBox's own services
 #   10  secret            a credential, or where one is read from
 #    7  env-indirection   a `${...}` pointer into the gitignored `.env`
 #    1  security          GF_USERS_ALLOW_SIGN_UP
@@ -442,7 +442,7 @@ files = ["apps/bothy/compose.socket-proxy.yml", "edge/compose.yml", "auth/compos
          "apps/bothy-web/compose.yml", "apps/bothy-ops/compose.yml", "apps/bothy-files/compose.yml",
          "apps/bothy-ops/compose.admin.yml", "apps/headlamp/compose.yml"]
 keys = []
-meaning = "It is part of the edge, the sign-in, or Bothy itself. The owner's own rule for this list is that a value which breaks the way you reach the box can never be on it - an automatic undo cannot help you if you cannot get back in to see that it ran."
+meaning = "It is part of the edge, the sign-in, or BothyBox itself. The owner's own rule for this list is that a value which breaks the way you reach the box can never be on it - an automatic undo cannot help you if you cannot get back in to see that it ran."
 
 [config_reasons.secret]
 label = "A credential"

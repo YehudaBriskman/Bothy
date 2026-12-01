@@ -70,7 +70,7 @@ const LOADING: RootTree = { entries: [], loading: true, err: null, stopped: null
 export function Reader({ mode = 'read' }: {
   /** Which of the section's two reading destinations this is (routes.ts).
    *
-   *  'guide' is Bothy's own manual: one root, one folder, and no control that
+   *  'guide' is BothyBox's own manual: one root, one folder, and no control that
    *  offers to leave either. It is a MODE and not a second page - same Reader,
    *  same FileView, same renderer, same outline. What changes is what the side
    *  panel is pointed at, which is the whole of docs/plans/the-guide-and-the-
@@ -565,7 +565,7 @@ export function Reader({ mode = 'read' }: {
               ) : (
                 <>
                   <Link className="rd-mode-btn" to={filesHref('guide', '')}>
-                    <Icon icon={BookOpen} size="sm" /> The Bothy guide
+                    <Icon icon={BookOpen} size="sm" /> The BothyBox guide
                   </Link>
                   {/* WHERE YOU ARE LOOKING (#152). Browse mode only - the guide
                       is one folder of one root by design, and a scope picker on
@@ -648,7 +648,7 @@ export function Reader({ mode = 'read' }: {
                         type="button"
                         className="rd-crumb-root"
                         onClick={goStart}
-                        title="Start - Bothy's own docs, and where you were"
+                        title="Start - BothyBox's own docs, and where you were"
                       >
                         {root}
                       </button>

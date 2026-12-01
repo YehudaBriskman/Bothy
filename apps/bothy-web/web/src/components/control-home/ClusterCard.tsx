@@ -52,7 +52,7 @@ export function ClusterCard({ src, projects, pick }: { src: Source<ClusterMetric
               <span className="ch-num">{c.namespaces.length}</span>
             </Fact>
           </dl>
-          <h3 className="eyebrow ch-sub-h">Acted on by Bothy</h3>
+          <h3 className="eyebrow ch-sub-h">Acted on by BothyBox</h3>
           <ul className="ch-rows">
             {KUBE_NAMESPACES.map((ns) => {
               const exists = c.namespaces.includes(ns);

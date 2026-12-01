@@ -14,7 +14,7 @@
 //     them - the item count across the app goes down, not up;
 //   · it COLLAPSES to a 46px icon strip and remembers that you collapsed it, so
 //     the empty column is a choice rather than a tax. That is the activity strip
-//     from Bothy Files, which is the pattern this propagates;
+//     from BothyBox Files, which is the pattern this propagates;
 //   · below 900px it stops being a column at all and becomes the same horizontal
 //     scroller the topbar nav already is.
 //

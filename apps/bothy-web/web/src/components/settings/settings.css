@@ -666,7 +666,7 @@ html[data-density='compact'] .set-shell .set-tbl .tbl td { padding-top: var(--sp
 .upd-group-diff > li { min-width: 0; overflow-wrap: anywhere; }
 .upd-group-diff svg { color: var(--fg-subtle); margin: 0 var(--sp-1); vertical-align: -1px; }
 
-/* Bothy itself (step 6). CI's verdict IS state - a pass - so it takes the up
+/* BothyBox itself (step 6). CI's verdict IS state - a pass - so it takes the up
    colour, on the glyph only and beside the words. */
 .upd-ci { display: inline-flex; align-items: center; gap: var(--sp-1); font-weight: 600; }
 .upd-ci svg { color: var(--st-up-fg); flex: none; }

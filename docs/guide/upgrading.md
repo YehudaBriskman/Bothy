@@ -40,7 +40,7 @@ installed (`just install-updater`, which puts it in
   It refuses, and says why, on a dirty or untracked tree, a branch other than
   `main`, a checkout that has diverged from `origin/main`, a tag that is not on
   `main` or not green, and a release that touches the socket-proxy boundary. It
-  updates **Bothy's own three services only**: other stacks' pins that arrive
+  updates **BothyBox's own three services only**: other stacks' pins that arrive
   with the checkout are then offered on their own rows in Settings > Updates.
 - **Not installed** - a fresh install, CI, a box that never ran
   `just install-updater`. The original path below: `main`'s tip, pulled and
@@ -66,10 +66,10 @@ Four steps, and it stops at the first that fails:
 
 That last step is the whole of "apply". There is **no `down`**, and no `-v`.
 
-## Bothy's own code is rebuilt, not just restarted
+## BothyBox's own code is rebuilt, not just restarted
 
 Most of the stack is third-party images named by a pinned tag, and a new pin is
-applied by `up` pulling it. Bothy's own three services - bothy-web, bothy-files
+applied by `up` pulling it. BothyBox's own three services - bothy-web, bothy-files
 and bothy-ops - are different: they are **built from this checkout**, and
 `up` on its own never rebuilds an image that already exists. So `just up-apps`
 (which `just up` runs) builds them first, then brings them up:
@@ -98,7 +98,7 @@ curl -s http://<box>/version.json                   # the same, as a browser see
 
 The label is `HEAD` at build time, so every new commit relabels the three
 images and `just up` recreates those three containers - a few seconds of
-downtime for Bothy's own pages, and nothing else restarts.
+downtime for BothyBox's own pages, and nothing else restarts.
 
 The image **tag** is the commit too: `bothy-web:<sha>` (compose reads
 `BOTHY_IMAGE_TAG`, which `just up-apps` sets to `HEAD`'s sha). The previous
@@ -107,7 +107,7 @@ lets the updater's rollback run them again without building anything. `up-apps`
 keeps each image's three newest commits and never removes one a container runs.
 
 An open tab notices an update by itself: it polls `/version.json` and shows
-**"Bothy updated - reload"** when the served revision is no longer the one it
+**"BothyBox updated - reload"** when the served revision is no longer the one it
 loaded. A lazy-loaded page part that no longer exists reloads the tab once.
 
 ## Update, and Apply
@@ -181,7 +181,7 @@ Take a backup anyway before an upgrade you are unsure about. See
 `bothy download` pre-fetches every image named by **every** compose file in the
 checkout - not only the ones `up` starts, because the point of the command is
 that a later `up` needs no network at all, and that includes the tiers you may
-start by hand. `pull` skips Bothy's own three images, which are built rather
+start by hand. `pull` skips BothyBox's own three images, which are built rather
 than pulled, so it also **builds** them - which fetches their base images and
 the portal's npm packages - leaving the build inside `up` all cache hits. It
 also runs `npm ci` for the portal's web sources if `npm` is present, for local
@@ -231,7 +231,7 @@ distinguishes two machines claiming the same release.
 - **`pull failed - the checkout has local changes or has diverged`.** Expected,
   and the right answer is not `--force`. Look at `git status` in the checkout.
   If the change is yours and wanted, commit it on a branch; if it is not, it is
-  usually an edit made through [Bothy Files](files.md), and the file's history
+  usually an edit made through [BothyBox Files](files.md), and the file's history
   is in the reader.
 - **The pages look unchanged after an upgrade.** Compare the revision label
   (above) with `git rev-parse HEAD`. If they differ, the build did not run or

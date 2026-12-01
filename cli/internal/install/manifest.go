@@ -28,14 +28,14 @@ type Manifest struct {
 	Assets     map[string]string     `json:"assets"`
 }
 
-// ImageEntry is one of Bothy's OWN images. Strict: an unknown field is refused,
+// ImageEntry is one of BothyBox's OWN images. Strict: an unknown field is refused,
 // because these are what gets pulled and run.
 type ImageEntry struct {
 	Ref       string   `json:"ref"`
 	Platforms []string `json:"platforms,omitempty"`
 }
 
-// ThirdParty is a pinned image Bothy does not build. Ref (a digest reference) is
+// ThirdParty is a pinned image BothyBox does not build. Ref (a digest reference) is
 // the only field the installer acts on. Tag and PinnedIn are informational,
 // written by scripts/gen-release-manifest.py (the tag the compose pin carried,
 // and the compose files that pin it): typed and validated, never acted on, and

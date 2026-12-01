@@ -38,7 +38,7 @@ export const SECTIONS: readonly SettingsSection[] = [
   { id: 'appearance', title: 'Appearance', group: 'look', icon: 'palette',
     lede: 'Theme, type, density, motion and accent. All of it is kept in this browser.' },
   { id: 'layout', title: 'Layout & navigation', group: 'look', icon: 'layout',
-    lede: 'Where Bothy opens, how the Overview is arranged, and the layout this browser remembers.' },
+    lede: 'Where BothyBox opens, how the Overview is arranged, and the layout this browser remembers.' },
   { id: 'data', title: 'Data & refresh', group: 'data', icon: 'refresh',
     lede: 'How often pages ask the box, what charts show first, how long the box keeps history.' },
   { id: 'placement', title: 'Services & placement', group: 'data', icon: 'waypoints',
@@ -48,7 +48,7 @@ export const SECTIONS: readonly SettingsSection[] = [
   { id: 'credentials', title: 'Credentials', group: 'access', icon: 'key', needs: 'operator',
     lede: 'Every credential on the box: what it is for, where it lives, how old it is, how to rotate it. Never a value.' },
   { id: 'cluster', title: 'Cluster', group: 'operations', icon: 'ship',
-    lede: 'What Bothy may do to the Kubernetes cluster, and the identity it does it with.' },
+    lede: 'What BothyBox may do to the Kubernetes cluster, and the identity it does it with.' },
   { id: 'monitoring', title: 'Monitoring & alerts', group: 'operations', icon: 'activity',
     lede: 'What is scraped, whether it answers, and the alert rules Grafana evaluates.' },
   { id: 'notifications', title: 'Notifications', group: 'operations', icon: 'bell',
@@ -60,7 +60,7 @@ export const SECTIONS: readonly SettingsSection[] = [
   { id: 'updates', title: 'Updates', group: 'box', icon: 'download',
     lede: 'What is newer than what this box runs, deploying what main already pins with one click, and how far each component may update on its own.' },
   { id: 'about', title: 'About & health', group: 'box', icon: 'info',
-    lede: 'The Bothy containers, their images and health, and where the documentation is.' },
+    lede: 'The BothyBox containers, their images and health, and where the documentation is.' },
 ];
 
 export interface SettingsBlockDef {
@@ -84,17 +84,17 @@ export const BLOCKS: readonly SettingsBlockDef[] = [
   { id: 'doc-font', section: 'appearance', title: 'Document font', description: 'Sans or serif for rendered documents in Files.', keywords: 'typeface serif sans font family' },
   { id: 'density', section: 'appearance', title: 'Table density', description: 'Comfortable or compact rows in every table.', keywords: 'compact spacing rows padding' },
   { id: 'motion', section: 'appearance', title: 'Motion', description: 'Follow the system, or turn transitions and animations off here.', keywords: 'reduced motion animation accessibility' },
-  { id: 'accent', section: 'appearance', title: 'Accent', description: 'The interactive colour on Bothy Dark and Bothy Light.', keywords: 'colour color highlight links focus' },
+  { id: 'accent', section: 'appearance', title: 'Accent', description: 'The interactive colour on BothyBox Dark and BothyBox Light.', keywords: 'colour color highlight links focus' },
   // layout
-  { id: 'landing', section: 'layout', title: 'Landing page', description: 'The page a bare visit to Bothy opens on.', keywords: 'home start default page' },
-  { id: 'overview-order', section: 'layout', title: 'Overview section order', description: 'Bothy first or Projects first in the system matrix.', keywords: 'sort order sections projects' },
+  { id: 'landing', section: 'layout', title: 'Landing page', description: 'The page a bare visit to BothyBox opens on.', keywords: 'home start default page' },
+  { id: 'overview-order', section: 'layout', title: 'Overview section order', description: 'BothyBox first or Projects first in the system matrix.', keywords: 'sort order sections projects' },
   { id: 'overview-panels', section: 'layout', title: 'Overview panels', description: 'Which optional panels the Overview shows.', keywords: 'hide show widgets cards vitals disk' },
   { id: 'remembered-layout', section: 'layout', title: 'Remembered layout', description: 'Collapsed groups, the Settings menu, the Control menu and pane widths - see and reset them.', keywords: 'reset collapsed groups sidebar panes fold folded expand menu nav' },
   // data
   { id: 'poll', section: 'data', title: 'Refresh interval', description: 'How often the pages ask Docker and Traefik for the state of the box.', keywords: 'poll polling refresh rate interval seconds' },
   { id: 'chart-range', section: 'data', title: 'Default chart range', description: 'The time range the vitals charts open on.', keywords: 'metrics time range graphs 1h 24h' },
   { id: 'retention', section: 'data', title: 'Retention', description: 'How long VictoriaMetrics and Loki keep history, read from their config files.', keywords: 'metrics logs history days storage victoriametrics loki' },
-  { id: 'local-data', section: 'data', title: 'Data in this browser', description: 'Every key Bothy keeps in this browser, and clearing them.', keywords: 'localstorage cache clear reset storage' },
+  { id: 'local-data', section: 'data', title: 'Data in this browser', description: 'Every key BothyBox keeps in this browser, and clearing them.', keywords: 'localstorage cache clear reset storage' },
   // placement
   { id: 'placement-rules', section: 'placement', title: 'Placement rules', description: 'Each rule: what it matches, and the section, subgroup, title and group it sets.', keywords: 'placement.yml grouping sections subgroup overview' },
   { id: 'placement-edit', section: 'placement', title: 'Changing a rule', description: 'Where placement is edited, and who may.', keywords: 'edit placement editor role' },
@@ -107,7 +107,7 @@ export const BLOCKS: readonly SettingsBlockDef[] = [
   { id: 'credential-files', section: 'credentials', title: 'Credential files', description: 'Tokens and generated secrets on disk, with their modes and ages.', keywords: 'token kubeconfig file mode permissions rotate' },
   { id: 'keycloak-clients', section: 'credentials', title: 'Keycloak clients', description: 'Clients with a secret, and where that secret lives on this box.', keywords: 'oauth client secret keycloak' },
   // cluster
-  { id: 'cluster-scope', section: 'cluster', title: 'Namespaces Bothy may act in', description: 'The literal scope of the cluster verbs.', keywords: 'kubernetes namespaces scope thales' },
+  { id: 'cluster-scope', section: 'cluster', title: 'Namespaces BothyBox may act in', description: 'The literal scope of the cluster verbs.', keywords: 'kubernetes namespaces scope thales' },
   { id: 'cluster-identity', section: 'cluster', title: 'Cluster identity', description: 'The ServiceAccount token bothy-ops uses, and its age.', keywords: 'token serviceaccount rbac can-i kube-token' },
   { id: 'headlamp', section: 'cluster', title: 'Headlamp', description: 'The read-only cluster console, and whether it is running.', keywords: 'kubernetes console dashboard' },
   // monitoring
@@ -131,7 +131,7 @@ export const BLOCKS: readonly SettingsBlockDef[] = [
   { id: 'update-history', section: 'updates', title: 'History', description: 'Every update the host ran: what changed, who asked, the result and the snapshot it took.', keywords: 'history log rolled back refused failed snapshot jobs' },
   { id: 'update-channels', section: 'updates', title: 'Channels and the night window', description: 'What auto, notify and manual mean, and when an automatic update may run.', keywords: 'auto automatic policy window nightly schedule one-way' },
   // about
-  { id: 'containers', section: 'about', title: 'Bothy containers', description: 'The five Bothy containers: image, state and health.', keywords: 'version images health status' },
+  { id: 'containers', section: 'about', title: 'BothyBox containers', description: 'The five BothyBox containers: image, state and health.', keywords: 'version images health status' },
   { id: 'edge', section: 'about', title: 'Edge', description: 'The Traefik version and its router table.', keywords: 'traefik routers version' },
   { id: 'docs', section: 'about', title: 'Documentation', description: 'The guide, the security model and the design system.', keywords: 'help manual docs security design' },
 ];

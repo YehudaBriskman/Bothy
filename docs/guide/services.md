@@ -1,6 +1,6 @@
 # Adding a service to the stack
 
-This is for something **Bothy itself runs** - a container in this repository's
+This is for something **BothyBox itself runs** - a container in this repository's
 compose files. For something you run in `~/projects`, see
 [Declaring a project](projects.md); the two are different mechanisms and mixing
 them up double-counts everything.
@@ -93,7 +93,7 @@ compose file lives, which a container carries as a label:
 
 | Where the compose file is | Filed as |
 |---|---|
-| under `apps/` in this repository - Bothy's own tiers | **infra** |
+| under `apps/` in this repository - BothyBox's own tiers | **infra** |
 | elsewhere in this repository | **stack** (`edge` is **infra**, by name - it is not under `apps/`) |
 | anywhere else | **project** |
 | missing entirely | **unmanaged / infra** |
@@ -102,7 +102,7 @@ compose file lives, which a container carries as a label:
 names in the source and the list had already gone stale. A name test is also
 unsafe, because compose project names are global to the Docker daemon and belong
 to whoever claimed one first - a checkout at `~/projects/portal` was being
-declared part of Bothy.
+declared part of BothyBox.
 
 ### The polish labels
 

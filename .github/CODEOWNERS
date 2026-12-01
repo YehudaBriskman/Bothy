@@ -7,7 +7,7 @@
 #
 # Those Path() rules are one edge control; the role gates are the other. The
 # gates (sso-viewer / sso-editor / sso-operator) are defined once in
-# edge/dynamic/bothy-gates.yml and attached to every router in the Bothy tier
+# edge/dynamic/bothy-gates.yml and attached to every router in the BothyBox tier
 # files; only the bare sso@file in auth.yml is attached to no router. The Traefik
 # dashboard router was deleted (2026-08-12) because /api/rawdata leaked the live
 # basic-auth header from bothy-prom.yml. Review a change to any of these files,

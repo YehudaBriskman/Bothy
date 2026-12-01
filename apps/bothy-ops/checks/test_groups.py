@@ -9,7 +9,7 @@ replaced by tables. What it pins down:
 
   MEMBERSHIP   a group is a recipe with TWO OR MORE components the updater
                deploys as compose image pins - never a cluster add-on, the
-               Postgres major, Bothy itself or the auth boundary, whose changes a
+               Postgres major, BothyBox itself or the auth boundary, whose changes a
                rollback could not put back on a pin line
   THE UNION    the group's treatment is the strictest of its members', not the
                loosest: one one-way member makes the WHOLE group type-the-name

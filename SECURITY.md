@@ -266,7 +266,7 @@ which is exactly why its service is declared in the file provider
 (`edge/dynamic/bothy-api.yml`, `http://bothy-socket-read:2375`) rather than by
 container labels.
 
-**The same rule for every Bothy backend, and the table it produces.** None of
+**The same rule for every BothyBox backend, and the table it produces.** None of
 the services authenticates anybody - authorisation is the role gate at the edge
 - so each one's inbound network holds Traefik and that service only.
 Consolidated from eight containers to five on 2026-09; the boundaries above were
@@ -668,7 +668,7 @@ operator routes, a type-the-name confirmation and a `manage-users` client first.
 ### 8. Updates: the browser asks, the host decides, and only for what `main` pins
 
 Added 2026-09-19 (build steps 3, 4, 5 and 7 of `docs/plans/updates.md`; step 6,
-Bothy updating itself to a green release tag, the same day; step 8, the cluster
+BothyBox updating itself to a green release tag, the same day; step 8, the cluster
 add-ons and the Postgres major, 2026-09-22; the two asks below, 2026-10-06; one
 allowlisted compose value, 2026-10-11, which added **no router** - it is a plan
 kind on the routes already here, as the group was). **Still seven** exact
@@ -768,7 +768,7 @@ and `/job` behind `sso-viewer`, and `POST /-/api/updates/request`,
   noise (a refused request is a history line). It can edit none of the records:
   `status.json`, `history.jsonl` and the executor's `audit.log` sit in the
   directory it mounts read-only.
-- **Bothy itself (class `own-code`, build step 6)** widens that by exactly one
+- **BothyBox itself (class `own-code`, build step 6)** widens that by exactly one
   thing: for component `bothy`, **fast-forward the checkout to the newest
   release tag** that is on `origin/main`, ahead of HEAD, names its own
   `VERSION`, and whose commit's GitHub check runs all passed - then rebuild and
@@ -842,7 +842,7 @@ and `/job` behind `sso-viewer`, and `POST /-/api/updates/request`,
     in `[config_reasons]` so no row is refused without saying why: the
     socket-proxy ACL (`CONTAINERS=0` is what makes `POST=1` safe - the single
     worst edit in the repository, locked twice, by file and by name), everything
-    in the edge, the sign-in chain and Bothy's own services, every `.env` secret
+    in the edge, the sign-in chain and BothyBox's own services, every `.env` secret
     and every `.env` pointer, `edge/dynamic/` (generate-never-free-edit),
     one-way data migrations, and `editing-model.md` class C - `volumes`,
     `privileged`, `cap_add`, `command`, `entrypoint`, `network_mode`, socket
@@ -1233,7 +1233,7 @@ those without which the argument in the previous section does not hold.
    A websocket upgrade is still a path.
 3. **Non-negotiable - gate it on `allowed_groups=shell`, and leave the role
    ungranted.** `keycloak-init` keeps granting `viewer editor operator` and not
-   `shell` (`auth/compose.yml:432-434`), so installing Bothy never installs a
+   `shell` (`auth/compose.yml:432-434`), so installing BothyBox never installs a
    working terminal. Granting it stays a deliberate act by the box's owner, and
    the fork checklist below says so.
 4. **Non-negotiable - its own network, holding exactly two.** Traefik and the

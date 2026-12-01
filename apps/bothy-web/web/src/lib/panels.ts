@@ -85,13 +85,13 @@ export function panelize(nodes: PortalNode[], allNodes: PortalNode[] = nodes): P
 
   // Everything else: one aggregated panel per section/subgroup.
   //
-  // Bothy › Helpers and Bothy › Core keep the keys the old Stack and
+  // BothyBox › Helpers and BothyBox › Core keep the keys the old Stack and
   // Infrastructure panels had, `stack` and `infra`. They are the same idea under
   // a better name, so a group somebody collapsed stays collapsed, and the 3D
   // Topology still finds its edge under `infra`.
   const LEGACY: Record<string, { key: string; sub: string }> = {
     [`${SECTION_BOTHY}/helpers`]: { key: 'stack', sub: 'shared dev services' },
-    [`${SECTION_BOTHY}/core`]: { key: 'infra', sub: 'the edge, sign-in and Bothy itself' },
+    [`${SECTION_BOTHY}/core`]: { key: 'infra', sub: 'the edge, sign-in and BothyBox itself' },
   };
   const slot = (n: PortalNode) => `${n.section}/${n.subgroup ?? ''}`;
   const slots = [...new Set(vis.filter((n) => !inProjects(n)).map(slot))];

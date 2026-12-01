@@ -1,4 +1,4 @@
-// Package api is the thin HTTP client for the Bothy /-/api/v1 API. It knows
+// Package api is the thin HTTP client for the BothyBox /-/api/v1 API. It knows
 // the envelope, the error codes, the version gate and the token-transport
 // guard, and nothing about any one operation: operations come from
 // internal/catalog.

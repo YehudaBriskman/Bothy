@@ -33,7 +33,7 @@ echo "== 1. Services must still be reachable at IP:port (unchanged from baseline
 # kafka-ui:8081 was removed from this list on 2026-08-12 when kafka was retired
 # as idle (0 topics). Leaving it here would fail forever and turn a green harness
 # into a red one nobody reads - the same failure this repo just fixed in doctor.sh.
-# dozzle:8080 and portainer:9000 left this baseline on 2026-08-17, when Bothy
+# dozzle:8080 and portainer:9000 left this baseline on 2026-08-17, when BothyBox
 # Control replaced what they did. Their compose file is kept, so if either is
 # started again this list is where its port goes back.
 # prometheus:9090:401 became victoriametrics:8428:401 on 2026-09-17 (same basic
@@ -68,7 +68,7 @@ done
 # involves no second process and no pipe.
 
 body=$(curl -s -m 4 "http://$IP/")
-if [[ $body == *'<title>Bothy'* ]]; then ok "bare IP serves the Bothy SPA"; else bad "bare IP is not serving the SPA"; fi
+if [[ $body == *'<title>BothyBox'* ]]; then ok "bare IP serves the BothyBox SPA"; else bad "bare IP is not serving the SPA"; fi
 
 echo
 echo "== 3. THE LEAK: the Traefik dashboard/API must no longer be routed =="
@@ -79,7 +79,7 @@ raw=$(curl -s -m 4 "http://$IP/api/rawdata")
 # LOWERCASED WITH tr, NOT WITH ${var,,}. That expansion is bash 4 and a SYNTAX
 # ERROR on bash 3.2, which is what macOS still ships - so this whole file failed
 # to parse there, and the failure is at parse time, meaning not one check ran and
-# the message named a line that looks fine. Bothy claims macOS as a target; a
+# the message named a line that looks fine. BothyBox claims macOS as a target; a
 # verifier that cannot start on it is the worst way to find that out.
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
@@ -192,7 +192,7 @@ got=$(code "http://$IP:8100/-/api/files/raw?root=stacks&path=README.md")
 # The portal origin must NOT serve raw bytes. It answers 200 with the SPA
 # because of the catch-all, so this asserts CONTENT, not status.
 body=$(curl -s -m 4 "http://$IP/-/api/files/raw?root=stacks&path=README.md")
-if [[ $body == *'<title>Bothy'* ]]; then
+if [[ $body == *'<title>BothyBox'* ]]; then
   ok "raw is NOT routed on the portal origin (falls through to the SPA)"
 else
   bad "the portal origin served something for /raw - the sandbox split is broken"

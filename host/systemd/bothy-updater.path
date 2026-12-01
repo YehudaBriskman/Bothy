@@ -1,5 +1,5 @@
 [Unit]
-Description=Bothy updater - watch the spool for update requests from Settings > Updates
+Description=BothyBox updater - watch the spool for update requests from Settings > Updates
 Documentation=file:///home/devssh/stacks/apps/bothy-ops/updater/__init__.py
 
 [Path]

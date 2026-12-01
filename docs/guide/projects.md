@@ -1,6 +1,6 @@
 # Declaring a project
 
-Bothy discovers two things by itself: **Traefik routers** and **Docker
+BothyBox discovers two things by itself: **Traefik routers** and **Docker
 containers**. That leaves two blind spots, and a declaration is how you fill
 them.
 
@@ -76,7 +76,7 @@ probing a stale address.
 ## A port is an address, not an identity
 
 This is the most important thing on the page, because the obvious implementation
-is wrong and Bothy shipped it once.
+is wrong and BothyBox shipped it once.
 
 Deciding a declared host service is up by TCP-connecting to its port **cannot
 fail in the way it claims to**. It answers *is anything listening*, and that
@@ -163,6 +163,6 @@ every total.
 
 ## Related
 
-- [Adding a service to the stack](services.md) - the other half: things Bothy itself runs
+- [Adding a service to the stack](services.md) - the other half: things BothyBox itself runs
 - [Operating it from the console](the-console.md) - where a declared project appears, and what you may do to it
 - [`apps/bothy-collector/README.md`](../../apps/bothy-collector/README.md) - the reference for all of the above

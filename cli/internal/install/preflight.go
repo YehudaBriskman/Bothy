@@ -78,7 +78,7 @@ func Preflight(ctx context.Context, h Host, in PreflightIn) []Check {
 		add("os", Fail, fmt.Sprintf("%s is not supported by this installer yet", h.GOOS()),
 			"Only Linux hosts (including WSL2) are supported; Docker Desktop hosts are a later step.")
 	} else if a := h.GOARCH(); a != "amd64" && a != "arm64" {
-		add("os", Fail, "unsupported CPU architecture "+a, "Bothy images are built for linux/amd64 and linux/arm64.")
+		add("os", Fail, "unsupported CPU architecture "+a, "BothyBox images are built for linux/amd64 and linux/arm64.")
 	} else {
 		add("os", OK, "linux/"+h.GOARCH(), "")
 	}
@@ -145,7 +145,7 @@ func Preflight(ctx context.Context, h Host, in PreflightIn) []Check {
 			for _, wd := range strings.Fields(string(out)) {
 				if filepath.Clean(wd) != filepath.Clean(in.StackDir) {
 					add("project", Fail, fmt.Sprintf("a Docker Compose project named \"bothy\" already exists, started from %s (not this install)", wd),
-						"Bothy will not adopt or replace it. Stop it where it was started (`docker compose -p bothy down` from that directory) and run this again.")
+						"BothyBox will not adopt or replace it. Stop it where it was started (`docker compose -p bothy down` from that directory) and run this again.")
 					break
 				}
 			}

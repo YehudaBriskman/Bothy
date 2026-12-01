@@ -112,11 +112,11 @@ func TestHumanContent(t *testing.T) {
 		golden string
 		want   []string
 	}{
-		{"status", []string{"Bothy 2026.11.0 (api 1)", "5 components, 1 behind, 4 to apply", "running solo", "Needs attention (3)", `[untrusted container-log: "its last update was rolled back"]`}},
+		{"status", []string{"BothyBox 2026.11.0 (api 1)", "5 components, 1 behind, 4 to apply", "running solo", "Needs attention (3)", `[untrusted container-log: "its last update was rolled back"]`}},
 		{"module.list", []string{"MODULE", "mon", "loki, web", "just up-mon"}},
 		{"update.status", []string{"COMPONENT", "grafana", "2.0.0 -> 2.0.1", "paused", "refused", "5 commit(s) ahead of v2026.10.0", "version-not-bumped"}},
-		{"update.plan.database", []string{"Plan id    56f6f9d79eb4c3bf5ef9fb59", "13.1.4 -> 13.2.2", "type-name", "Preflight"}},
-		{"update.plan.group", []string{"MEMBER", "loki", "web", "a653180e766e6764524dfbf1"}},
+		{"update.plan.database", []string{"Plan id    3af7d649ae485ab41010fbb1", "13.1.4 -> 13.2.2", "type-name", "Preflight"}},
+		{"update.plan.group", []string{"MEMBER", "loki", "web", "acdf9bd7980de59f883cb616"}},
 		{"update.plan.grouped", []string{"scope.group-available", "bothy update plan --group up-mon", "would also recreate: loki"}},
 		{"update.plan.refused", []string{"No plan.", `[untrusted file: "nothing to deploy`}},
 		{"update.history", []string{"JOB", "rolled_back", "41.0 s"}},
