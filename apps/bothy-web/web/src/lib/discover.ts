@@ -1159,8 +1159,10 @@ export const RESIDUE_TITLES: Record<string, string> = {
   host: 'Host processes',
 };
 
+// The product's own containers keep `bothy` as an identifier; a person reads the product's name.
 const titleCase = (s: string): string =>
-  String(s).replace(/[-_]+/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+  String(s).replace(/^bothy(?=$|-(?:web|files|ops)$)/, 'BothyBox')
+    .replace(/[-_]+/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
 
 // ORDER MATTERS - first substring match wins. Vendor-prefixed images mean the
 // specific product must precede the vendor: grafana/loki would otherwise match
