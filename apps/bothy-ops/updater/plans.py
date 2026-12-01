@@ -248,6 +248,14 @@ def plan(component: str, target: str | None = None, *, cfg: Config | None = None
     frm = split_image(run["image"])
     old_img = hostio.image(run["imageId"])
     from_digest = frm["digest"] or hostio.repo_digest(old_img, frm["ref"])
+    # The SAME BYTES under a different spelling: `main` added (or dropped) the
+    # @sha256 on the tag this container already runs. Compose recreates it all the
+    # same, so it must be deployable - calling it "not newer ... a downgrade" left
+    # cadvisor outside every group, and the group's scope rule then refused the
+    # whole of `just up-monitoring`, loki's nightly patch included (2026-11/12).
+    repinned = (not same_image(run["image"], pin.value)
+                and (frm["ref"], frm["tag"]) == (to["ref"], to["tag"])
+                and from_digest is not None and from_digest == to_digest)
     if same_image(run["image"], pin.value):
         if from_digest == to_digest or None in (from_digest, to_digest):
             # "there is nothing to do" and "the image matches but the
@@ -273,7 +281,12 @@ def plan(component: str, target: str | None = None, *, cfg: Config | None = None
     level = updates.classify(from_v, to_v) if from_v else None
     if from_v is None or (from_v.shape != to_v.shape):
         raise PlanRefused(f"{pin.container} runs {run['image']}, which cannot be compared with {pin.value}")
+    if level is None and repinned:
+        level = "patch"
     if level is None:
+        if (frm["ref"], frm["tag"]) == (to["ref"], to["tag"]):
+            raise PlanRefused(f"{pin.container} runs {frm['tag']} from other bytes than main pins, or from bytes "
+                              "that cannot be identified - the same version, so do it by hand")
         raise PlanRefused(f"{pin.value} is not newer than what runs ({run['image']}) - a downgrade is done by hand")
     if level == "major":
         raise PlanRefused(f"a major ({from_v.text} -> {to_v.text}) is a manual procedure")

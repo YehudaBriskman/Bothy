@@ -267,6 +267,32 @@ def fake_project(repo, name, pin_file, pin_service):
 
 hostio.container = fake_container
 hostio.image = fake_image
+# THE REAL READER FIRST, with docker faked underneath it: the hash must be taken
+# from the RENDERED configuration. Over the files, `config --hash` disagrees with
+# the label `up` writes for any service with an env_file.
+_real = hostio.run
+ASKED: list = []
+
+
+def render_then_hash(argv, **kw):
+    ASKED.append((argv, kw.get("stdin")))
+    if argv[1] == "ps":
+        return 0, "t-web\n", ""
+    if argv[-1] == "config":
+        return 0, "rendered: yes\n", ""
+    return 0, "web " + ("up-hash" if kw.get("stdin") == "rendered: yes\n" else "file-hash") + "\n", ""
+
+
+hostio.run = render_then_hash
+hostio.container = lambda n: {"labels": {
+    "com.docker.compose.project": "t", "com.docker.compose.service": "web",
+    "com.docker.compose.project.working_dir": cfg.repo, "com.docker.compose.config-hash": "up-hash",
+    "com.docker.compose.project.config_files": os.path.join(cfg.repo, "compose.yml")}}
+pj = hostio.compose_project(cfg.repo, "t-web", "compose.yml", "web")
+ok(pj["want"] == pj["have"] == {"web": "up-hash"},
+   f"the config hash is computed from the rendered configuration, as `up` does: {pj['want']}")
+hostio.run, hostio.container = _real, fake_container
+
 hostio.compose_project = fake_project
 
 

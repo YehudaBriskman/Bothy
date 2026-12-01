@@ -1806,6 +1806,22 @@ mutant "a config-only leftover goes back to relaying 'nothing to deploy'" \
   "            said.append(f\"{s} ({c.id}: {refusals.get(c.id) or 'no deployable plan'})\")" \
   -- python3 apps/bothy-ops/checks/test_groups.py
 
+# cadvisor ran the pinned tag without the pin's digest, was called "a downgrade",
+# and took the whole of `just up-monitoring` out of the updater's reach.
+mutant "a repin of the same bytes is refused as a downgrade again" \
+  apps/bothy-ops/updater/plans.py \
+  '    if level is None and repinned:' \
+  '    if False:' \
+  -- python3 apps/bothy-ops/checks/test_updater.py
+
+# `config --hash` over the files is not what `up` labels a service that has an
+# env_file with, so grafana read as "would be recreated" for ever.
+mutant "the config hash is taken from the files, not the rendered configuration" \
+  apps/bothy-ops/updater/hostio.py \
+  '"config", "--hash", "*"], env=env, cwd=repo, stdin=rendered)' \
+  '"config", "--hash", "*"], env=env, cwd=repo)' \
+  -- python3 apps/bothy-ops/checks/test_groups.py
+
 echo
 echo "── the shell layer macOS has to parse ──────────────────────────────"
 # bash 4 syntax is a PARSE error on the bash 3.2 macOS ships: the script does not
