@@ -68,8 +68,8 @@ set -u
 # the exact tree this file was published against - a substituted or rewritten
 # tag cannot match. It proves nothing about whether THIS FILE is genuine; that
 # is what reading it before running it is for.
-BOTHY_PIN_VERSION="v2026.11.3"
-BOTHY_PIN_SHA="c83286fdec438fda2402b02062eb0cdbc7722641"
+BOTHY_PIN_VERSION="v2026.12.0"
+BOTHY_PIN_SHA="d1980653e6c894a855253df4b43c010bf6754d23"
 # The sha256 of that release's checksums.txt - what `--binary` verifies against.
 # EMPTY while the pinned release carries no CLI archives (v2026.11.0 predates
 # them); `--binary` then refuses rather than trusting a checksum fetched from the
@@ -80,7 +80,7 @@ BOTHY_PIN_SHA="c83286fdec438fda2402b02062eb0cdbc7722641"
 #   gh release download vX -p checksums.txt -O - | sha256sum
 # (or rebuild it: scripts/build-cli.sh is deterministic, see its header).
 # scripts/checks/installer-pin.sh requires it to be empty or 64 lower-case hex.
-BOTHY_PIN_CHECKSUMS_SHA256="23c6a38464aeb2ae40466bb0c18f3791e8e05ec545f1077b094d78dd385edc27"
+BOTHY_PIN_CHECKSUMS_SHA256="828ba024eaca702fbf4de6727d3305a1969ee5715d20d5785402488eb954c90a"
 
 # ── settings ────────────────────────────────────────────────────────────────
 #
