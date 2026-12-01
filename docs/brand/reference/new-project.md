@@ -52,7 +52,7 @@ These are the ones that are cheap now and expensive to retrofit.
 - A closed type scale.
 - A named z-index ladder.
 
-Bothy has none of these three, and adding them later is the largest outstanding
+BothyBox has none of these three, and adding them later is the largest outstanding
 item in its own system. This is the single most valuable thing on this page.
 
 ## Day 1 - before the second screen
@@ -70,7 +70,7 @@ item in its own system. This is the single most valuable thing on this page.
 - Empty state, filtered-empty state, error state with retry, shape-matched
   skeleton, partial state.
 - A not-found route that keeps the shell and shows the bad URL.
-- **An error boundary.** Bothy does not have one; do not repeat that.
+- **An error boundary.** BothyBox does not have one; do not repeat that.
 
 **The data shape**
 

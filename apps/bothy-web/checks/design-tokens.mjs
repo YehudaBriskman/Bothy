@@ -1,5 +1,5 @@
 // The design audit's batch 2 - tokens and shared primitives - turned into
-// assertions so it cannot quietly come undone (docs/plans/design-audit-apple.md
+// assertions so it cannot quietly come undone (the 2026-09 design audit
 // §7, 2026-09-21). Reads the source tree; imports the compiled lib/contract.ts
 // and lib/motion.ts that run.sh puts beside it.
 //

@@ -31,7 +31,7 @@ places, which defeats the ladder. See [colour](colour.md).
 
 See [CHECKLIST.md § 8](../CHECKLIST.md#8-shape-and-elevation).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **Six radius steps**, `--r-2xs` (2px, marks: bar ends, meters) through full,
   mapped to size classes. Since batch 4 every radius is a step - 8px folded into

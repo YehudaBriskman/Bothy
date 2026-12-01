@@ -23,9 +23,8 @@ The brand mark is the easiest of the five to get wrong, because pointing it at
 the accent looks like good token hygiene. It is not: the accent's job is "this is
 interactive", and every theme is entitled to repaint it. Point the mark at it and
 the one element on the page whose whole purpose is to say *which product this
-is* restates whichever hue the current theme picked for its buttons. Bothy's
-wordmark dot did exactly that until 2026-08-19 - it was blue on the default
-theme, blue-grey on Gruvbox, and lavender on Catppuccin.
+is* restates whichever hue the current theme picked for its buttons - blue on
+one palette, lavender on the next.
 
 Two properties fall out of it being identity rather than chrome:
 
@@ -90,7 +89,7 @@ Two consequences that surprise people:
 
 See [CHECKLIST.md § 4](../CHECKLIST.md#4-colour).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 The full token table is in [reference/tokens.md](../reference/tokens.md). The
 decisions behind it:
@@ -137,14 +136,11 @@ never a small glyph or a 1px border, and because status is never encoded by
 colour alone. This is written down so that if one of them is ever used for a
 glyph, the exemption is visibly void.
 
-**The wordmark's dot is `--brand`, not `--accent`.** Split out on 2026-08-19: it
-is the only piece of pure identity in the chrome, and following the accent meant
-it changed colour with every theme. Green `#3fb950` on dark (7.48:1 on
-`--surface-1`), stepped to `#238636` on light, where the dark green measures
-2.54:1 and the dot is simply not there. The floor is 3:1 rather than 4.5:1
-because it is a 4.5px filled circle - a mark, not text - and the check measures
-it on `--surface-1` **and** `--surface-2`, because the header and the card are
-different grounds.
+**The lid of the Cube is `--brand`, not `--accent`.** It is the only piece of pure
+identity in the chrome. Amber `#ffd58a` on dark, stepped to `#8a5a00` on light,
+where the pale amber is all but invisible. The floor is 3:1 rather than 4.5:1
+because it is a shape, not text, and the check measures it on `--surface-1` **and**
+`--surface-2`, because the header and the card are different grounds.
 
 **Tints come from two percentages**, declared once, replacing 53 ad-hoc mixes
 that had drifted to five different fill strengths. Mixing happens in a

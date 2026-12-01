@@ -1,35 +1,43 @@
-<img alt="" src="docs/brand/cube.svg" width="72" height="72">
+<div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
-  <img alt="Bothy" src="docs/brand/wordmark-light.svg" width="260">
-</picture>
+<img src="docs/assets/brand/banner.svg" alt="BothyBox. One box. Nothing hidden. Home for everything you run." width="100%" />
 
+<br/>
 
-**A self-discovering console for one machine.** Bothy is the web application on
-`:80`. It shows you what is running by **asking Docker**, never by reading a list
-somebody remembered to update - and around it, Docker Compose stacks provide what
-a project *doesn't* ship: an edge, identity, observability, a shared database,
-backups.
+**Home for everything you run.**
+<br/>BothyBox shows what is running on your machine by **asking Docker**, never by reading a list somebody has to keep
+up to date.
+<br/>Around it come the parts your projects don't ship: an edge, sign-in, dashboards, logs, a shared database, backups
+and updates.
 
-A bothy is a small stone hut in the Scottish hills, left unlocked, that anyone
-can shelter in. That is what this box is - one machine that quietly holds
-everything, open to anyone on the tailnet, not a service anybody sells.
+<br/>
 
-**Notes & releases:** [yehudabriskman.com/blog/area/bothy](https://yehudabriskman.com/blog/area/bothy) - what each release changed and why, plus engineering notes. Project page: [yehudabriskman.com/projects/bothy](https://yehudabriskman.com/projects/bothy).
+[![bothybox.com](https://img.shields.io/badge/bothybox.com-Visit-ffd58a?style=for-the-badge&labelColor=09090c)](https://bothybox.com)
+[![Install](https://img.shields.io/badge/Docs-Install-f3f2ee?style=for-the-badge&labelColor=09090c)](docs/guide/installing.md)
+[![The guide](https://img.shields.io/badge/Docs-The%20guide-f3f2ee?style=for-the-badge&labelColor=09090c)](docs/guide/index.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/badge/release-v2026.12.1-4c1)](https://github.com/BothyBox/bothy/releases)
-![docker compose](https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white)
-![just](https://img.shields.io/badge/just-task%20runner-EF5A29)
-![Traefik](https://img.shields.io/badge/Traefik-v3.7-24A1C1?logo=traefikproxy&logoColor=white)
-![Grafana](https://img.shields.io/badge/Grafana-observability-F46800?logo=grafana&logoColor=white)
-![React 19](https://img.shields.io/badge/React%2019-%2B%20Vite-61DAFB?logo=react&logoColor=000)
-![WSL2](https://img.shields.io/badge/WSL2-Ubuntu%2024.04-E95420?logo=ubuntu&logoColor=white)
 
-![The Bothy Overview: 25 up / 14 off across a status bar, then one card per system - Monitoring · Grafana, Identity · Keycloak, Bothy Control, Database · Postgres, Bothy Config - above live CPU, memory and network charts.](docs/assets/overview.png)
+<img src="docs/assets/brand/divider.svg" alt="" width="100%" />
 
-_Every card on that page was discovered by asking Docker. Nothing about it is a list._
+<img src="docs/assets/brand/features.svg" alt="Finds what Docker runs, start and stop, your files and notes, dashboards, logs, roles and sign-in, shared database, backups, updates, themes, the bothy command" width="100%" />
+
+<img src="docs/assets/overview.png" alt="The BothyBox overview page, drawn from demo data: a status bar, one card per running system, and live CPU, memory and network charts" width="92%" />
+
+<img src="docs/assets/brand/divider.svg" alt="" width="100%" />
+
+<img src="docs/assets/brand/discovery.svg" alt="The list writes itself: a container started with docker compose up appears in the console with no edit anywhere" width="100%" />
+
+**The list writes itself.** Start any container and it appears within ten seconds, with no edit to BothyBox.
+<br/>Stop it and its dot changes just as fast.
+
+<img src="docs/assets/brand/divider.svg" alt="" width="100%" />
+
+<sub>A bothy is a small stone hut in the Scottish hills, left unlocked, that anyone can shelter in.<br/>
+That is what this box is: one machine that quietly holds everything, not a service anybody sells.</sub>
+
+</div>
 
 ---
 
@@ -61,7 +69,7 @@ Two keys you may still want to set, neither of which blocks a first start:
 
 | Key | Why |
 |---|---|
-| `BOX_IP` | The address this box answers on. Left alone, Bothy asks `tailscale` and falls back to `127.0.0.1` - which works, but only from this machine. **Keycloak's issuer is built from it**, so changing it later means re-running `just up-auth`. |
+| `BOX_IP` | The address this box answers on. Left alone, BothyBox asks `tailscale` and falls back to `127.0.0.1` - which works, but only from this machine. **Keycloak's issuer is built from it**, so changing it later means re-running `just up-auth`. |
 | `DEV_LOGIN_USER` | Your login, `dev@example.com` by default. It must be an email address: Keycloak logs in by email. |
 
 Your password is `DEV_LOGIN_PASSWORD` in `.env`. **Back that file up** - the
@@ -95,7 +103,7 @@ That list has exactly one definition, in `check_prereqs()` in
 a checkout. `just` is not on it if you take the installer path. `jq` is optional
 and worth having: without it `just doctor` reports less than it should, and says
 so - `doctor.sh` learned the hard way that a missing `jq` reads as a clean bill of
-health. Tailscale is not required either; without it Bothy resolves its own
+health. Tailscale is not required either; without it BothyBox resolves its own
 address to `127.0.0.1`, which works and is reachable only from the machine itself.
 
 > **Always use `just`, never `docker compose` directly.** `just` loads the root
@@ -104,7 +112,7 @@ address to `127.0.0.1`, which works and is reachable only from the machine itsel
 > defaults or aborts on a required variable.
 
 The long version, including what to keep and what to expect on a machine that has
-never had it: [**Installing Bothy**](docs/guide/installing.md).
+never had it: [**Installing BothyBox**](docs/guide/installing.md).
 
 ---
 
@@ -114,10 +122,10 @@ Four surfaces, all of them at `http://<node-ip>/`, and the stack underneath them
 
 | Where | What it does |
 |---|---|
-| **Overview** (`/`) | Up, unknown and stopped against what is expected; then what is actually wrong; then one card per system; then CPU, memory and network. All of it discovered from Docker and Traefik, so a container you start appears within ten seconds with no edit to Bothy. |
+| **Overview** (`/`) | Up, unknown and stopped against what is expected; then what is actually wrong; then one card per system; then CPU, memory and network. All of it discovered from Docker and Traefik, so a container you start appears within ten seconds with no edit to BothyBox. |
 | **Control** (`/control`) | Triage, then Services, Ports, Routes - the live Traefik router table - and a 3D rack view. Three verbs on a container: `restart`, `stop`, `start`, and nothing else. |
-| **Bothy Files** (`/files`) | Four named roots - this repository, your notes, your projects, your home - rendered, searchable, with git history and diffs, and editable where the root allows it. |
-| **Bothy Config** (`/settings`) | A form that changes one **declared** field in a compose file without destroying the file; plus who the session says you are, which roles you hold, and the theme picker. |
+| **BothyBox Files** (`/files`) | Four named roots - this repository, your notes, your projects, your home - rendered, searchable, with git history and diffs, and editable where the root allows it. |
+| **BothyBox Config** (`/settings`) | A form that changes one **declared** field in a compose file without destroying the file; plus who the session says you are, which roles you hold, and the theme picker. |
 
 **Roles.** Four of them - `viewer`, `editor`, `operator` and `shell` - flat and
 deliberately non-composite, because `shell` means an arbitrary terminal and must
@@ -126,7 +134,7 @@ requirement today; everything else on the box is protected by the tailnet plus,
 where a service has one, its own login on a shared dev credential. **"SSO is
 running" does not mean "this is behind SSO"** - see [Roles](docs/guide/roles.md).
 
-**Themes.** Five ship - Bothy Dark, Bothy Light, Tokyo Night, Gruvbox and
+**Themes.** Five ship - BothyBox Dark, BothyBox Light, Tokyo Night, Gruvbox and
 Catppuccin Latte - and a theme you add is **one `.css` file in one directory**: no
 rebuild, no npm, no restart, and it survives the image being replaced. It was
 seven until two of them were measured in OKLCH against Tokyo Night and found to be
@@ -156,11 +164,11 @@ folder on disk still describe each other.
 
 | If you want to | Read |
 |---|---|
-| get it running on a machine that has never had it | [Installing Bothy](docs/guide/installing.md) |
+| get it running on a machine that has never had it | [Installing BothyBox](docs/guide/installing.md) |
 | know what `bothy up` does, and where it looks for your checkout | [The `bothy` command](docs/guide/the-cli.md) |
 | know which YAML is load-bearing, and what happens when you save it | [The files you will actually edit](docs/guide/configuring.md) |
 | use the thing - Overview, Control, the three verbs | [Operating it from the console](docs/guide/the-console.md) |
-| read, search and edit the box's own files from a browser | [Bothy Files](docs/guide/files.md) |
+| read, search and edit the box's own files from a browser | [BothyBox Files](docs/guide/files.md) |
 | know why Settings mostly does not change anything | [Settings](docs/guide/settings.md) |
 | understand `viewer`, `editor`, `operator` and the role nobody holds | [Roles](docs/guide/roles.md) |
 | pick a theme, or write one | [Themes](docs/guide/themes.md) |
@@ -172,7 +180,7 @@ folder on disk still describe each other.
 | work out why something is broken | [When something is wrong](docs/guide/troubleshooting.md) |
 | all of it, in order | [the guide index](docs/guide/index.md) |
 
-![Bothy Files: the document tree on the left, this README rendered in the centre with its screenshots inline, and the page outline on the right.](docs/assets/files.png)
+![BothyBox Files: the document tree on the left, a project's README rendered in the centre and the page outline on the right.](docs/assets/files.png)
 
 _Bothy Files, reading this README off the disk it lives on._
 
@@ -204,7 +212,7 @@ And it is not a production platform, nor a template to deploy anywhere public:
   disk they protect.
 - **A helper, not a dependency.** A project keeps its own Postgres so it stays
   self-contained. If the edge is down, your project still runs on its own port -
-  the only thing you lose is Bothy's view of it.
+  the only thing you lose is BothyBox's view of it.
 
 ---
 
@@ -212,7 +220,7 @@ And it is not a production platform, nor a template to deploy anywhere public:
 
 ### 1. The console discovers what is running. It is never a hand-written list.
 
-Bothy renders by joining **two read-only APIs**, both proxied under its own origin
+BothyBox renders by joining **two read-only APIs**, both proxied under its own origin
 so there is zero CORS: Traefik's `api@internal` gives every route and its target,
 and a read-only Docker socket proxy gives ports, health, images, compose labels
 and per-volume disk. **Traefik is the skeleton; Docker is enrichment.** Either can
@@ -225,7 +233,7 @@ description or a display name. If the page ever *needs* a label to be correct, t
 defaults are wrong.
 
 The test of the whole thesis: **start any container and it appears within ten
-seconds, with no edit to Bothy.** Stop it and its dot goes red just as fast.
+seconds, with no edit to BothyBox.** Stop it and its dot goes red just as fast.
 
 > **The security boundary is the Traefik rule, not the proxy config.**
 > `docker-socket-proxy` gates by endpoint *family*, so `CONTAINERS=1` also permits
@@ -276,10 +284,10 @@ cannot be skipped, then write the test that proves it was not.**
 | `auth/` | **Keycloak 26.7.1 + oauth2-proxy 7.15.3** - the local identity layer. Keycloak publishes `:8090` and stores its data in the shared Postgres under its own `keycloak` role; oauth2-proxy runs `--provider=oidc` and publishes no port. This compose file also carries the OIDC reasoning that could not live inside `auth/realm-devbox.json`. |
 | `monitoring/` | VictoriaMetrics, Grafana, Loki + Alloy, cAdvisor, node-exporter. `provisioning/` wires datasources, dashboards and email alert rules; `dashboards/` holds the provisioned dashboards. |
 | `data/postgres/` | Postgres 17 plus `postgres-exporter`. Binds **loopback only**. The dev database and Keycloak both live here. |
-| `apps/bothy/` | The one compose project over Bothy's five containers, via `include:`. Also **owns the two socket proxies**: `bothy-socket-read` (read-only; the `/-/api/docker` data plane and bothy-ops' inspects) and `bothy-socket-write` (three verbs, bothy-ops only). |
+| `apps/bothy/` | The one compose project over BothyBox's five containers, via `include:`. Also **owns the two socket proxies**: `bothy-socket-read` (read-only; the `/-/api/docker` data plane and bothy-ops' inspects) and `bothy-socket-write` (three verbs, bothy-ops only). |
 | `apps/bothy-web/` | The web tier - React 19 + Vite + TypeScript, built by a multi-stage image and served static by nginx. Owns `bothy-web-fallback`, the catch-all on `:80`. |
-| `apps/bothy-files/` | Bothy Files - the read/write file API over four named roots, with full-text search, and the config forms that change one declared field in a YAML file without destroying the file. Its `policy.toml` declares the roots, what is never served, and (`[config]`) what a form may patch. No published port. |
-| `apps/bothy-ops/` | Bothy Ops - container `restart`, `stop`, `start`, the **29 cluster actions** declared in `catalog.toml`, the updates tier and the admin reads, one audit log, and `guard.py`, whose three-element verb tuple is the only thing refusing `kill`. Talks to the daemon only through the two proxies, on a network Traefik cannot reach; joins the cluster only through `compose.cluster.yml`. No published port. |
+| `apps/bothy-files/` | BothyBox Files - the read/write file API over four named roots, with full-text search, and the config forms that change one declared field in a YAML file without destroying the file. Its `policy.toml` declares the roots, what is never served, and (`[config]`) what a form may patch. No published port. |
+| `apps/bothy-ops/` | BothyBox Ops - container `restart`, `stop`, `start`, the **29 cluster actions** declared in `catalog.toml`, the updates tier and the admin reads, one audit log, and `guard.py`, whose three-element verb tuple is the only thing refusing `kill`. Talks to the daemon only through the two proxies, on a network Traefik cannot reach; joins the cluster only through `compose.cluster.yml`. No published port. |
 | `apps/bothy-common/` | The library both backends copy in: the audit writer, the HTTP/CSRF gate, `fullmatch` name rules and `safepath`. Standard library only. |
 | `apps/bothy-collector/` | Turns each project's `project.dev.yml` into `projects.json`, so a project that is switched off reads as *off* rather than absent, and a project made of host processes is visible at all. |
 | `host/` | Copies of the host configuration git cannot see: dnsmasq, `daemon.json`, `wsl.conf`, the systemd units, the Windows keepalive task. Required to rebuild the box - see [`host/README.md`](host/README.md). |
@@ -293,10 +301,10 @@ cannot be skipped, then write the test that proves it was not.**
 ## Architecture
 
 _As it actually is. Traffic goes browser → `http://<node-ip>:<port>` straight to
-each service; only Bothy, its data plane and the `/oauth2/` sign-in endpoints pass
+each service; only BothyBox, its data plane and the `/oauth2/` sign-in endpoints pass
 through Traefik._
 
-![Traefik on :80 fans out to the catch-all serving Bothy, to exact-Path data-plane routes for the Traefik API, the Docker socket proxy and Loki/VictoriaMetrics, and to the oauth2-proxy prefix. oauth2-proxy talks OIDC to Keycloak on :8090, which stores its realm in the loopback-only Postgres. Every other service is reached directly on its own published port.](docs/assets/diagrams/readme-overview.svg)
+![Traefik on :80 fans out to the catch-all serving BothyBox, to exact-Path data-plane routes for the Traefik API, the Docker socket proxy and Loki/VictoriaMetrics, and to the oauth2-proxy prefix. oauth2-proxy talks OIDC to Keycloak on :8090, which stores its realm in the loopback-only Postgres. Every other service is reached directly on its own published port.](docs/assets/diagrams/readme-overview.svg)
 
 The picture is generated from `docs/diagrams/readme-overview.mmd` by `just
 diagrams`, and it shows the **shape** rather than a census: the numbers drawn on
@@ -357,7 +365,7 @@ it.
   `thales-scc`, but only through `apps/bothy-ops/compose.cluster.yml`, added by
   `just up-apps` when that network exists.
 
-`confignet`, `controlnet` and `kubenet` were retired in 2026-09, when eight Bothy
+`confignet`, `controlnet` and `kubenet` were retired in 2026-09, when eight BothyBox
 containers became five.
 
 ### Single sign-on
@@ -437,7 +445,7 @@ why it is the one recipe that asks for confirmation.
 **Retirements are visible rather than silent.** `just redis` was removed with
 Redis itself, because a recipe that can only ever fail looks like breakage.
 `up-mgmt` went the same way with `mgmt/`, when Portainer and Dozzle were deleted
-and Bothy grew its own answer to both. `just doctor` prints minikube's absence as
+and BothyBox grew its own answer to both. `just doctor` prints minikube's absence as
 a third state, `dim` - deliberately switched off, not broken - for the same
 reason: if every retirement reads as a fault, the report cries wolf until nobody
 reads it.
@@ -446,7 +454,7 @@ reads it.
 
 ## Things that will catch you
 
-- **A 200 proves nothing about routing.** Bothy's catch-all `` PathPrefix(`/`) ``
+- **A 200 proves nothing about routing.** BothyBox's catch-all `` PathPrefix(`/`) ``
   answers *every* unmatched request on `:80` with its own HTML - from any
   hostname, from the bare IP, for any path no other rule matched. So a service you
   believe you routed can be dead while `curl` reports a cheerful 200 and a page

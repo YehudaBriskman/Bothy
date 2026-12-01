@@ -41,7 +41,7 @@ Memory figures for existing services are the measured resident sizes in
 
 ## 2. The modes
 
-> **Decided 2026-11-16 (D12, [mode-names.md](mode-names.md)):** display names **Bivvy / Bothy / Basecamp / Cairn**, and `files` is in the smallest mode. Ids in code stay `mini`/`standard`/`full`/`custom`; names are i18n display strings only.
+> **Decided 2026-11-16 (D12):** display names **Bivvy / Bothy / Basecamp / Cairn**, and `files` is in the smallest mode. Ids in code stay `mini`/`standard`/`full`/`custom`; names are i18n display strings only.
 
 | Mode (id, display) | Modules |
 |---|---|
@@ -162,7 +162,7 @@ no named receiver outside the cluster. Required, in mini already:
 - s1: `runtime` column added; `postgres`, `logs`, `dashboards`, `sso`, `traces` are Docker
   (hybrid decision); `network` added; `backups` split (host plus k3s state); `files` moved to mini.
 - s2: modes and display names decided (D12); the "Open" box removed. **Disagreement resolved:**
-  this file put `files` in standard while D12 and `mode-names.md` put it in the smallest mode.
+  this file put `files` in standard while D12 put it in the smallest mode.
 - s3: auth adapter interface and `login` threat spec added (review findings); the cross-runtime
   forward-auth hop is an **ASSUMPTION** (settled by the first `sso` run on a VM).
 - Section 8 is new. **Open:** `standard` pulls in Docker via `logs` (see s1).

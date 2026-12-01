@@ -126,7 +126,7 @@ spacing scale - because a loader over a placeholder *is* that: a higher plane. I
 sizes to its own words and is never full width.
 
 **It is opaque, and that is the design, not a fallback.** No `backdrop-filter`,
-no `--mat-*`: [decision 4](../../plans/design-audit-apple.md) reserves translucent
+no `--mat-*`: decision 4 of the 2026-09 design audit reserves translucent
 material for the top bar and the command palette, and a translucent plate over
 skeleton bars is the very defect the plate was added to fix - the orb printed onto
 a grey bar with its label crossing the next one down. So there is nothing for
@@ -152,7 +152,7 @@ _2026-10-07. Written before the app-wide rollout, because the rollout will follo
 it and the failure mode is cheap to describe and expensive to undo._
 
 A **detail hint** is an unobtrusive glyph that reveals a sentence or two on
-demand. Bothy's is `components/ui/InfoHint.tsx`, on `ui/Popover`.
+demand. BothyBox's is `components/ui/InfoHint.tsx`, on `ui/Popover`.
 
 ### The one rule
 
@@ -233,7 +233,7 @@ to press, it stops being a hint.**
 
 See [CHECKLIST.md § 17](../CHECKLIST.md#17-feedback-and-overlays).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **Radix Dialog**, styled against the tokens. The only dependency taken for
   behaviour rather than convenience.

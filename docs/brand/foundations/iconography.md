@@ -34,7 +34,7 @@ rather than as a gap.
 
 See [CHECKLIST.md § 10](../CHECKLIST.md#10-iconography).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **lucide only**, pinned. Chosen for a consistent stroke weight and a
   tree-shakeable per-icon import.

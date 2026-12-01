@@ -1,6 +1,6 @@
 # Design and brand system
 
-_Status as of 2026-08-10. Extracted from the Bothy portal (`apps/bothy-web`),
+_Status as of 2026-12-01. Extracted from the BothyBox portal (`apps/bothy-web`),
 which is the reference implementation._
 
 Everything that has to be decided before a website or an interface is finished,
@@ -12,7 +12,7 @@ Two things live here, and they are deliberately separate:
   groups. Every item says whether it is a **must** or **optional**, and how it
   is **verified**. This is the file to run against a project.
 - **The topic documents** - one per group. Each states the rule
-  product-agnostically, then ends with **"What Bothy decided, and why"**. That
+  product-agnostically, then ends with **"What BothyBox decided, and why"**. That
   last section is the only part a new project rewrites.
 
 > **Starting something new?** Go straight to
@@ -24,7 +24,7 @@ Two things live here, and they are deliberately separate:
 **On a new project.** Copy this whole tree into the new repo (or link to it, if
 it is a project on this box). Work through
 [reference/new-project.md](reference/new-project.md) in order. Replace each
-"What Bothy decided" section with your own answer. An unanswered section is a
+"What BothyBox decided" section with your own answer. An unanswered section is a
 decision you have not made yet, not a section to delete.
 
 **On an existing project.** Run [CHECKLIST.md](CHECKLIST.md) top to bottom and
@@ -127,7 +127,7 @@ knows what depends on what.
 | File | What it answers |
 |---|---|
 | [reference/tokens.md](reference/tokens.md) | The exact value of every token, in both themes |
-| [reference/bothy.md](reference/bothy.md) | Every parameter, filled in for Bothy |
+| [reference/bothy.md](reference/bothy.md) | Every parameter, filled in for BothyBox |
 | [reference/new-project.md](reference/new-project.md) | The shortest path when starting today |
 | [reference/decisions.md](reference/decisions.md) | Why it is like this, and what was already tried |
 | [reference/open-questions.md](reference/open-questions.md) | What nobody has decided yet |
@@ -139,7 +139,7 @@ knows what depends on what.
   in the project.
 - **Not a brand book.** No print collateral, no merchandise, no slide themes.
   Scope is a browser product and the metadata around it.
-- **Not aspirational.** Everything in the "What Bothy decided" sections
+- **Not aspirational.** Everything in the "What BothyBox decided" sections
   describes what the code does today. Where the code is wrong, it is listed in
   [reference/open-questions.md](reference/open-questions.md) instead of being
   quietly written up as though it were done.

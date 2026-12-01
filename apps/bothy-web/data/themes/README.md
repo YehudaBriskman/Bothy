@@ -85,11 +85,11 @@ produced a real bug:
    least 45° of hue between them — or the first rule stops being true in
    practice.
 3. **`--brand` is the exception to rule 2, deliberately.** It paints one thing:
-   the dot in the wordmark. That is identity, not chrome and not state, so it is
-   allowed to sit on a status hue — Bothy's green is 17° from `--st-up` — because
-   the mark never changes with state and is never beside a status glyph. It does
-   have to stay *visible*: at least 3:1 against `--surface-1` and `--surface-2`.
-   A light theme almost certainly needs a darker green than a dark one.
+   the lid of the cube in the BothyBox mark. That is identity, not chrome and not state, so it is
+   allowed to sit near a status hue — the mark never changes with state and is
+   never beside a status glyph. It does have to stay *visible*: at least 3:1
+   against `--surface-1` and `--surface-2`. A light theme needs a deeper colour
+   than a dark one.
 
 Text also needs to stay readable: Bothy holds its own foregrounds at 4.5:1
 against every surface they are painted on. If you want the same assurance for

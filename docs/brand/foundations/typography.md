@@ -36,7 +36,7 @@ lost data.
 
 See [CHECKLIST.md § 6](../CHECKLIST.md#6-typography).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **System stacks, no webfont.** Zero font requests. The product is a dashboard
   on a personal box; a typeface would cost real bytes for no information.

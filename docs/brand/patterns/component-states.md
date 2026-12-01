@@ -97,7 +97,7 @@ An underline or a marker states location without inviting a click.
 
 See [CHECKLIST.md § 12](../CHECKLIST.md#12-component-states).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **A global focus ring** on `:focus-visible`, at a declared width and offset,
   including on scroll containers.

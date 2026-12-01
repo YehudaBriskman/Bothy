@@ -28,7 +28,7 @@ customisable than today's "everything on, edit `.env`".
 | D9 | **#326: scrub forward, do not rewrite history.** Rotate anything that was ever a real credential regardless. (Owner, 2026-11-16) |
 | D10 | **#325: personal docs move to a private repo**, a new private repository (created, empty; its name is recorded in #325, not here). (Owner, 2026-11-16) |
 | D11 | **#316: the settings store is SQLite with envelope encryption**, the key held outside the datastore, secrets write-only (replace or generate, never reveal), `bothy config export` as an age-encrypted bundle, a pluggable secret backend later. Chosen as the professional option. (Owner delegated the choice; 2026-11-16) |
-| D12 | Modes get **fun, characterful names**, and `files` is in the smallest mode. Options and microcopy in `mode-names.md`; **decided: Bivvy / Bothy / Basecamp / Cairn** (Owner, 2026-11-16). |
+| D12 | Modes get **fun, characterful names**, and `files` is in the smallest mode. **decided: Bivvy / Bothy / Basecamp / Cairn** (Owner, 2026-11-16). |
 | D13 | **The k3s floor is 4 GiB; below it the install is Compose** (S0: stock k3s costs about 656 MiB idle). The installer's preflight refuses k3s below the floor and a swapless host under 4 GiB (S6). (Owner, 2026-11-16) |
 | D14 | **Hybrid runtime:** k3s core, Docker modules, a host executor `bothy-hostd`; **modes** mini / standard / full / custom shown as Bivvy / Bothy / Basecamp / Cairn; the **settings store is option A**, recorded in `settings-store.md`, library merged as `apps/bothy-settings` (#360). (Owner, 2026-11-16) |
 | D15 | **Decided (owner, 2026-11-16), `cli-and-control-plane.md` s7:** the `bothy` CLI is a **Go static binary, thin client**; one operation catalog drives the web, CLI and MCP surfaces (`/-/api/v1`, exact paths); the Python updater stays as `bothy-hostd`. |
@@ -46,7 +46,6 @@ customisable than today's "everything on, edit `.env`".
 | [review-findings.md](review-findings.md) | **Read first.** What seven reviewers found, what is already fixed, the rewrite queue, new spikes, and the decision about ordering k3s work |
 | [box-specific-inventory.md](box-specific-inventory.md) | Every box-specific default in code and config (328 sites), classified and mapped to a proposed module setting: the work list for #323 |
 | [spike-results.md](spike-results.md) | Measured results from the VM lab: what k3s costs at idle (about 650 MiB) and the resulting 4 GiB floor for the k3s install |
-| [mode-names.md](mode-names.md) | Fun names for the modes (Bivvy / Bothy / Basecamp / Cairn and alternatives), the microcopy that gives it personality, and the rules that keep fun from hiding information |
 | [hybrid-runtime.md](hybrid-runtime.md) | **Read first after this file.** What is on k3s, what stays on Docker, and who controls the Docker half |
 | [vm-lab-and-connectivity.md](vm-lab-and-connectivity.md) | The disposable VM we build on (not this box); the install-time Tailscale/SSH choice and not locking yourself out |
 | [architecture.md](architecture.md) | (superseded where `hybrid-runtime.md` disagrees) The runtime, namespaces, packaging, how core and modules are laid out, what disappears |
@@ -186,7 +185,7 @@ box or on a WSL host until they close, and until S12b is run.**
 
 | Between | Was | Now |
 |---|---|---|
-| `modes-and-modules.md` vs D12 / `mode-names.md` | `files` in standard | `files` in mini |
+| `modes-and-modules.md` vs D12 | `files` in standard | `files` in mini |
 | `architecture.md`, `security-model.md`, `updates-and-rollback.md` vs `hybrid-runtime.md` | "everything in k3s", proxies and host updater deleted | hybrid wins; both stay for Docker modules |
 | `architecture.md` s6 vs `settings-store.md` s9 | master key a cluster Secret, excluded from backups | a host file is canonical; a Secret is a gated projection |
 | `install-and-bootstrap.md` vs k3s default (S5c) | kubeconfig mode `0640` | `0600` |

@@ -96,17 +96,11 @@
   --accent-fg:   #9eb8ff;
 
   /* ── brand ───────────────────────────────────────────────────────────────
-     The wordmark's dot. Kept at Bothy's own green rather than remapped to one of
-     Tokyo Night's: the mark identifies the application, so it is the one colour
-     on the page a theme has no reason to restyle. Declared anyway, because the
-     contract requires it declared and measures it here - 6.19 on surface-1,
-     5.73 on surface-2, against a 3:1 floor.
-
-     Not Tokyo Night's #9ece6a in particular: that is --st-up in this file, and
-     while the contract deliberately exempts --brand from the status hue rule
-     (the dot never encodes a state), spending the palette's reserved green on it
-     would make the two hard to tell apart by eye for no gain. */
-  --brand:       #3fb950;
+     The lid of the cube in the BothyBox mark. The brand amber rather than one of
+     Tokyo Night's: the mark identifies the application, so a theme has no reason
+     to restyle it. Declared anyway, because the contract requires it and measures
+     it here, against a 3:1 floor. */
+  --brand:       #ffd58a;
 
   /* ── chart series (chrome, never state) ──────────────────────────────────
      Slot ORDER is part of what the contract validates - series are assigned

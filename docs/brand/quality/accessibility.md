@@ -47,7 +47,7 @@ the 2.2 additions that are easy to miss.
 
 See [CHECKLIST.md § 20](../CHECKLIST.md#20-accessibility).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **Done:**
 

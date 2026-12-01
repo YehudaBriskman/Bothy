@@ -37,7 +37,7 @@ want to read; the timestamp is what you need when you are correlating.
 
 See [CHECKLIST.md § 21](../CHECKLIST.md#21-content-and-microcopy).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **The vocabulary table is in
 [brand-core](../foundations/brand-core.md#what-bothy-decided-and-why)**, because

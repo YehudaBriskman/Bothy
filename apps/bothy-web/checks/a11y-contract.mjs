@@ -1,5 +1,5 @@
 // The accessibility blockers the 2026-09-19 design audit found, turned into
-// assertions so they cannot come back (docs/plans/design-audit-apple.md, batch 1).
+// assertions so they cannot come back (the 2026-09 design audit, batch 1).
 //
 // Four families, all read straight from the source tree:
 //

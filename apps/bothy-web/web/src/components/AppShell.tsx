@@ -142,7 +142,7 @@ export function AppShell() {
       </a>
 
       <header className="topbar">
-        <NavLink to="/" className="brand" end aria-label="Bothy - overview">
+        <NavLink to="/" className="brand" end aria-label="BothyBox - overview">
           <Brand />
         </NavLink>
 

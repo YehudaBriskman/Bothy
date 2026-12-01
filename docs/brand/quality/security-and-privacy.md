@@ -40,7 +40,7 @@ screenshots and docs. Read identity at run time instead of writing it down.
 
 See [CHECKLIST.md § 24](../CHECKLIST.md#24-security-and-privacy).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **The data plane is the security boundary, and it is a set of exact paths.**
 The portal reads three upstreams through same-origin routes. Every rule is an

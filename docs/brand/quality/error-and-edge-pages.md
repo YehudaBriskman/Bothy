@@ -34,7 +34,7 @@ robust surface in the product, not the least.
 
 See [CHECKLIST.md § 25](../CHECKLIST.md#25-error-and-edge-pages).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **A not-found route exists**, renders inside the shell, shows the bad path and
   links home. It was added after a typo'd deep link silently rendered the

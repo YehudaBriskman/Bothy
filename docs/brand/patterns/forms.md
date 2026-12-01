@@ -53,7 +53,7 @@ every target under a coarse pointer - see [responsive](../quality/responsive.md)
 
 See [CHECKLIST.md § 14](../CHECKLIST.md#14-forms-and-validation).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **There is essentially no form system, and that is the honest status.** The
 product is read-only: it has search inputs, a couple of selects and a log filter,

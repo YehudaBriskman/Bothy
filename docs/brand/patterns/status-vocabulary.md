@@ -53,9 +53,9 @@ See [iconography](../foundations/iconography.md) and
 sides of every threshold, and the case that must *not* match. A new status
 without new rows is a new status nobody is checking.
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
-Bothy watches containers. Seven statuses, from
+BothyBox watches containers. Seven statuses, from
 `apps/bothy-web/web/src/lib/discover.ts`, held by
 `apps/bothy-web/checks/status-classifier.mjs`.
 

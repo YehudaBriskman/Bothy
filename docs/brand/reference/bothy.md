@@ -1,6 +1,6 @@
-# Bothy - the filled-in instance
+# BothyBox - the filled-in instance
 
-_Status as of 2026-08-10._
+_Status as of 2026-12-01._
 
 Every parameter of the system, answered for the reference implementation, on one
 page. Each row links to the document that explains the reasoning.
@@ -10,11 +10,11 @@ column, and the left-hand column is your checklist of what needs an answer.
 
 ## Identity
 
-| Parameter | Bothy's answer | Detail |
+| Parameter | BothyBox's answer | Detail |
 |---|---|---|
-| Name | Bothy - a hut in the hills left unlocked for whoever needs it | [brand-core](../foundations/brand-core.md) |
+| Name | BothyBox - a hut in the hills left unlocked, and the box it runs on | [brand-core](../foundations/brand-core.md) |
 | Name checked | 2026-08-10, against software projects. Six of nine candidates were taken | [brand-core](../foundations/brand-core.md) |
-| Description | "The dev box, and everything running on it." | [brand-core](../foundations/brand-core.md) |
+| Description | "Home for everything you run." | [brand-core](../foundations/brand-core.md) |
 | Voice | Precise, plain, unhurried. Not chatty, not reassuring, not clever | [brand-core](../foundations/brand-core.md) |
 | Subtitle | `location.hostname`, read at run time, never written down | [brand-core](../foundations/brand-core.md) |
 | Mark | The Cube: an isometric box, a B on each side, an amber lid | [logo-and-app-icons](../foundations/logo-and-app-icons.md) |
@@ -22,7 +22,7 @@ column, and the left-hand column is your checklist of what needs an answer.
 
 ## Look
 
-| Parameter | Bothy's answer | Detail |
+| Parameter | BothyBox's answer | Detail |
 |---|---|---|
 | Scheme | Neutral zinc, dark-first | [colour](../foundations/colour.md) |
 | Surfaces | Four opaque steps | [tokens](tokens.md) |
@@ -41,7 +41,7 @@ column, and the left-hand column is your checklist of what needs an answer.
 
 ## Behaviour
 
-| Parameter | Bothy's answer | Detail |
+| Parameter | BothyBox's answer | Detail |
 |---|---|---|
 | Navigation | Four destinations, topbar, underline for current | [navigation](../patterns/navigation.md) |
 | Responsive nav | Labels collapse below 1080px and expand on hover or focus; the row x-scrolls whenever it actually overflows | [responsive](../quality/responsive.md) |
@@ -59,7 +59,7 @@ column, and the left-hand column is your checklist of what needs an answer.
 
 ## Platform
 
-| Parameter | Bothy's answer | Detail |
+| Parameter | BothyBox's answer | Detail |
 |---|---|---|
 | Manifest | Present, colours match tokens. **No `id`, no maskable icon** | [pwa-and-manifest](../quality/pwa-and-manifest.md) |
 | Service worker | None, deliberately | [pwa-and-manifest](../quality/pwa-and-manifest.md) |
@@ -73,7 +73,7 @@ column, and the left-hand column is your checklist of what needs an answer.
 
 ## Verification
 
-| Parameter | Bothy's answer | Detail |
+| Parameter | BothyBox's answer | Detail |
 |---|---|---|
 | Runs in CI | Typecheck, build, secret scan | [qa-and-verification](../quality/qa-and-verification.md) |
 | Status truth table | Checked in beside the classifier | [qa-and-verification](../quality/qa-and-verification.md) |

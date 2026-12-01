@@ -41,7 +41,7 @@ and apply safe-area insets to fixed chrome.
 
 See [CHECKLIST.md § 19](../CHECKLIST.md#19-responsive-and-touch).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **The navigation uses both approaches, because they solve different problems.**
 Below roughly 1080px the labels collapse and expand on hover or focus - that is a

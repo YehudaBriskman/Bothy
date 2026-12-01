@@ -84,7 +84,7 @@ on every frame of a scroll.
 
 See [CHECKLIST.md § 18](../CHECKLIST.md#18-scrolling).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **Restoration** is implemented in `lib/scroll.ts`, mounted once by the shell.
   Both traps above were hit and fixed there; the comments in that file are the

@@ -80,7 +80,7 @@ because without it the next person re-tries it. Every document here has a "dead
 ends" section, and an empty one is a signal that the decision was easy - which
 is itself useful information.
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 All three standing rules originated in the portal and are enforced in
 `apps/bothy-web/web/src/index.css`, where they are stated at the top of the

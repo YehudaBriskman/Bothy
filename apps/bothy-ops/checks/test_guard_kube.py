@@ -74,7 +74,7 @@ print("── the shipped catalog ───────────────�
 # the table a reviewer approves, and the catalog has to match it.
 #
 # The confirm column follows REVERSIBILITY, not loudness (design decision 7,
-# 2026-09-21, design-audit-apple.md CL-4). It used to be the other way round -
+# 2026-09-21, the 2026-09 design audit CL-4). It used to be the other way round -
 # the three deletes were one click and scale, set-image and rollback asked for
 # the name - which trained the typing on the actions that least needed it.
 want = {

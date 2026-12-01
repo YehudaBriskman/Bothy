@@ -193,7 +193,7 @@ def stamped(svg: str) -> str | None:
 # as a diagram somebody squints at.
 GROUNDS = [
     ("#ffffff", "Bothy Light --bg, catppuccin-latte paper, GitHub light"),
-    ("#09090b", "Bothy Dark --bg - the darkest ground there is"),
+    ("#09090c", "Bothy Dark --bg - the darkest ground there is"),
     ("#fafafa", "Bothy Light --surface-2 - what .md-img actually paints"),
     ("#17171a", "Bothy Dark --surface-2"),
     ("#f7f8fa", "catppuccin-latte --surface-2"),

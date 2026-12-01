@@ -30,7 +30,7 @@
      background, so a "grey" panel was never actually grey and the accent had to
      fight its own backdrop to read as a different colour at all. These are flat
      and opaque - the backdrop-filter blurs are gone with them. */
-  --bg: #09090b;                         /* zinc-950 - the page */
+  --bg: #09090c;                         /* Ink - the page */
   --bg-2: #0b0b0d;                       /* insets darker than a card */
   --surface-1: #101013;                  /* cards, panels */
   --surface-2: #17171a;                  /* headers, insets */
@@ -58,23 +58,11 @@
   --accent-line: color-mix(in oklab, var(--accent) 32%, transparent);
   --ring:        var(--accent);
 
-  /* ── brand (identity, not chrome and not state) ──────────────────────────
-     The dot in the wordmark, and nothing else in the app. It was var(--accent)
-     until 2026-08-19, which meant the one mark that is supposed to say "this is
-     Bothy" restated whatever a theme had chosen for its buttons - the mark
-     turned blue, green or mauve with the chrome and stopped identifying
-     anything. So it is its own token: a fifth colour JOB beside surface, status,
-     chrome and chart.
-
-     Theme-tunable rather than fixed. A theme MAY override it - a light palette
-     has to, see below - because the contract measures whatever it resolves to
-     and a value that cannot be seen is not identity either.
-
-     7.48:1 on --surface-1, 7.04:1 on --surface-2. The floor is 3:1, not 4.5:1:
-     this is a 4.5px filled circle, a mark on chrome, never text.
-
-     IT IS DELIBERATELY EXEMPT FROM THE ACCENT HUE RULE - see contract.ts. */
-  --brand:       #3fb950;
+  /* ── brand ───────────────────────────────────────────────────────────────
+     The amber of the Cube's lid, and nothing else: not chrome and not a status.
+     Theme-tunable; a light palette has to darken it to stay at least 3:1 on its
+     surfaces (the contract measures it). */
+  --brand:       #ffd58a;
 
   /* ── chart series (chrome, never state) ──────────────────────────────────
      Used ONLY by the metrics graphs; a series colour says "this is the CPU
@@ -489,12 +477,8 @@
   --accent-2:  #1d4ed8;
   --accent-fg: #1d4ed8;   /* 7.06 - #2563eb as text was 5.17, kept darker */
 
-  /* The dark green measures 2.54 on white, so it is not merely dimmer here, it
-     is below the 3:1 floor and the dot disappears. Stepped down two rungs of the
-     same ramp instead of tinted: 4.63 on --surface-1, 4.44 on --surface-2.
-     This is what "theme-tunable" is FOR - one brand green that survives every
-     ground would have to be a compromise on both. */
-  --brand:     #238636;
+  /* Amber on white is far below 3:1; the same hue, deep enough to be seen. */
+  --brand:     #8a5a00;
 
   /* The same five entities in the same slot order - a series must not change
      hue with the theme - re-stepped for a white ground and re-validated there
@@ -1007,30 +991,19 @@ html[data-motion='reduce'] .pill .pulse::after { animation: none !important; }
 html[data-scrolled] .topbar { box-shadow: var(--shadow-edge); }
 
 /* ── brand ───────────────────────────────────────────────────────────────────
-   "an address, not a name" is gone. It named the box after a DNS name that has been
-   dormant since 2026-08-08, so for anyone arriving on the tailnet IP - which is
-   everyone, currently - the topbar stated an address that does not resolve.
-   The wordmark is now the box's own name and the line under it is read from
-   location.hostname at run time, so it is always the address you actually used.
-   See components/Brand.tsx. */
-/* NO ICON TILE in the lockup (2026-08-18), and no address line under the word.
-   The lockup was a bordered 30px tile holding a mark, then "Bothy" in bold, then
-   the host in grey mono - three elements to say one thing, in the corner every
-   page shows. The wordmark IS the logo here; the mark (the Cube) is the favicon,
-   the app icons and the Files empty state.
-
-   The address moved into the wordmark's tooltip, where it is read when wanted
-   and right-click copies it. See components/Brand.tsx for why that gesture. */
+   The lockup is the Cube and the wordmark, the same mark as the favicon, the
+   app icons and bothybox.com, with no tile round it and no address line under
+   it. The address is read from location.hostname at run time into the tooltip,
+   where right-click copies it. See components/Brand.tsx for why that gesture. */
 .brand { display: flex; align-items: center; padding-right: var(--sp-1_5); flex: none; }
-/* The lid - the only accented part of the mark. */
-.brand-lid { fill: var(--accent); }
+/* The lid - the only accented part of the mark, in the brand's amber. */
+.brand-lid { fill: var(--brand); }
 /* The wordmark, painted as a MASK rather than embedded as markup or an <img>.
    Three reasons, and the middle one is the trap:
 
      · A MASK takes its colour from `background`, so `currentColor` here means
-       the wordmark follows the theme the way the type it replaced did. There
-       are seven themes; a two-tone logo fixed to one of them is unreadable in
-       the other six.
+       the wordmark follows the theme the way the type it replaced did. A
+       two-tone logo fixed to one theme is unreadable in the others.
      · AN <img> WOULD NOT WORK. An SVG loaded through <img> is an isolated
        document with no parent to inherit from, so `currentColor` inside it
        resolves to black and the mark goes theme-blind. This cost a render cycle
@@ -1039,69 +1012,27 @@ html[data-scrolled] .topbar { box-shadow: var(--shadow-edge); }
        every page. As a mask it is one cached request, 3.6 KB gzipped, and it
        does not grow the bundle at all.
 
-   The size is the measured aspect ratio, 2.666:1 (getBBox in a real browser,
-   not guessed), at the cap height of the 14.5px type it replaces. */
-/* THE LIT DOT IS THE MARK. The wordmark's "o" is a ring with a lit dot in its
-   middle - and the reason
-   this logo is not just the word set in a typeface. The original artwork drew
-   it as a 900 KB embedded bitmap with a soft glow; stripping the rasters took
-   the dot with them, which left the word and lost the point of it.
-
-   It comes back as geometry, in two layers, because a CSS mask is monochrome
-   and this needs two colours:
-
-     ::before  the letterforms, masked from wordmark.svg, in currentColor
-     ::after   the dot, a plain circle, in var(--brand)
-
-   The mask lives on ::before rather than on the element, because a mask set on
-   the element would clip ::after away with everything else.
-
-   THE NUMBERS ARE MEASURED, not eyeballed. The dot's centre is 33.9% across and
-   45.0% down the ink box - taken from the source artwork's own transform
-   (a 190.5-unit square at 481.49,663.92 inside a 1128.09x423.17 ink box) and
-   confirmed independently by finding the green pixels in a render: 0.3388,
-   0.4487. Its diameter is 9.6% of the wordmark's WIDTH - the saturated core
-   rather than the glow - so it sits inside the ring's hole with air around it. */
+   The size is the file's own aspect ratio, 562 x 126 (cap height 100 with room
+   for the descender). The Cube sits beside it, level with the capitals. */
+.brand-lockup { display: flex; align-items: center; gap: var(--sp-1_5); }
 .brand-wordmark {
-  position: relative;
   display: block;
+  width: 89px;
+  height: 20px;
+  position: relative;
+  top: var(--sp-0_5);        /* centres the capitals, not the descender, on the Cube */
   border: 0;
-  /* 2.666:1, the measured aspect ratio. It replaced 14.5px bold type and was
-     first set to that cap height, which read as smaller than the type had -
-     a wordmark is a shape, not a line of text, so it needs the room the
-     descender and the counters actually use. */
-  width: 64px;
-  height: 24px;
   font-size: 0;              /* the glyphs are replaced; the text stays for a11y */
-}
-.brand-wordmark::before {
-  content: '';
-  position: absolute;
-  inset: 0;
   background: currentColor;
   -webkit-mask: url(/wordmark.svg) no-repeat left center / contain;
   mask: url(/wordmark.svg) no-repeat left center / contain;
 }
-.brand-wordmark::after {
-  content: '';
-  position: absolute;
-  /* 7% of the WIDTH. The source artwork's dot measures 9.57% (108 units of green
-     over a 1128-unit ink box) and is an ellipse taller than it is wide; this is
-     a smaller circle on purpose, because at 24px tall the artwork's proportion
-     reads as a blob filling the counter rather than as a light inside it.
-     Percentage width, not height: it resolves against the containing block's
-     WIDTH, and the first version of this said 25.5% - the same circle expressed
-     against the height - and rendered a dot two and a half times too big. */
-  width: 7%;
-  aspect-ratio: 1;
-  left: 33.9%;
-  top: 45%;
-  translate: -50% -50%;
-  border-radius: 50%;
-  /* --brand, not --accent. The dot is the one piece of identity on the page; on
-     --accent it repainted itself in every theme's button colour and stopped
-     being a mark at all. The geometry above is unaffected - do not retune it. */
-  background: var(--brand);
+/* On a phone the Cube alone is the lockup; the word stays for a screen reader. */
+@media (max-width: 560px) {
+  .brand-wordmark {
+    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
 }
 
 
@@ -1198,9 +1129,7 @@ html[data-scrolled] .topbar { box-shadow: var(--shadow-edge); }
   .nav-item.on { background: var(--surface-2); }
 }
 @media (max-width: 900px) {
-  /* `.brand-text` used to be hidden here, leaving the hut tile as the whole
-     brand on a narrow screen. There is no tile now, so hiding the wordmark
-     would leave the corner empty - it stays, and only the freshness pill goes. */
+  /* The brand stays (the Cube at every width); only the freshness pill goes. */
   /* SH-4: the WORD goes, the dot stays. Hiding the whole pill meant a phone
      or a tablet could not tell that the data on screen was minutes old - the
      one fact the top bar is there to carry. The dot keeps the tooltip and the
@@ -1750,10 +1679,8 @@ html[data-motion='reduce'] :where(.btn, .chip, .chips button, .icon-btn, .seg-to
   }
   /* The wordmark is a MASK painted with `background: currentColor`, and a
      forced background is Canvas - so it vanished outright. It opts out and is
-     painted in the text colour, which is still the user's. The brand dot goes
-     with it: a coloured dot is exactly what this mode is asked to remove. */
-  .brand-wordmark::before { forced-color-adjust: none; background: CanvasText; }
-  .brand-wordmark::after { forced-color-adjust: none; background: CanvasText; }
+     painted in the text colour, which is still the user's. */
+  .brand-wordmark { forced-color-adjust: none; background: CanvasText; }
   /* Decorative only - it is noise once the palette is the user's. */
   .bg, .scroll-rail { display: none; }
 }

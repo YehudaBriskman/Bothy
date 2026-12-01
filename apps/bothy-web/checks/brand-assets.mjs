@@ -1,16 +1,11 @@
 // A brand asset must be small, vector, and take its colour from the theme.
 //
-// WHY THIS EXISTS. `docs/brand/Black white logo.svg` arrived at 1467 KB. It was
-// not really vector: four base64 PNGs (1.06 MB decoded, the largest a 1250x1250
-// at 902 KB) painted a soft radial glow and its matte through two feColorMatrix
-// filters, and the actual geometry was 8.4 KB of paths. Chromium could not
-// screenshot it inside five seconds. Stripping the bitmaps left 13 KB and an
-// identical mark.
-//
-// It was also two-tone by accident: "thy" was filled and "Bo" was drawn as three
-// stroke="#ffffff" outlines at stroke-width 156. So on a light background half
-// the wordmark vanished, and on a dark one the other half did. Bothy ships seven
-// themes; a mark that only works on one of them is not a mark.
+// WHY THIS EXISTS. A logo once arrived here at 1467 KB. It was not really
+// vector: four base64 bitmaps painted a glow through colour-matrix filters, and
+// the actual geometry was 8.4 KB of paths. It was also two-tone by accident, so
+// half the wordmark vanished on a light background and the other half on a dark
+// one. The console ships several themes; a mark that works on one of them is not
+// a mark.
 //
 // Both failures are invisible in a diff - the file is one enormous line - and
 // both are the kind that get noticed by a reader, not by a reviewer. So they are

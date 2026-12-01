@@ -23,7 +23,7 @@ window - and re-run it per release with a date.
 
 See [CHECKLIST.md § 28](../CHECKLIST.md#28-browser-support).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **No matrix has been published**, and that is the gap. But the code already
 implies a hard floor, and the honest thing is to write down the floor that

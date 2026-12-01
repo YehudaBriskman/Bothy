@@ -29,7 +29,7 @@ layout headroom for text expansion of roughly 40 percent.
 
 See [CHECKLIST.md § 26](../CHECKLIST.md#26-internationalisation).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **Single locale, English, deliberately.** The product is a private dashboard
 read by one person on one machine. Nothing about it argues for translation.
