@@ -235,7 +235,7 @@ RUNNING.pop("bothy-web")
 refused(P, "not running", "a container is not running")
 run_head()
 RUNNING["bothy-files"] = (RUNNING["bothy-files"][0], "f" * 40)
-refused(P, "not every bothy container runs head", "a container runs another commit's image")
+refused(P, "not every bothybox container runs head", "a container runs another commit's image")
 run_head()
 os.makedirs(cfg.own_dir, exist_ok=True)
 with open(os.path.join(cfg.own_dir, owncode.BLOCKED), "w") as fh:
