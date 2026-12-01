@@ -178,7 +178,7 @@ echo; echo "── does anything SERVED look like a credential? ─────�
 # THIS box happens to serve, so on any other machine every hit is "NEW" - on a
 # GitHub runner it correctly reported the runner's own
 # actions-runner/.credentials, a real signed JWT that has nothing to do with
-# Bothy. That is the detector working, and it is also an answer no CI run can
+# BothyBox. That is the detector working, and it is also an answer no CI run can
 # act on, because the finding is about the host it was handed.
 #
 # So the install job skips it and says so, and it stays a first-class check

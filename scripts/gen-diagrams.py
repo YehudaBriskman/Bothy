@@ -4,12 +4,12 @@
     python3 scripts/gen-diagrams.py          # everything that is stale
     python3 scripts/gen-diagrams.py --all    # everything, stale or not
 
-WHY THE SOURCES ARE FILES AND NOT FENCES. Bothy's markdown reader (md.tsx) is a
+WHY THE SOURCES ARE FILES AND NOT FENCES. BothyBox's markdown reader (md.tsx) is a
 hand-written parser that builds React ELEMENTS and never an HTML string - that is
 the property that lets it render arbitrary repo content with no sanitiser. It
 therefore cannot run mermaid, which wants innerHTML, and a ```mermaid fence
-renders as what it literally is: a code block. Bothy's own architecture diagrams
-were unreadable in Bothy's own docs viewer.
+renders as what it literally is: a code block. BothyBox's own architecture diagrams
+were unreadable in BothyBox's own docs viewer.
 
 The route that DOES work is `![alt](something.svg)`, because the sandbox origin
 already serves .svg inline and the portal's `img-src` already reaches it. An SVG
@@ -24,13 +24,13 @@ have not drifted.
 
 AN <img>-LOADED SVG IS AN ISOLATED DOCUMENT. It cannot see the page's CSS custom
 properties, so it cannot follow the theme, and `prefers-color-scheme` inside it is
-actively wrong: Bothy resolves "System" that way, but an explicit theme choice
+actively wrong: BothyBox resolves "System" that way, but an explicit theme choice
 stamps `data-theme` on <html> and the SVG never learns about it. Someone reading
-in Bothy Light on a dark-mode OS would get a dark diagram.
+in BothyBox Light on a dark-mode OS would get a dark diagram.
 
 One file therefore has to be legible on every ground it can land on. GROUNDS
 below is that list, and it is worth reading before assuming the extremes are the
-hard part. `.md-img` paints `--surface-2`, so the ground in Bothy is never --bg:
+hard part. `.md-img` paints `--surface-2`, so the ground in BothyBox is never --bg:
 it is #fafafa, #f7f8fa, #24283b, #17171a - and gruvbox's #3c3836, which is a
 MID-TONE. On GitHub it is #ffffff or #0d1117.
 
@@ -136,7 +136,7 @@ THEME = {
     # a known page colour and wrong here: at 50% the connector runs visibly
     # through the words, and the label's dark text is no longer on the fill it
     # was chosen against but on a blend of the fill and whatever theme is
-    # underneath - measured at 1.9:1 on Bothy Dark. Opaque restores the 9.9:1 the
+    # underneath - measured at 1.9:1 on BothyBox Dark. Opaque restores the 9.9:1 the
     # palette above claims.
     "themeCSS": ".edgeLabel rect { opacity: 1; }",
     # htmlLabels: false is NOT a style preference - it is what makes the file
@@ -192,10 +192,10 @@ def stamped(svg: str) -> str | None:
 # theme that widens the range shows up here as a number below the bar rather than
 # as a diagram somebody squints at.
 GROUNDS = [
-    ("#ffffff", "Bothy Light --bg, catppuccin-latte paper, GitHub light"),
-    ("#09090c", "Bothy Dark --bg - the darkest ground there is"),
-    ("#fafafa", "Bothy Light --surface-2 - what .md-img actually paints"),
-    ("#17171a", "Bothy Dark --surface-2"),
+    ("#ffffff", "BothyBox Light --bg, catppuccin-latte paper, GitHub light"),
+    ("#09090c", "BothyBox Dark --bg - the darkest ground there is"),
+    ("#fafafa", "BothyBox Light --surface-2 - what .md-img actually paints"),
+    ("#17171a", "BothyBox Dark --surface-2"),
     ("#f7f8fa", "catppuccin-latte --surface-2"),
     ("#3c3836", "gruvbox --surface-2"),
     ("#24283b", "tokyo-night --surface-2"),

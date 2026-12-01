@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nothing here may need bash 4.
 #
-# macOS ships bash 3.2 - Apple froze it at the last GPLv2 release - and Bothy
+# macOS ships bash 3.2 - Apple froze it at the last GPLv2 release - and BothyBox
 # claims macOS as a target. `${var,,}` and friends are bash 4 and fail at PARSE
 # time there, so the script does not run AT ALL and the error names a line that
 # looks perfectly fine. That is exactly how scripts/verify-access.sh was
@@ -9,7 +9,7 @@
 #
 # GREP RATHER THAN A macOS RUNNER. This catches the whole class in a second. A
 # macOS runner would catch the same thing in ten minutes, after installing a
-# second container daemon whose quirks are not Bothy's behaviour. Revisit when
+# second container daemon whose quirks are not BothyBox's behaviour. Revisit when
 # the shell layer has been clean for a while.
 #
 # Extracted from .github/workflows/ci.yml so it can be run by hand and, more to

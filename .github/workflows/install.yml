@@ -6,7 +6,7 @@
 # every suite in the repo against the running stack.
 #
 # THE UPDATER'S END-TO-END SUITES RUN BESIDE IT, NOT INSIDE IT (2026-11-04).
-# They need a docker daemon and nothing else of Bothy's - each builds and removes
+# They need a docker daemon and nothing else of BothyBox's - each builds and removes
 # its own throwaway project - but they ran one after another in the ops step,
 # ~20 of this job's ~26 minutes, and every PR waited for them. Now each group in
 # apps/bothy-ops/checks/run.sh is its own job (`e2e` below), started at the same
@@ -27,7 +27,7 @@
 # daemon. This repo has already recreated its own Traefik and Keycloak from a
 # /tmp clone once, exactly that way. `just ci-install` reproduces this job
 # locally inside docker-in-docker and refuses to run against a daemon that
-# already has Bothy on it.
+# already has BothyBox on it.
 #
 # THE THREE THINGS THAT MAKE IT WORK ON A RUNNER, all learned the hard way:
 #
@@ -225,7 +225,7 @@ jobs:
           [ "$ip" = "${BOTHY_BASE_HOST}" ] && echo "ok    BOX_IP resolved to $ip" || { echo "FAIL  BOX_IP is $ip, wanted $BOTHY_BASE_HOST"; fail=1; }
           # A RUNNER IS uid 1001, and three services write into bind-mounted host
           # directories. They ran as a hardcoded 1000:1000 until now, which made
-          # Bothy installable only by somebody who IS 1000 - not a runner, and not
+          # BothyBox installable only by somebody who IS 1000 - not a runner, and not
           # anyone on macOS, where the first account is 501. This job is the only
           # place that would ever have noticed, because it is the only one that
           # installs as a user who is not the author.
@@ -289,7 +289,7 @@ jobs:
       # against a baseline hashing what one box happens to serve, so on a runner
       # every hit is "NEW" - and it was right: it found the runner's own
       # actions-runner/.credentials, a real signed JWT with nothing to do with
-      # Bothy. A true finding that no CI run can act on is noise, and the fix is
+      # BothyBox. A true finding that no CI run can act on is noise, and the fix is
       # to say which check was skipped and why rather than to widen a baseline
       # until it stops meaning anything. Every other probe here still runs.
       - name: Editor tier, authenticated end to end
@@ -540,7 +540,7 @@ jobs:
           # THE RUNNER IMAGE SETS $XDG_CONFIG_HOME, and the installer honours it
           # for the CLI's config file - deliberately, because scripts/bothy READS
           # that same variable, and a writer and reader that disagree produce "No
-          # Bothy checkout found" with the file sitting right there. Left alone,
+          # BothyBox checkout found" with the file sitting right there. Left alone,
           # the config would land in the runner's real home while HOME says
           # otherwise, which is a confusing way to learn this. Pinned here so the
           # job tests one defined behaviour instead of the image's environment.

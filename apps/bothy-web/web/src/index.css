@@ -310,7 +310,7 @@
   --spring-dur:   520ms;   /* response 0.35 - the default */
   --spring-dur-l: 590ms;   /* response 0.40 */
   /* The only bouncy one: damping 0.8, response 0.35, 1.5% overshoot. Reserved
-     for a release after a momentum gesture (R4.2). Bothy has none yet, so
+     for a release after a momentum gesture (R4.2). BothyBox has none yet, so
      nothing uses it - it is defined so the first flick does not invent one. */
   --spring-bounce: linear(0, .052, .171, .316, .464, .598, .712, .805, .875, .927,
                           .964, .988, 1.003, 1.011, 1.014, 1.015, 1.014, 1.012,
@@ -360,7 +360,7 @@
      dialog it was opened from, then tooltips over that.
 
      --z-activity (2026-10-08) names the layer the two route-independent fixed
-     status surfaces share: the "Bothy updated - reload" banner and the update
+     status surfaces share: the "BothyBox updated - reload" banner and the update
      activity dock. It is ABOVE the page's own sticky chrome - the top bar (20)
      and the scroll rail (30) - because a thing that is happening must not be
      hidden by furniture, and BELOW the modal layer, because a decision someone

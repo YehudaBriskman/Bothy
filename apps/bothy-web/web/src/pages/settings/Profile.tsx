@@ -142,7 +142,7 @@ function Session({ signedIn }: { signedIn: boolean }) {
             <Icon icon={LogIn} size="sm" /> Sign in
           </a>
         )}
-        <span className="set-note">Signing out ends the Bothy session in this browser and returns you to the Overview.</span>
+        <span className="set-note">Signing out ends the BothyBox session in this browser and returns you to the Overview.</span>
       </div>
     </>
   );

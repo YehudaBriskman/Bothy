@@ -1,6 +1,6 @@
 // Themes a PERSON added, loaded at runtime from a directory on the box.
 //
-// WHO THIS IS FOR. Somebody who downloaded Bothy and ran it. No source tree, no
+// WHO THIS IS FOR. Somebody who downloaded BothyBox and ran it. No source tree, no
 // npm, no rebuild - and whatever they add has to survive `docker compose up
 // --build`, which replaces the image and everything in it. So a user theme
 // cannot be a file in src/themes/ (that is compiled into the bundle) and it

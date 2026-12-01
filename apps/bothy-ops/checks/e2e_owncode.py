@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bothy updating ITSELF, end to end, against a THROWAWAY clone. Needs docker and
+"""BothyBox updating ITSELF, end to end, against a THROWAWAY clone. Needs docker and
 a systemd user manager (the rollback timer lives there).
 
 Run: python3 checks/e2e_owncode.py            (about three minutes)
@@ -8,7 +8,7 @@ NEVER the live stack, and nothing here publishes a port. Everything is its own:
 
   a repo        a bare "origin" with annotated release tags, a "dev" clone that
                 cuts releases, and the "live" clone on main the updater moves -
-                laid out like Bothy: apps/bothy/compose.yml, apps/bothy-{web,files,
+                laid out like BothyBox: apps/bothy/compose.yml, apps/bothy-{web,files,
                 ops}/, a justfile whose `up-apps *services` honours BOTHY_IMAGE_TAG
                 and BOTHY_UP_NO_BUILD, updates.toml, and an updater/ file
   a project     `-p bothy-owncode-test`: three containers (nginx for web with a
@@ -137,7 +137,7 @@ if subprocess.run(["systemctl", "--user", "show-environment"], capture_output=Tr
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
        "-c", "tag.gpgsign=false"]
 
-JUSTFILE = r"""# A stand-in for Bothy's up-apps: same interface (services, BOTHY_IMAGE_TAG,
+JUSTFILE = r"""# A stand-in for BothyBox's up-apps: same interface (services, BOTHY_IMAGE_TAG,
 # BOTHY_UP_NO_BUILD), a throwaway project, no host ports.
 up-apps *services:
     #!/usr/bin/env bash
@@ -201,7 +201,7 @@ pause_on_failure = true
 discover_every_hours = 6
 
 [components.bothy]
-title = "Bothy (web, files, ops)"
+title = "BothyBox (web, files, ops)"
 class = "own-code"
 source = "github"
 repo = "example/bothy-test"
@@ -237,7 +237,7 @@ try:
             write(k, v)
         git("add", "-A", cwd=DEV)
         git("commit", "-q", "-m", f"release {version}", cwd=DEV)
-        git("tag", "-a", f"v{version}", "-m", f"Bothy v{version}", cwd=DEV)
+        git("tag", "-a", f"v{version}", "-m", f"BothyBox v{version}", cwd=DEV)
         git("push", "-q", "origin", "main", f"v{version}", cwd=DEV)
         return git("rev-parse", "HEAD", cwd=DEV)
 

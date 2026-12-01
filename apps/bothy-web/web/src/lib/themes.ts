@@ -50,14 +50,14 @@ export interface ThemeDef {
 export const THEMES: readonly ThemeDef[] = [
   {
     id: 'bothy-dark',
-    name: 'Bothy Dark',
+    name: 'BothyBox Dark',
     appearance: 'dark',
     note: 'The default. Neutral zinc, control-room contrast.',
     builtin: true,
   },
   {
     id: 'bothy-light',
-    name: 'Bothy Light',
+    name: 'BothyBox Light',
     appearance: 'light',
     note: 'The same palette re-measured for a white page.',
     builtin: true,
@@ -78,13 +78,13 @@ export const THEMES: readonly ThemeDef[] = [
     id: 'tokyo-night',
     name: 'Tokyo Night',
     appearance: 'dark',
-    note: 'After the editor theme by enkia. Cooler and bluer than Bothy Dark.',
+    note: 'After the editor theme by enkia. Cooler and bluer than BothyBox Dark.',
   },
   {
     id: 'catppuccin-latte',
     name: 'Catppuccin Latte',
     appearance: 'light',
-    note: 'The light flavour of the same palette. Warmer than Bothy Light.',
+    note: 'The light flavour of the same palette. Warmer than BothyBox Light.',
   },
   {
     id: 'gruvbox',
@@ -123,7 +123,7 @@ export function migrate(stored: string | null): Selection {
   // NOT validated against THEMES, and that is the fix for a real bug rather than
   // laxness: a USER theme's id is not in this file - it is a filename in
   // /data/themes discovered after mount - so checking membership here threw the
-  // selection away on every reload and silently put the reader back on Bothy
+  // selection away on every reload and silently put the reader back on BothyBox
   // Dark. Shape is checked instead, and resolveSelection() already falls back
   // safely when an id turns out to name nothing.
   return /^[a-z0-9][a-z0-9-]*$/i.test(stored) ? stored : DEFAULT_SELECTION;

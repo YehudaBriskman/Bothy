@@ -13,7 +13,7 @@
 // document as you type - not to a swatch in the corner - and reverted when you
 // leave. What you are looking at IS the theme.
 //
-// THE CONTRACT WARNS, IT DOES NOT REFUSE. Bothy's own themes are held to the
+// THE CONTRACT WARNS, IT DOES NOT REFUSE. BothyBox's own themes are held to the
 // accent-vs-status separation and the contrast floors by a check that fails the
 // build. A theme you made on your own box is yours: the same rules run, live,
 // and say exactly what is wrong and why - and then you save it anyway if you
@@ -163,7 +163,7 @@ export function ThemeEditor() {
     let alive = true;
     if (!editing) {
       // A new theme starts from what is currently on screen. Seeding from a
-      // fixed palette would put you on Bothy Dark while the page showed
+      // fixed palette would put you on BothyBox Dark while the page showed
       // something else, and the first thing you would do is undo that.
       setTypedCss(null);
       const back = readDraft(null);
@@ -650,7 +650,7 @@ function Report({ findings, problems }: { findings: Finding[]; problems: number 
       </h2>
       <div className="panel-b">
         <p className="set-note">
-          The same rules Bothy holds its own themes to, run against yours as you type.
+          The same rules BothyBox holds its own themes to, run against yours as you type.
           They are advice here, not a gate — you can save a theme that breaks them.
         </p>
         {fails.map((f) => (

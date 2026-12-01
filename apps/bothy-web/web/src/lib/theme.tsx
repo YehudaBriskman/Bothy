@@ -161,7 +161,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     //
     // A user theme's id is not in THEMES - it is a filename discovered after
     // mount - so between mount and that fetch landing, resolveSelection() cannot
-    // find it and correctly falls back to Bothy Dark. Applying that fallback
+    // find it and correctly falls back to BothyBox Dark. Applying that fallback
     // OVERWRITES the attribute the pre-paint script had already got right, and
     // the page visibly flips to the default palette and back.
     //

@@ -1,4 +1,4 @@
-# Bothy - one compose project, five containers.
+# BothyBox - one compose project, five containers.
 #
 #   bothy-web           nginx, unprivileged (:8080 inside); the portal on :80 via Traefik. No power.
 #   bothy-files         the file editor AND the config forms. Read-write on the
@@ -15,7 +15,7 @@
 # that stayed: the read/write proxy split, one inbound network per service that
 # authenticates nobody (filesnet, opsnet), and exact Path() routes at the edge.
 #
-# Bothy groups systems by com.docker.compose.project, so one project renders as
+# BothyBox groups systems by com.docker.compose.project, so one project renders as
 # one card in its own Overview.
 #
 # The cluster is OPTIONAL: `just up-apps` adds ../bothy-ops/compose.cluster.yml

@@ -181,7 +181,7 @@ function ActionDialog({ open, node, onClose }: { open: boolean; node: PortalNode
     // The confirm step is not a habit, it is a consequence. A generic "are you
     // sure" on every verb trains the reader to click through the one that
     // matters; this only interrupts when the contract says this container is
-    // something Bothy is served through, and then it says which and what breaks.
+    // something BothyBox is served through, and then it says which and what breaks.
     if (selfAffecting && warning) setPhase({ t: 'confirm', verb, warning });
     else void run(verb);
   };

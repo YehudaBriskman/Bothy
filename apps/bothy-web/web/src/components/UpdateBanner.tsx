@@ -1,4 +1,4 @@
-// "Bothy updated - reload". Mounted once, in the shell: when the revision being
+// "BothyBox updated - reload". Mounted once, in the shell: when the revision being
 // served is no longer the one this tab loaded (lib/version.ts), say so and offer
 // the reload. Not an error and not a status - the accent, a glyph and words.
 //
@@ -21,7 +21,7 @@ export function UpdateBanner() {
     <div className="upd-banner" role="status" aria-live="polite">
       <Icon icon={RefreshCw} size="md" className="upd-banner-ico" />
       <p className="upd-banner-text">
-        <b>Bothy updated.</b>{' '}
+        <b>BothyBox updated.</b>{' '}
         <span>This tab is running <span className="mono">{short(loaded)}</span>; the box now serves{' '}
           <span className="mono">{short(now)}</span>. Reload to use it.</span>
       </p>

@@ -1,6 +1,6 @@
 # The `bothy` command
 
-`bothy` is the half of Bothy you can have before you have a checkout. It
+`bothy` is the half of BothyBox you can have before you have a checkout. It
 installs one, and after that it is a dispatcher: a small shell script that finds
 your checkout and hands most of what you type to that checkout's `justfile`.
 
@@ -49,10 +49,10 @@ recipes by typo.
 ## How it finds your checkout
 
 Every dispatched command has to `cd` somewhere first. Three sources, in order,
-and the first one that names a real Bothy checkout wins:
+and the first one that names a real BothyBox checkout wins:
 
 1. **`$BOTHY_HOME`**, an explicit override. This is the one to set for a second
-   checkout, or in CI. If it is set and is *not* a Bothy checkout, the command
+   checkout, or in CI. If it is set and is *not* a BothyBox checkout, the command
    fails there rather than falling through - an override that is silently
    ignored is worse than one that stops.
 2. **The path recorded by `init`**, in `~/.config/bothy/config` (or
@@ -69,7 +69,7 @@ In order, and it stops at the first thing it cannot do:
 
 1. **Prerequisites.** `docker`, `git`, `curl`, `python3`, `openssl`, and
    `docker compose` as a working subcommand. Missing ones are listed by name.
-2. **Clone**, unless the directory is already a Bothy checkout - in which case
+2. **Clone**, unless the directory is already a BothyBox checkout - in which case
    it is reused. A directory that exists, is not empty, and is not a checkout is
    refused rather than written into.
 3. **`just`**, if it is not already there, into `~/.local/bin` via its official
@@ -128,4 +128,4 @@ situations: before the checkout exists, and when you are not standing in it.
 ## Next
 
 - [Upgrading](upgrading.md) - what `upgrade` touches, and what it deliberately does not
-- [Installing Bothy](installing.md) - the longer version of `init`, and the manual path
+- [Installing BothyBox](installing.md) - the longer version of `init`, and the manual path

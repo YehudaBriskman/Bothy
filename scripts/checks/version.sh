@@ -3,7 +3,7 @@
 #
 # WHY A FILE AND NOT JUST `git describe`. `git describe` needs a git checkout
 # with tags. A tarball from the Releases page has neither, and that is exactly
-# how somebody who is not a contributor gets Bothy - so the version has to be
+# how somebody who is not a contributor gets BothyBox - so the version has to be
 # readable from the tree itself. The file is the source of truth; the tag is how
 # git and GitHub find it.
 #
@@ -30,7 +30,7 @@
 # every tag-sorting tool happy without anyone having to care. Zero-padding the
 # month would break that, which is why it is `8` and not `08`.
 #
-# Bothy has no API, so strict semver would be theatre: there is no consumer to
+# BothyBox has no API, so strict semver would be theatre: there is no consumer to
 # break, and a major bump would communicate nothing.
 set -uo pipefail
 

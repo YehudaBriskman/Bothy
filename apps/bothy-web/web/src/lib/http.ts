@@ -1,4 +1,4 @@
-// The one way Bothy's action and config modules talk to a backend.
+// The one way BothyBox's action and config modules talk to a backend.
 //
 // lib/actions.ts, lib/kube-actions.ts and lib/config.ts each carried their own
 // copy of the same fetch: send JSON, read a refusal's `{"error": ...}`, and -
@@ -74,7 +74,7 @@ export async function apiFetch<T>(url: string, o: ApiFetchOptions = {}): Promise
     throw new ApiRefused(r.status, message, json, body);
   }
   if (!isJson(r)) {
-    throw new ApiRefused(0, o.notService ?? 'answered by something that is not a Bothy service', false);
+    throw new ApiRefused(0, o.notService ?? 'answered by something that is not a BothyBox service', false);
   }
   return (await r.json()) as T;
 }

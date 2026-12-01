@@ -95,7 +95,7 @@ export function SystemName({
   // needs. Recomputed when the poll lands, which is what makes the observed side
   // of the drift comparison current rather than a snapshot of page load.
   // `configRoots` comes from the POLL, not from `nodes`. It is the config forms'
-  // mount table, and these nodes are one system's - on every page but Bothy's
+  // mount table, and these nodes are one system's - on every page but BothyBox's
   // own, bothy-files is not among them, so deriving it here would leave the
   // table empty and answer `outside-roots` for a file that is perfectly
   // writable.
@@ -270,12 +270,12 @@ export function SystemName({
           <p className="sn-note">
             <span className="mono">{file.path}</span> carries no{' '}
             <span className="mono">{PROJECT_TITLE_FIELD}</span> label, so there is nothing for a form
-            to change. Bothy is titling this system from its compose project name instead. Adding the
-            label is a text edit rather than a form field - a form exists only where Bothy can
+            to change. BothyBox is titling this system from its compose project name instead. Adding the
+            label is a text edit rather than a form field - a form exists only where BothyBox can
             validate the value, and it cannot validate a line that is not there yet.
           </p>
           <p className="sn-note">
-            <Link className="link" to={filesHref}>Open {file.path} in Bothy Files</Link>
+            <Link className="link" to={filesHref}>Open {file.path} in BothyBox Files</Link>
           </p>
         </>
       )}
@@ -320,7 +320,7 @@ export function SystemName({
                 </button>
               </div>
 
-              <p className="sn-sub">What Bothy can do from here</p>
+              <p className="sn-sub">What BothyBox can do from here</p>
               <p className="sn-note">{APPLY.restartCaveat}</p>
               <div className="sn-row">
                 <Button variant="ghost" onClick={onRestart}

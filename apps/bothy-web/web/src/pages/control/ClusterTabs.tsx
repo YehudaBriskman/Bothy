@@ -467,7 +467,7 @@ export function JobsTab({ ns, catalog, roles }: { ns: string; catalog: KubeCatal
           open={run != null}
           spec={runSpec} req={{ namespace: ns, template: shownRun }} what={shownRun} onClose={() => setRun(null)} onDone={jobs.reload}
           goLabel={`Run ${shownRun} in ${ns}`}
-          consequence={`A new Job is created in ${ns} from the ${shownRun} template shipped with Bothy, on the backend deployment's current image.${shownRun === 'migrate' ? ' It changes the database schema.' : ' It writes to the database.'}`}
+          consequence={`A new Job is created in ${ns} from the ${shownRun} template shipped with BothyBox, on the backend deployment's current image.${shownRun === 'migrate' ? ' It changes the database schema.' : ' It writes to the database.'}`}
           describe={(r: RunTemplateResult) => ({ line: `Started ${r.job}.`, sub: `Template ${r.template}, image ${r.image}. Its logs are on the Jobs tab.` })}
         />
       )}

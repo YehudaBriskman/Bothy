@@ -3,7 +3,7 @@
 # PROOF_SCRIPT=robust-proof.sh). The ways a real person's machine differs from the
 # happy path, each made true in the guest, then `bothy install` is run against it and
 # must (a) refuse or recover, (b) say the exact fix, (c) leave no partial state, and
-# (d) never touch anything that is not Bothy's.   robust-proof.sh <releases-dir>
+# (d) never touch anything that is not BothyBox's.   robust-proof.sh <releases-dir>
 #
 # Needs a clean guest with ~/bin/bothy-2026.11.0, docker + compose, sudo, python3 and
 # the fake release (registry:2 image present locally, container fake-ghcr running).

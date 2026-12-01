@@ -116,7 +116,7 @@ components = [
 # one matches: the file is labelled, not withheld. This is one box, reached over
 # a tailnet, owned by the person reading it, and a file explorer that hides the
 # owner's own `.env` from them is not protecting anybody - it is teaching them
-# that Bothy cannot be trusted with the interesting half of the box.
+# that BothyBox cannot be trusted with the interesting half of the box.
 #
 # ONE CONSEQUENCE THAT IS NOT "MY BOX, MY FILES", and it should be read before
 # deciding this was obvious: ~/stacks/.env contains OAUTH2_COOKIE_SECRET. Anyone
@@ -129,7 +129,7 @@ components = [
 # The second thing worth naming: ~ holds credentials to OTHER systems - SSH
 # keys, a GitHub token, Claude's OAuth credentials. Tailscale protects the wire,
 # not the blast radius, and those keys open machines that are not this one.
-# `~` is a read-only root, so they cannot be changed through Bothy, only read.
+# `~` is a read-only root, so they cannot be changed through BothyBox, only read.
 #
 # `realm-*.json` is here because auth/realm-devbox.json carries a live Keycloak
 # client secret and nothing in its name suggests it. It is the case that proves a
@@ -209,7 +209,7 @@ max_age_days = 30
 #
 # There used to be one - .md, .txt, .rst, .svg, .html, .xml - justified as a
 # blast-radius limit: "without it, edit a doc also means rewrite compose.yml".
-# That is true, and it is not this project's call to make. Bothy is dev-box
+# That is true, and it is not this project's call to make. BothyBox is dev-box
 # tooling for the person who owns the box. If they want to edit a compose file
 # and restart it, that is the job, not an accident to be prevented - and a tool
 # that refuses is a tool they work around with `vim`, which has none of the
@@ -236,7 +236,7 @@ max_age_days = 30
 # STILL MISSING, and worth naming rather than implying it is handled: if an edit
 # does break something, the repair paths today are the snapshot this service
 # takes (see [snapshots]) and git, and both are file-level. There is no terminal
-# in Bothy - `shell` is a role granted to nobody - so a change that stops a
+# in BothyBox - `shell` is a role granted to nobody - so a change that stops a
 # container from starting is repaired from a real shell on the box. That is the
 # gap a terminal would close, and it is the reason to build one.
 
@@ -318,7 +318,7 @@ match = ["**/*.html", "**/*.htm", "**/*.svg"]
 level = "caution"
 note = """A document some OTHER application may serve. If it does, a script \
 inside it runs in THAT application's origin, with whatever session the reader \
-has there. Bothy serves raw bytes only from the sandbox origin on :8100, which \
+has there. BothyBox serves raw bytes only from the sandbox origin on :8100, which \
 is why it is safe HERE and not necessarily safe there."""
 
 # ══ config: what a FORM may patch ═══════════════════════════════════════════
@@ -386,7 +386,7 @@ max_length = 500
 # a new shape is a new set of ways to be wrong about where a value ends, and
 # being wrong about that corrupts a file rather than rejecting a request.
 #
-# `dev.portal.project` is the card title Bothy shows. The worst outcome of a
+# `dev.portal.project` is the card title BothyBox shows. The worst outcome of a
 # wrong value is a card with the wrong title, which made it the right field to
 # prove the chain on. What must NOT appear here, at any point, is class C:
 # `volumes`, `privileged`, `cap_add`, `command`, `entrypoint`, `network_mode`,

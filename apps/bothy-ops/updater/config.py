@@ -27,7 +27,7 @@ def _lib_root() -> str:
     return os.environ.get("BOTHY_UPDATER_LIB") or os.path.expanduser("~/.local/lib/bothy-updater")
 
 
-# Bothy's own three, in the order an update brings them up (docs/plans/updates.md
+# BothyBox's own three, in the order an update brings them up (docs/plans/updates.md
 # §6): bothy-web LAST, so the page showing the progress stays up the longest.
 OWN_SERVICES = ("bothy-files", "bothy-ops", "bothy-web")
 
@@ -63,7 +63,7 @@ class Config:
     # ── own code (class own-code, component `bothy`; build step 6) ──────────────
     # Where the updater is installed: <lib>/<sha>/ and a `current` symlink.
     lib: str = ""
-    # The compose file that builds Bothy's images, repo-relative.
+    # The compose file that builds BothyBox's images, repo-relative.
     own_compose: str = "apps/bothy/compose.yml"
     # service -> container name, and service -> image repository (`<repo>:<sha>`).
     # The same names on the box; a throwaway project's in the end-to-end test.

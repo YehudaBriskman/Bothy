@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bothy-ops - everything in Bothy that acts on something RUNNING.
+"""bothy-ops - everything in BothyBox that acts on something RUNNING.
 
     POST /control/{restart,stop,start}      containers   control.py
     *    /kube/<catalog id>                  workloads    kube.py

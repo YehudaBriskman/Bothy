@@ -102,7 +102,7 @@ if [ "${1:-}" = "--update" ]; then
   # This regenerated the file from scratch, and on its second real use it
   # silently ate a seven-line note explaining why repo-roots.mjs holds 18
   # home-path hits ON PURPOSE - every one a fictional machine, because that file
-  # exists to test Bothy on a checkout that is NOT this one.
+  # exists to test BothyBox on a checkout that is NOT this one.
   #
   # That note is the only thing standing between a future reader and "fixing" a
   # portability problem that is really a test fixture. A tool that discards the

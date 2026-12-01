@@ -122,7 +122,7 @@ one_way = false
 verify = ["ready"]
 
 [components.bothy]
-title = "Bothy (web, files, ops)"
+title = "BothyBox (web, files, ops)"
 class = "own-code"
 source = "github"
 repo = "example/bothy"

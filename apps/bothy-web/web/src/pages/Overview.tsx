@@ -74,7 +74,7 @@ function Panel({
 // Matched by CONTAINER NAME and anchored to a PORT - except the first entry,
 // which is INTERNAL. Files is a route in this app, not a service on a port, so it
 // carries `to` instead of `port` and opens in the same tab. It leads the strip
-// because it is the one destination here that is Bothy's own.
+// because it is the one destination here that is BothyBox's own.
 //
 // Both changed on 2026-08-12, when the name layer was retired. This
 // list used to match services by hostname and fall back to a `hostUrl()` lookup
@@ -570,14 +570,14 @@ export function Overview() {
     [data.errors],
   );
 
-  // Two display levels: section (Bothy, Projects) over subgroup (Core,
+  // Two display levels: section (BothyBox, Projects) over subgroup (Core,
   // Helpers). Each system's placement is decided in discovery - placement.yml,
   // then its labels, then a default from its kind - so this page only arranges.
   //
-  // Bothy used to be pulled out of the inventory here (`s.key !== 'bothy'`) and
+  // BothyBox used to be pulled out of the inventory here (`s.key !== 'bothy'`) and
   // demoted to a line beneath it, on the argument that the page you are reading
   // cannot report its own server down. That still holds for bothy-web, but
-  // Bothy is now a whole section - its edge, auth, file tier and control tier -
+  // BothyBox is now a whole section - its edge, auth, file tier and control tier -
   // and most of those CAN fail while this page renders, so they are shown like
   // everything else, under their own heading.
   // Settings > Layout & navigation, per browser: which section leads, and which

@@ -1,4 +1,4 @@
-// Cluster - what Bothy may do to Kubernetes, and with which identity.
+// Cluster - what BothyBox may do to Kubernetes, and with which identity.
 //
 // The scope and the verbs are bothy-ops' own catalog, served at
 // GET /-/api/kube/catalog (viewer), so this page cannot claim a verb the service

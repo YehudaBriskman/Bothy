@@ -276,7 +276,7 @@ func discover(o out, r *reader, m map[string]any) {
 
 func status(o out, r *reader, m map[string]any) {
 	srv := r.obj(m, "", "server")
-	o.f("Bothy %s (api %s)\n", r.str(srv, "server.", "version"), r.str(srv, "server.", "apiVersion"))
+	o.f("BothyBox %s (api %s)\n", r.str(srv, "server.", "version"), r.str(srv, "server.", "apiVersion"))
 	u := r.obj(m, "", "updates")
 	o.f("Updates    %s components, %s behind, %s to apply, %s drift, %s errors\n",
 		r.str(u, "updates.", "components"), r.str(u, "updates.", "behind"), r.str(u, "updates.", "toApply"),

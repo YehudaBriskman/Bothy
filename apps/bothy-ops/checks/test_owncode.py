@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bothy updating itself (build step 6), as units: the plan and every refusal.
+"""BothyBox updating itself (build step 6), as units: the plan and every refusal.
 
 Run: python3 checks/test_owncode.py
 
@@ -70,7 +70,7 @@ pause_on_failure = true
 discover_every_hours = 6
 
 [components.bothy]
-title = "Bothy (web, files, ops)"
+title = "BothyBox (web, files, ops)"
 class = "own-code"
 source = "github"
 repo = "example/bothy"
@@ -98,7 +98,7 @@ def release(version: str, files: dict[str, str], msg: str = "a release") -> str:
         write(k, v)
     git("add", "-A", cwd=DEV)
     git("commit", "-q", "-m", msg, cwd=DEV)
-    git("tag", "-a", f"v{version}", "-m", f"Bothy v{version}", cwd=DEV)
+    git("tag", "-a", f"v{version}", "-m", f"BothyBox v{version}", cwd=DEV)
     git("push", "-q", "origin", "main", f"v{version}", cwd=DEV)
     return git("rev-parse", "HEAD", cwd=DEV)
 
@@ -175,7 +175,7 @@ ok(p["from"]["sha"] == V1 and p["to"]["sha"] == V2 and p["to"]["tag"] == "v2026.
    "from HEAD (v2026.1.0) to the tag v2026.1.1")
 ok(p["from"]["version"] == "2026.1.0" and p["to"]["version"] == "2026.1.1" and p["level"] == "patch",
    "versions from VERSION and the tag; a patch")
-ok(p["confirm"] == "click", "a release that touches only Bothy's apps (and docs) is one click")
+ok(p["confirm"] == "click", "a release that touches only BothyBox's apps (and docs) is one click")
 ok(p["changelog"] == "https://example.invalid/releases/tag/v2026.1.1" and p["own"]["releaseUrl"] == p["changelog"],
    "the release notes are the tag's GitHub release")
 ok(p["own"]["apps"] == ["bothy-web"] and p["own"]["commits"] == 1 and "changed" in (p["own"]["diffstat"] or ""),
@@ -198,7 +198,7 @@ req = {"v": 1, "jobId": "a" * 32, "component": "bothy", "planId": p["id"], "conf
        "requestedBy": "t", "requestedAt": "2026-09-19T10:00:00Z"}
 ok(spool.validate_against(req, catalog, doc)["id"] == p["id"], "the spool accepts a request for the own-code plan")
 
-print("── the night job (step 7) never picks Bothy itself ──────────────")
+print("── the night job (step 7) never picks BothyBox itself ──────────────")
 import dataclasses  # noqa: E402
 from updater import auto  # noqa: E402
 try:
@@ -305,7 +305,7 @@ ok(c["apps"] == ["bothy-files", "bothy-ops"], f"bothy_common and job templates a
 ok(set(c["updater"]) == {"apps/bothy-common/bothy_common/audit.py", "apps/bothy-ops/updates.py",
                          "apps/bothy-ops/discover_updates.py"}, "…and bothy_common, updates.py are ALSO the updater's")
 ok(c["compose"] == ["apps/bothy-ops/compose.admin.yml"] and c["elsewhere"] == ["auth/compose.yml"],
-   "an overlay is Bothy's compose; auth/ is elsewhere")
+   "an overlay is BothyBox's compose; auth/ is elsewhere")
 J = owncode.judge
 ok(J({"check_runs": [{"name": "a", "status": "completed", "conclusion": "success"},
                      {"name": "b", "status": "completed", "conclusion": "skipped"}]})["green"], "success + skipped: green")

@@ -30,7 +30,7 @@ export interface AdminUser {
   emailVerified: boolean;
   createdAt: string | null;
   requiredActions: string[];
-  /** Of the four Bothy roles, the ones held - in ladder order. */
+  /** Of the four BothyBox roles, the ones held - in ladder order. */
   roles: string[];
   /** Keycloak's own bookkeeping (`default-roles-devbox`, ...). Grants nothing here. */
   otherRoles: string[];

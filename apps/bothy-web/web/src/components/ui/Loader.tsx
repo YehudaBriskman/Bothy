@@ -1,4 +1,4 @@
-// Loader - Bothy's ONE loading and in-progress indicator (2026-09-22).
+// Loader - BothyBox's ONE loading and in-progress indicator (2026-09-22).
 //
 // Before this there were four: a CSS ring (.sa-spin) in eleven places, a spun
 // lucide glyph (.spin) on three refresh buttons and a save, a pulsing dot on

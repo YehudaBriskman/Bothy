@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# D34: the release publishes Bothy's own images by digest and carries a manifest.
+# D34: the release publishes BothyBox's own images by digest and carries a manifest.
 # Pure local (no network, no docker). Three things, all of which have bitten or
 # would bite silently:
 #

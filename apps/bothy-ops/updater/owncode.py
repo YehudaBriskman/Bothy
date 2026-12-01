@@ -1,4 +1,4 @@
-"""Own code: Bothy updating itself (class own-code, component `bothy`; build step 6).
+"""Own code: BothyBox updating itself (class own-code, component `bothy`; build step 6).
 
 ── what it deploys: a GREEN RELEASE TAG, never main's tip ──────────────────────
 
@@ -115,7 +115,7 @@ def classify_paths(paths: list[str]) -> dict[str, list[str]]:
       apps       the images that change (informative: all three are recreated
                  anyway, since the revision label moves on every commit)
       boundary   the socket proxies - `just up-apps` would recreate them: REFUSED
-      compose    Bothy's own compose files - applied by `just up-apps`
+      compose    BothyBox's own compose files - applied by `just up-apps`
       edge       edge/dynamic/ - Traefik's file provider reloads them the moment
                  the checkout moves
       elsewhere  another stack's files: in the checkout after this, NOT applied
@@ -177,7 +177,7 @@ def gate(cfg: Config) -> str:
     """HEAD's sha, if the checkout may be moved at all. The refusals, in words."""
     rc, branch = git(cfg.repo, "symbolic-ref", "--quiet", "--short", "HEAD")
     if rc != 0 or branch != "main":
-        raise PlanRefused(f"the checkout is on {branch or 'a detached HEAD'}, not main - Bothy updates itself only "
+        raise PlanRefused(f"the checkout is on {branch or 'a detached HEAD'}, not main - BothyBox updates itself only "
                           "along main")
     rc, head = git(cfg.repo, "rev-parse", "HEAD")
     if rc != 0 or not _SHA.fullmatch(head):
@@ -397,7 +397,7 @@ def running(cfg: Config) -> dict[str, dict]:
         name = cfg.own_containers[svc]
         c = hostio.container(name)
         if not c or c.get("state") != "running":
-            raise PlanRefused(f"{name} is not running - `just up-apps` first; the updater replaces a running Bothy")
+            raise PlanRefused(f"{name} is not running - `just up-apps` first; the updater replaces a running BothyBox")
         img = hostio.image(c["imageId"]) or {}
         out[svc] = {"container": name, "imageId": c["imageId"], "health": c.get("health"),
                     "revision": (img.get("labels") or {}).get(REVISION)}
@@ -414,7 +414,7 @@ def blocked(cfg: Config) -> dict | None:
 
 def plan(comp: updates.Component, cfg: Config, catalog: updates.Catalog, available: dict | None,
          target: str | None = None) -> dict:
-    """The plan for Bothy itself: HEAD -> the newest green release tag."""
+    """The plan for BothyBox itself: HEAD -> the newest green release tag."""
     if os.path.realpath(CODE) == cfg.repo:
         raise PlanRefused("the updater is running from the checkout it would move - run `just install-updater` "
                           "first (it runs from ~/.local/lib/bothy-updater/current and never replaces itself)")
@@ -449,7 +449,7 @@ def plan(comp: updates.Component, cfg: Config, catalog: updates.Catalog, availab
     cls = classify_paths(paths)
     if cls["boundary"]:
         raise PlanRefused(f"{tag} changes the auth boundary ({', '.join(cls['boundary'])}), which `just up-apps` "
-                          "would recreate with Bothy - a boundary update is manual: `git pull --ff-only`, "
+                          "would recreate with BothyBox - a boundary update is manual: `git pull --ff-only`, "
                           "`just up-apps`, then `just ops-check`")
     ci = ci_verdict(cfg, slug, sha)
     if not ci.get("green"):
@@ -459,7 +459,7 @@ def plan(comp: updates.Component, cfg: Config, catalog: updates.Catalog, availab
     stale = [f"{v['container']} ({str(v['revision'] or 'no label')[:12]})" for v in run_.values()
              if v["revision"] != head]
     if stale:
-        raise PlanRefused(f"not every Bothy container runs HEAD {head[:12]}: {', '.join(stale)} - run `just up-apps` "
+        raise PlanRefused(f"not every BothyBox container runs HEAD {head[:12]}: {', '.join(stale)} - run `just up-apps` "
                           "so the box runs its checkout, then look again")
     upd = install.changed_paths(cfg, sha, head)
     level = updates.classify(from_v, to_v) or "patch"
@@ -486,7 +486,7 @@ def plan(comp: updates.Component, cfg: Config, catalog: updates.Catalog, availab
         "level": level,
         # A calendar-versioned release goes "major" every January; that is a
         # type-the-name confirmation here, not a refusal. So is anything the
-        # update applies or leaves pending beyond Bothy's own images.
+        # update applies or leaves pending beyond BothyBox's own images.
         "confirm": "type-name" if (level == "major" or escalate) else "click",
         "from": {**material["from"], "tag": f"v{from_v.text}", "version": from_v.text, "digest": None,
                  "container": web},
@@ -646,7 +646,7 @@ class OwnExecution:
             return self._after_timer(StepError("verify outlived the rollback timer"))
         self.stage()
         self._prune()
-        note = (f"Bothy runs {self.tag} ({self.target[:12]}); the checkout fast-forwarded from {self.head[:12]}. "
+        note = (f"BothyBox runs {self.tag} ({self.target[:12]}); the checkout fast-forwarded from {self.head[:12]}. "
                 f"The previous images are kept as <image>:{self.head[:12]}….")
         if self.staged:
             note += (f" The release changes the updater: its copy is STAGED ({self.staged[:12]}), not running - run "
@@ -664,7 +664,7 @@ class OwnExecution:
             if c["imageId"] != self.plan["from"]["imageIds"][svc]:
                 raise Refuse(f"{name} changed since the plan was made")
             if c.get("health") not in (None, "healthy"):
-                raise Refuse(f"{name} is {c.get('health')} - fix it before updating Bothy")
+                raise Refuse(f"{name} is {c.get('health')} - fix it before updating BothyBox")
             notes.append(f"{name} {c.get('health') or 'running'}")
         rc, _, err = run(["systemctl", "--user", "show-environment"], timeout=15, env=user_env())
         if rc != 0:
@@ -679,7 +679,7 @@ class OwnExecution:
         free = hostio.free_bytes(hostio.docker_root())
         need = max(self.cfg.min_free_bytes, 2 << 30)
         if free is not None and free < need:
-            raise Refuse(f"{free >> 20} MiB free for Docker; building Bothy needs {need >> 20} MiB")
+            raise Refuse(f"{free >> 20} MiB free for Docker; building BothyBox needs {need >> 20} MiB")
         return "; ".join(notes) + "; systemd user manager up"
 
     # ── build: before anything that runs is touched ──
@@ -755,7 +755,7 @@ class OwnExecution:
         unit = f"bothy-own-rollback-{self.job[:12]}-{len(self.units) + 1}"
         keep = ("PATH", "HOME", "USER", "LANG", "BK_HELPER_IMAGE")
         argv = ["systemd-run", "--user", "--quiet", f"--unit={unit}", "--collect",
-                "--description=Bothy own-code rollback (fires unless verify disarms it)",
+                "--description=BothyBox own-code rollback (fires unless verify disarms it)",
                 f"--on-active={int(delay)}s", "--timer-property=AccuracySec=1s",
                 f"--property=WorkingDirectory={OPS}",
                 *(f"--setenv={k}={os.environ[k]}" for k in keep if os.environ.get(k)),

@@ -1,5 +1,5 @@
 [Unit]
-Description=Bothy admin inventory - credential and backup METADATA for Settings (never a value)
+Description=BothyBox admin inventory - credential and backup METADATA for Settings (never a value)
 Documentation=file:///home/devssh/stacks/apps/bothy-ops/inventory.py
 
 [Service]

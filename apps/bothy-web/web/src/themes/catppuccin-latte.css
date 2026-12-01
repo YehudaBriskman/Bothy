@@ -1,7 +1,7 @@
 /* ============================================================================
    Catppuccin Latte - the light flavour of the same palette.
 
-   The only LIGHT theme here besides Bothy Light, and light is where this design
+   The only LIGHT theme here besides BothyBox Light, and light is where this design
    system's rules bite hardest. Two extra constraints apply that no dark theme
    has to satisfy:
 
@@ -21,7 +21,7 @@
 [data-bothy-theme='catppuccin-latte'][data-bothy-theme] {
   color-scheme: light;
 
-  /* Latte inverts the ladder the way Bothy Light does: the CARD is the lightest
+  /* Latte inverts the ladder the way BothyBox Light does: the CARD is the lightest
      thing, the page sits a step below it, and insets go darker still. A light
      theme that makes the page white and the card whiter has no ladder left. */
   --bg:        #eff1f5;

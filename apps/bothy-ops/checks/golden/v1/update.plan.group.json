@@ -14,7 +14,7 @@
         "discoveredAt": "2026-11-18T09:00:00Z",
         "downtime": "loki: ~30-60 s in two pieces: a few seconds stopped for the snapshot, then the recreate and Loki's ~15 s ring delay before /ready. Alloy retries, so no line is lost; web: ~10-30 s while the container is recreated",
         "group": "up-mon",
-        "id": "a653180e766e6764524dfbf1",
+        "id": "acdf9bd7980de59f883cb616",
         "kind": "group",
         "level": "patch",
         "members": [
@@ -38,7 +38,7 @@
                 "service": "loki"
               }
             ],
-            "planId": "bcd13c7961de0a45d6883c79",
+            "planId": "257332993a9d83df30401ea9",
             "snapshot": "loki",
             "title": "Loki",
             "to": {
@@ -68,7 +68,7 @@
                 "service": "web"
               }
             ],
-            "planId": "2d74b107a9a57cb0f50cf479",
+            "planId": "df2c40355b668d2dd1ce8358",
             "snapshot": "image",
             "title": "Web",
             "to": {

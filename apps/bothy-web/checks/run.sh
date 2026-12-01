@@ -166,7 +166,7 @@ node "$OUT/titles-table.mjs"
 
 echo
 echo "── what /files opens on ────────────────────────────────"
-# The Start surface: the shelf of Bothy's own docs, the root front page and the
+# The Start surface: the shelf of BothyBox's own docs, the root front page and the
 # recents list. Told where the repository is, because the first section asserts
 # that every path the shelf names is still on disk - the check that turns a
 # renamed document from "a card that opens No such file" into a red line here.
@@ -291,7 +291,7 @@ echo
 echo "── every theme keeps the palette's contract ────────────"
 # Reads index.css, hl.css and src/themes/*.css directly. Runs against the two
 # SHIPPED palettes as well as the named themes, on purpose: a rule that fails on
-# Bothy's own colours is a wrong rule, and this is where that gets found out.
+# BothyBox's own colours is a wrong rule, and this is where that gets found out.
 #
 # The rules it applies come from lib/contract.ts, compiled above and shared with
 # the in-app theme editor. This is the only check that reads the source tree, so

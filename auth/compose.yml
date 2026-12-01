@@ -109,7 +109,7 @@ services:
     depends_on:
       keycloak-db-init:
         condition: service_completed_successfully
-    # Card title in Bothy's Overview, `Role · Vendor` - see edge/compose.yml.
+    # Card title in BothyBox's Overview, `Role · Vendor` - see edge/compose.yml.
     # "Identity" rather than "Auth": the role is the IdP plus the thing Traefik
     # asks, and it is what issues the roles the editor tier enforces.
     labels:
@@ -463,7 +463,7 @@ services:
       # that cannot complete a login: the failure is a login loop, not a crash,
       # which is the kind nobody reads as a dependency problem.
       #
-      # It also makes the portal tell the truth about keycloak-init. Bothy calls
+      # It also makes the portal tell the truth about keycloak-init. BothyBox calls
       # a one-shot `done` only when a sibling declares it with
       # service_completed_successfully - the one declaration of intent that
       # exists on the wire (there is no restart policy on /containers/json).

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Bothy installer - the half of the CLI you cannot get by having the repo.
+# The BothyBox installer - the half of the CLI you cannot get by having the repo.
 #
 #   curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/bothy.sh -o bothy.sh
 #   less bothy.sh          # it is short, and it names every path it writes
@@ -96,7 +96,7 @@ DIR="${BOTHY_DIR:-$HOME/bothy}"
 BIN_DIR="$HOME/.local/bin"
 # THE SAME EXPRESSION scripts/bothy uses to READ this file, character for
 # character, and that matters more than tidiness: a writer and a reader that
-# disagree about where the config lives produce "No Bothy checkout found" one
+# disagree about where the config lives produce "No BothyBox checkout found" one
 # second after a successful install, with the file sitting right there.
 #
 # It is also the one path here that $XDG_CONFIG_HOME can push outside $HOME -

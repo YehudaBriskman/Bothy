@@ -42,11 +42,11 @@ func TestEachReadOpAgainstFakeServer(t *testing.T) {
 		query map[string]string
 		want  string
 	}{
-		{"status", []string{"status"}, "/-/api/v1/status", nil, "Bothy 2026.11.0"},
+		{"status", []string{"status"}, "/-/api/v1/status", nil, "BothyBox 2026.11.0"},
 		{"module.list", []string{"module", "list"}, "/-/api/v1/modules", nil, "just up-mon"},
 		{"modules alias", []string{"modules"}, "/-/api/v1/modules", nil, "just up-mon"},
 		{"update.status", []string{"update", "status"}, "/-/api/v1/updates/status", nil, "COMPONENT"},
-		{"update.plan component", []string{"update", "plan", "--component", "grafana"}, "/-/api/v1/updates/plan", map[string]string{"component": "grafana"}, "56f6f9d79eb4c3bf5ef9fb59"},
+		{"update.plan component", []string{"update", "plan", "--component", "grafana"}, "/-/api/v1/updates/plan", map[string]string{"component": "grafana"}, "3af7d649ae485ab41010fbb1"},
 		{"update.plan group", []string{"update", "plan", "--group=up-mon"}, "/-/api/v1/updates/plan", map[string]string{"group": "up-mon"}, "MEMBER"},
 		{"update.history", []string{"update", "history"}, "/-/api/v1/updates/history", nil, "rolled_back"},
 		{"job.get positional", []string{"job", "show", id32}, "/-/api/v1/job", map[string]string{"id": id32}, "rolled_back"},
@@ -163,7 +163,7 @@ func TestSkewThroughTheCLI(t *testing.T) {
 		return b
 	}
 	code, out, errs := run(t, nil, "--url", s.URL, "status")
-	if code != 0 || !strings.Contains(errs, "update the CLI") || !strings.Contains(out, "Bothy") {
+	if code != 0 || !strings.Contains(errs, "update the CLI") || !strings.Contains(out, "BothyBox") {
 		t.Fatalf("reads must continue with a note: exit %d\n%s\n%s", code, out, errs)
 	}
 	s2 := testkit.NewServer(t)

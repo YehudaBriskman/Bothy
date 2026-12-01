@@ -10,7 +10,7 @@
 // Control, and two unrelated things a click apart cannot share a word that
 // carries as much weight as that one - a reader who has just learned that
 // "Control" is where the running stack lives should not meet it again meaning
-// git. Bothy does not have to borrow VS Code's noun, and "Changes" is what the
+// git. BothyBox does not have to borrow VS Code's noun, and "Changes" is what the
 // badge on this icon actually counts.
 //
 // SEARCH WAS DELIBERATELY ABSENT until 2026-08-17, and the reasoning is kept

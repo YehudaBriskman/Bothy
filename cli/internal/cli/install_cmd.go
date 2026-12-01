@@ -17,7 +17,7 @@ import (
 // installBase is where a release's metadata lives next to its binary.
 const installBase = "https://github.com/BothyBox/bothy/releases/download"
 
-const installHelp = `bothy install - install Bothy on this machine from the release this binary belongs to
+const installHelp = `bothy install - install BothyBox on this machine from the release this binary belongs to
 
   bothy install [--mode mini] [--bind 127.0.0.1] [--port 80] [--dry-run]
                 [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]

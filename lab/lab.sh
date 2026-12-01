@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lab.sh - disposable QEMU/KVM VMs for testing Bothy installs without touching the live box.
+# lab.sh - disposable QEMU/KVM VMs for testing BothyBox installs without touching the live box.
 # Design: docs/plans/thin-bothy/vm-lab-and-connectivity.md (section A).
 #
 # Safety rules (enforced here, not just documented):
@@ -116,7 +116,7 @@ cmd_up() {
   if [[ ! -f $d/disk.qcow2 ]]; then
     qemu-img create -q -f qcow2 -b "$LAB_HOME/base/$IMG_NAME" -F qcow2 "$d/disk.qcow2" "$PV_DISK"
   fi
-  # cloud-init seed: user, ssh key, nothing else. The Bothy installer is run over ssh later, by hand.
+  # cloud-init seed: user, ssh key, nothing else. The BothyBox installer is run over ssh later, by hand.
   local pub; pub="$(awk '{print $1 " " $2}' "$LAB_HOME/keys/lab_ed25519.pub")"
   [[ $pub =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]] || die "unexpected public key format"   # also makes the sed below safe
   sed -e "s|@@HOSTNAME@@|$name|" -e "s|@@PUBKEY@@|$pub|" "$HERE/cloud-init/user-data.tpl" > "$d/user-data"

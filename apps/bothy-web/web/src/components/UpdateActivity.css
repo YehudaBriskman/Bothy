@@ -118,7 +118,7 @@
    being followed, which is what keeps it from being the idle orb the brand
    forbids. Named layer rather than a literal: --z-activity sits above the top bar
    (20) and the scroll rail (30) and below the modal layer (90), beside the
-   "Bothy updated" banner it shares a corner of the screen with.
+   "BothyBox updated" banner it shares a corner of the screen with.
 
    SAFE-AREA INSETS ARE APPLIED HERE. They are a known gap for the app's fixed
    chrome (brand/foundations/space-and-layout.md) and a round target in the

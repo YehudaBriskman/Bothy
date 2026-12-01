@@ -22,7 +22,7 @@ const check = (label, got, want) => {
 // ── role gating ──────────────────────────────────────────────────────────────
 check('still loading: nothing is requested', gatesFor(['viewer', 'operator'], true), NO_GATES);
 check('signed out: nothing is requested', gatesFor(null, false), NO_GATES);
-check('no Bothy role: nothing is requested', gatesFor(['default-roles-devbox'], false), NO_GATES);
+check('no BothyBox role: nothing is requested', gatesFor(['default-roles-devbox'], false), NO_GATES);
 check('viewer: updates only, no backups, no audit, no verbs',
   gatesFor(['viewer'], false), { updates: true, backups: false, audit: false, act: false });
 check('editor alone reads nothing extra', gatesFor(['editor'], false), NO_GATES);

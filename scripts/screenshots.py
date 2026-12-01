@@ -216,9 +216,10 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     missing = set()
     with sync_playwright() as p:
-        for name, path, scheme, size in [
-            ("overview", "/", "dark", (1280, 900)),
-            ("files", "/#/files?root=projects&path=shop%2FREADME.md", "dark", (1280, 900)),
+        # The last value is text that is only there once the slowest part of the page has drawn.
+        for name, path, scheme, size, ready in [
+            ("overview", "/", "dark", (1280, 900), "peak"),
+            ("files", "/#/files?root=projects&path=shop%2FREADME.md", "dark", (1280, 900), "On this page"),
         ]:
             # One browser each: headless Chromium can hand a second page the first one's last frame.
             b = p.chromium.launch(executable_path=browser())
@@ -227,7 +228,16 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.route("**/*", lambda route: serve(route, missing))
             page.goto(ORIGIN + path)
-            page.wait_for_timeout(9000)
+            # Headless Chromium here draws a frame only when something asks for one, and the charts wait for frames. A
+            # throwaway screenshot is that ask. Polled by hand for the same reason.
+            for _ in range(30):
+                page.wait_for_timeout(2000)
+                page.screenshot(timeout=120_000)
+                if ready.lower() in page.inner_text("body").lower():
+                    break
+            else:
+                sys.exit(f"{name}: {ready!r} never appeared")
+            page.wait_for_timeout(3000)
             page.screenshot(path=str(out / f"{name}.png"), timeout=120_000)
             print(f"wrote {out / name}.png", *errors[:3], sep="\n  ")
             b.close()

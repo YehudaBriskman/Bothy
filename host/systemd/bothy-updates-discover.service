@@ -1,5 +1,5 @@
 [Unit]
-Description=Bothy update discovery - what is newer than what this box runs (READ-ONLY: pulls and changes nothing)
+Description=BothyBox update discovery - what is newer than what this box runs (READ-ONLY: pulls and changes nothing)
 Documentation=file:///home/devssh/stacks/apps/bothy-ops/discover_updates.py
 # It asks registries on the internet; without a network it would only record an
 # error per component.
@@ -17,7 +17,7 @@ Environment=PATH=/home/devssh/.local/share/mise/shims:/usr/local/bin:/usr/bin:/b
 # From the INSTALLED updater (`just install-updater`), like bothy-updater.service:
 # discovery also writes the plans, and a plan's id must be computed by the same
 # code that re-computes it before it acts. The copy reads the pins, the catalog
-# and the tags from the checkout named in its INSTALL.json. For Bothy itself it
+# and the tags from the checkout named in its INSTALL.json. For BothyBox itself it
 # runs `git fetch` (remote-tracking refs and tags only - never the working tree).
 ExecStart=/usr/bin/python3 /home/devssh/.local/lib/bothy-updater/current/apps/bothy-ops/discover_updates.py --quiet
 Nice=10

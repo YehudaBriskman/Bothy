@@ -1,4 +1,4 @@
-/* "Bothy updated - reload" (components/UpdateBanner.tsx).
+/* "BothyBox updated - reload" (components/UpdateBanner.tsx).
    Fixed at the bottom so it moves no content and survives every page's own
    layout (Settings and Control fix their height and scroll inside). Accent, not
    the status palette: a new version is news, not a fault. On the named

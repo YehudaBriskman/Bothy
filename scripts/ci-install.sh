@@ -10,7 +10,7 @@
 # WHY DOCKER-IN-DOCKER AND NOT JUST A CLONE IN /tmp. Every compose file in this
 # repo pins a top-level `name:` - edge, auth, monitoring, bothy - and compose
 # project names are GLOBAL TO THE DAEMON, not scoped to a directory. A clone in
-# /tmp running `just up` therefore does not start a second copy of Bothy: it
+# /tmp running `just up` therefore does not start a second copy of BothyBox: it
 # ADOPTS the one already running and recreates its containers from the clone's
 # files. That is not hypothetical. It happened here, from a warning message that
 # contained backticks inside a double-quoted string, and it recreated traefik and
@@ -41,7 +41,7 @@ REPO="$PWD"
 # this script was tested, from a copy in /tmp, and it ran for three minutes
 # before anyone looked. Three files it cannot be wrong about:
 for marker in justfile .env.example scripts/bootstrap.sh; do
-  [ -e "$REPO/$marker" ] || die "this does not look like the Bothy repo ($REPO has no $marker)"
+  [ -e "$REPO/$marker" ] || die "this does not look like the BothyBox repo ($REPO has no $marker)"
 done
 DIND=bothy-ci-dind
 IMAGE=docker:28-dind
@@ -50,10 +50,10 @@ IMAGE=docker:28-dind
 # ── an isolated daemon ───────────────────────────────────────────────────────
 #
 # THERE IS NO "RUN IT AGAINST THIS DAEMON" OPTION, and that is the design. The
-# first draft had a --here flag with a guard that refused when Bothy containers
+# first draft had a --here flag with a guard that refused when BothyBox containers
 # were already running. It was both a footgun and broken - the rest of the script
 # execs into the dind container, which --here does not create - and the guard was
-# the wrong shape anyway: "no Bothy running right now" does not make it safe to
+# the wrong shape anyway: "no BothyBox running right now" does not make it safe to
 # create fourteen globally-named projects on a daemon somebody else is using.
 command -v docker >/dev/null 2>&1 || die "docker is not installed"
 

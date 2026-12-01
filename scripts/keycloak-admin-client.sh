@@ -101,7 +101,7 @@ fi
 body=$(cat <<JSON
 {
   "clientId": "bothy-admin",
-  "name": "Bothy Settings (read users and roles)",
+  "name": "BothyBox Settings (read users and roles)",
   "description": "bothy-ops admin.py - GET /-/api/admin/users. Service account holds realm-management view-users ONLY. Managed by scripts/keycloak-admin-client.sh.",
   "enabled": true,
   "protocol": "openid-connect",

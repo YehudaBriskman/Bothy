@@ -410,7 +410,7 @@ else:
 # README.md, docs/ARCHITECTURE.md, docs/kb/access.md and ~/claude-notes all say
 # the same thing: do not keep a second port table, run `just urls`. That makes
 # the recipe the one copy - and an authority nothing checks is just the copy
-# everybody trusts. It has already been wrong in the other direction: Bothy's own
+# everybody trusts. It has already been wrong in the other direction: BothyBox's own
 # Overview linked `prometheus:9090` for months after VictoriaMetrics replaced it.
 #
 # Two directions, because they fail differently:

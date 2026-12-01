@@ -1,4 +1,4 @@
-# Bothy Files
+# BothyBox Files
 
 `http://<node-ip>/#/files`. Every document on the box, read straight off the
 disk it lives on - rendered, searchable, linkable and editable. No second copy,
@@ -75,7 +75,7 @@ changed on 2026-08-17 from a refusal to a label, and the argument is worth
 reading before assuming it was careless. This is one box, reached over a
 tailnet, owned by the person reading it, and a file explorer that hides the
 owner's own `.env` from them is not protecting anybody - it teaches them that
-Bothy cannot be trusted with the interesting half of the box.
+BothyBox cannot be trusted with the interesting half of the box.
 
 > [!warning] One consequence that is not "my box, my files"
 > `.env` contains `OAUTH2_COOKIE_SECRET`. Anyone who can read it can mint a
@@ -218,7 +218,7 @@ worth carrying:
 > The allowlist did not stop the dangerous edit. It stopped the dangerous edit
 > from being **safe and attributed.**
 
-Bothy is dev-box tooling for the person who owns the box. If they want to edit a
+BothyBox is dev-box tooling for the person who owns the box. If they want to edit a
 compose file and restart it, that is the job. A tool that refuses is a tool they
 work around with `vim`, which has none of the four properties above.
 
@@ -245,7 +245,7 @@ people to click past the ones that matter. A few, to give the shape:
 ### What is genuinely missing
 
 If an edit breaks something, the repair paths are the snapshot and git, and both
-are file-level. **There is no terminal in Bothy** - `shell` is a role granted to
+are file-level. **There is no terminal in BothyBox** - `shell` is a role granted to
 nobody - so a change that stops a container from starting is repaired from a
 real shell on the box. That is the gap a terminal would close, and it is the
 honest reason to build one. See [Roles](roles.md).

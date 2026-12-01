@@ -69,9 +69,9 @@ eq('stack -> bothy/helpers',         defaultPlacement('stack', 'monitoring'), { 
 eq('project -> projects',            defaultPlacement('project', 'tals'), { section: 'projects', subgroup: null });
 eq('a kind nobody knows -> projects', defaultPlacement('cluster', 'x'), { section: 'projects', subgroup: null });
 // classify() calls a container with no compose labels `unmanaged`/infra. It is
-// the remainder, not Bothy - `docker run` leftovers and minikube.
-eq('residue `unmanaged` is NOT Bothy', defaultPlacement('infra', 'unmanaged'), { section: 'projects', subgroup: null });
-eq('residue `host` is NOT Bothy',      defaultPlacement('project', 'host'), { section: 'projects', subgroup: null });
+// the remainder, not BothyBox - `docker run` leftovers and minikube.
+eq('residue `unmanaged` is NOT BothyBox', defaultPlacement('infra', 'unmanaged'), { section: 'projects', subgroup: null });
+eq('residue `host` is NOT BothyBox',      defaultPlacement('project', 'host'), { section: 'projects', subgroup: null });
 
 console.log('\n── which rule in the file matches ───────────────────────────────────');
 const FILE = {

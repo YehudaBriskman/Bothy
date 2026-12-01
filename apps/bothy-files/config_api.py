@@ -1,4 +1,4 @@
-"""The typed-lens API behind Bothy's config forms: /config/fields and /config/patch.
+"""The typed-lens API behind BothyBox's config forms: /config/fields and /config/patch.
 
 A form is a typed lens over a file. It is never a second store. Every
 configurable thing on this box is a file in git; if a form wrote to a database
@@ -124,7 +124,7 @@ def validate(field: object, value: object) -> str:
         raise safepath.PathRefused(f"value is longer than {limit} characters")
     if not value:
         # Deleting a field is a different act from changing it, and not one this
-        # module offers: compose would keep an empty label and Bothy would render
+        # module offers: compose would keep an empty label and BothyBox would render
         # a card with no title.
         raise safepath.PathRefused("value must not be empty")
     for ch in ("\n", "\r", "\t", "\0"):
@@ -183,7 +183,7 @@ def _errors(h, route: str, fn) -> None:
         return h._send(403, {"error": str(e)})
     except yamlpatch.RewriteRefused as e:
         # 422: the request was well-formed and the caller is not at fault - the
-        # FILE is in a shape a form will not change. The answer is Bothy Files.
+        # FILE is in a shape a form will not change. The answer is BothyBox Files.
         return h._send(422, {"error": str(e)})
     except FileNotFoundError:
         return h._send(404, {"error": "no such file"})

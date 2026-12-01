@@ -294,7 +294,7 @@ def run_one(cfg: Config, name: str) -> str:
                                    f"{fresh['to']['image']} on {fresh['to']['volume']}; typed and noted: {note}")
         return pgmajor.PgMajorExecution(cfg, rec, comp, fresh, note or "").go()
     if comp.cls == "own-code":
-        from . import owncode  # Bothy itself (step 6): build, arm, switch - not the image pipeline
+        from . import owncode  # BothyBox itself (step 6): build, arm, switch - not the image pipeline
         rec.reshape(record.OWN_STEPS)
         rec.step("validate", "ok", f"plan {fresh['id']}: {fresh['from']['sha'][:12]} -> {fresh['to']['tag']} "
                                    f"({fresh['to']['sha'][:12]}), fetched and re-derived here")
@@ -643,7 +643,7 @@ def main_status(cfg: Config) -> int:
         print(f"updater: current {str(cur.get('sha') or 'not installed')[:12]}"
               + (f", STAGED {str(stg.get('sha'))[:12]} - `just install-updater` switches to it" if stg else ""))
     else:
-        print("updater: not installed - `just install-updater` (Bothy's own updates need it)")
+        print("updater: not installed - `just install-updater` (BothyBox's own updates need it)")
     return 0
 
 

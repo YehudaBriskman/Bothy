@@ -239,7 +239,7 @@ export function Services() {
         // Only offer "Clear filter" when there IS one - otherwise the empty
         // state invites you to clear nothing.
         <EmptyState
-          message={activeFilters ? 'No services match these filters' : 'No services discovered'}
+          message={activeFilters ? 'No services match these filters' : 'No services discovered. The list writes itself: start a container and it appears here.'}
           onClear={activeFilters ? clearAll : undefined}
         />
       ) : (

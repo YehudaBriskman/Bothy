@@ -1,4 +1,4 @@
-"""Code the two Bothy backends share, once.
+"""Code the two BothyBox backends share, once.
 
     audit     the append-only TSV log every tier writes
     http      the stdlib server, the JSON answer, the CSRF gate, the actor

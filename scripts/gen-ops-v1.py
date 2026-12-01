@@ -149,7 +149,7 @@ def render_openapi(cat: dict) -> str:
                               "schema": {"$ref": "#/components/schemas/Error"}}}}
                              for code, c in sorted(ERRORS.items(), key=lambda kv: kv[1]) if c not in (401,)}}}}
     doc = {"openapi": "3.1.0",
-           "info": {"title": "Bothy control plane", "version": str(api["version"]),
+           "info": {"title": "BothyBox control plane", "version": str(api["version"]),
                     "x-min-client": api["min_client"]},
            "paths": paths, "components": {"schemas": {"Error": env_err}}}
     return json.dumps(doc, indent=2, sort_keys=True) + "\n"

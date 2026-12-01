@@ -69,7 +69,7 @@ for verb in ("stage", "unstage", "discard", "commit", "pull", "push"):
     # NOT 200, and NOT the SPA's catch-all 200 either, which is why the body is
     # checked too.
     gone = r.status_code in (404, 405) or (
-        r.status_code == 200 and "<title>Bothy" in r.text)
+        r.status_code == 200 and "<title>BothyBox" in r.text)
     check(f"/git/{verb} is unreachable", gone, f"got {r.status_code}")
 
 check("and nothing was written by trying",

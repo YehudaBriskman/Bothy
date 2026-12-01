@@ -153,7 +153,7 @@ func TestNoSocketClientIsReachableFromMCP(t *testing.T) {
 	}
 	for _, p := range strings.Fields(string(out)) {
 		if !strings.HasPrefix(p, "github.com/BothyBox/bothy/cli/") {
-			continue // the standard library and the SDK are not Bothy's socket client
+			continue // the standard library and the SDK are not BothyBox's socket client
 		}
 		for _, bad := range []string{"/internal/cli", "/internal/config", "/hostd", "/socket", "/unix"} {
 			if strings.HasSuffix(p, bad) || strings.Contains(p, bad+"/") {

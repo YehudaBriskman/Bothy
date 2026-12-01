@@ -46,7 +46,7 @@ COPY --from=build /app/dist /usr/share/nginx/html
 #   - the OCI label, for `docker inspect` - the same label bothy-files and
 #     bothy-ops carry, so one command answers "is the running code HEAD?";
 #   - /version.json, for a BROWSER, which cannot docker-inspect. An open tab that
-#     sees it change knows Bothy was updated under it (docs/plans/updates.md §6).
+#     sees it change knows BothyBox was updated under it (docs/plans/updates.md §6).
 #     nginx.conf serves it with an exact location, no-cache, and a real 404 -
 #     never the SPA fallback.
 #

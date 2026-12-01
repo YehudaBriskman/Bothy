@@ -70,7 +70,7 @@
             "createdAt": "2026-11-18T11:06:40Z",
             "deployable": true,
             "from": "2.0.0",
-            "id": "31e5ede045650bc9be4a276a",
+            "id": "c0d2dcc945bcf24ce2a5fba1",
             "level": "patch",
             "to": "2.0.1"
           },
@@ -145,7 +145,7 @@
             "createdAt": "2026-11-18T11:06:40Z",
             "deployable": true,
             "from": "13.1.4",
-            "id": "56f6f9d79eb4c3bf5ef9fb59",
+            "id": "3af7d649ae485ab41010fbb1",
             "level": "minor",
             "to": "13.2.2"
           },
@@ -208,7 +208,7 @@
             "createdAt": "2026-11-18T11:06:40Z",
             "deployable": true,
             "from": "1.0.0",
-            "id": "2d74b107a9a57cb0f50cf479",
+            "id": "df2c40355b668d2dd1ce8358",
             "level": "patch",
             "to": "1.0.1"
           },
@@ -281,7 +281,7 @@
             "createdAt": "2026-11-18T11:06:40Z",
             "deployable": true,
             "from": "3.7.6",
-            "id": "bcd13c7961de0a45d6883c79",
+            "id": "257332993a9d83df30401ea9",
             "level": "patch",
             "to": "3.7.7"
           },
@@ -328,13 +328,13 @@
             }
           },
           "source": "github",
-          "title": "Bothy (web, files, ops)",
+          "title": "BothyBox (web, files, ops)",
           "unpauseQueued": false,
           "unreleased": {
             "commits_ahead": 5,
             "generatedAt": "2026-11-18T11:06:40Z",
             "last_tag_attempt": null,
-            "latest_main": "d0fe117",
+            "latest_main": "0873b98",
             "release_blocked_by": "version-not-bumped",
             "since_tag": "v2026.10.0"
           },
@@ -370,7 +370,7 @@
             "discoveredAt": "2026-11-18T09:00:00Z",
             "downtime": "loki: ~30-60 s in two pieces: a few seconds stopped for the snapshot, then the recreate and Loki's ~15 s ring delay before /ready. Alloy retries, so no line is lost; web: ~10-30 s while the container is recreated",
             "group": "up-mon",
-            "id": "a653180e766e6764524dfbf1",
+            "id": "acdf9bd7980de59f883cb616",
             "kind": "group",
             "level": "patch",
             "members": [
@@ -394,7 +394,7 @@
                     "service": "loki"
                   }
                 ],
-                "planId": "bcd13c7961de0a45d6883c79",
+                "planId": "257332993a9d83df30401ea9",
                 "snapshot": "loki",
                 "title": "Loki",
                 "to": {
@@ -424,7 +424,7 @@
                     "service": "web"
                   }
                 ],
-                "planId": "2d74b107a9a57cb0f50cf479",
+                "planId": "df2c40355b668d2dd1ce8358",
                 "snapshot": "image",
                 "title": "Web",
                 "to": {

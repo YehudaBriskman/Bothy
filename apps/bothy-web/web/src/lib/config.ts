@@ -64,7 +64,7 @@ export const PROJECT_TITLE_FIELD = 'dev.portal.project';
  *  its author's own checkout - and it was therefore wrong on every machine but
  *  one. A clone into any other directory matched no root, so every patch came
  *  back `outside-roots` and the form said the compose file lived somewhere
- *  Bothy could not reach, which was a statement about a hardcoded string rather
+ *  BothyBox could not reach, which was a statement about a hardcoded string rather
  *  than about the file. It is now derived from what docker reports for that
  *  container's bind mounts and threaded in from the poll; see repoRoots.ts for
  *  why the mount table is the honest source.
@@ -77,7 +77,7 @@ export const PROJECT_TITLE_FIELD = 'dev.portal.project';
  *
  *  Empty is a real value and is handled: it means bothy-files is not running,
  *  in which case there is nothing to patch anyway and `outside-roots` - "this
- *  file is not somewhere Bothy can write" - is the true answer. */
+ *  file is not somewhere BothyBox can write" - is the true answer. */
 export type RootPaths = Readonly<Record<string, string>>;
 
 const CONFIG_FILES = 'com.docker.compose.project.config_files';
@@ -196,9 +196,9 @@ export function whyNoFile(target: ComposeTarget): { title: string; detail: strin
       return {
         title: 'There is no file to edit, because nothing is running.',
         detail:
-          'Bothy learns where a system is declared from the containers compose created, and this '
+          'BothyBox learns where a system is declared from the containers compose created, and this '
           + 'system has none right now - so the pointer to its file went with them. Start it and this '
-          + 'form comes back, or open the compose file directly in Bothy Files.',
+          + 'form comes back, or open the compose file directly in BothyBox Files.',
       };
     case 'no-compose':
       return {
@@ -228,7 +228,7 @@ export function whyNoFile(target: ComposeTarget): { title: string; detail: strin
  * decision in this module. The obvious implementation is a flag set after a
  * successful patch - "I just wrote, so show pending" - and it is wrong in both
  * directions: it shows nothing at all for a file somebody changed in `vim` or in
- * Bothy Files, and it keeps claiming "pending" after a reload of a page whose
+ * BothyBox Files, and it keeps claiming "pending" after a reload of a page whose
  * container was recreated in between.
  *
  * Comparing the two values instead means the state is a fact about the box
@@ -287,7 +287,7 @@ export const APPLY = {
   restartCaveat:
     'A restart is not a recreate. It stops and starts the container this system already has, so '
     + 'the label does not move and this notice will still be here afterwards. It is offered because '
-    + 'restarting is the one thing Bothy can do to a running service, not because it applies this.',
+    + 'restarting is the one thing BothyBox can do to a running service, not because it applies this.',
 } as const;
 
 /** The command that applies it, ready to be copied into a shell on the box. */
@@ -392,7 +392,7 @@ function asConfigRefused(e: unknown): unknown {
 
 const WIRE = {
   refused: (status: number) => `refused with ${status}`,
-  notService: 'answered by something that is not Bothy Config',
+  notService: 'answered by something that is not BothyBox Config',
 };
 
 /** What this file declares that a form may change, and what it says now. */
@@ -479,7 +479,7 @@ export async function patchField(req: PatchRequest): Promise<PatchResult> {
  *   · no role             -> ask for it; it is granted in Keycloak, not here
  *   · the file moved      -> reload the form and decide again
  *   · the policy said no  -> the service's own sentence, which names the fix
- *   · the file is unusual -> this is Bothy Files' job, not a form's
+ *   · the file is unusual -> this is BothyBox Files' job, not a form's
  *   · nothing answered    -> the service is not running or not reachable
  */
 export interface Refusal {
@@ -540,7 +540,7 @@ export function refusalOf(e: unknown, act: 'read' | 'write'): Refusal {
     return {
       title: 'This file changed while the form was open.',
       detail:
-        'Somebody or something else wrote to it after this form was filled in - another tab, Bothy '
+        'Somebody or something else wrote to it after this form was filled in - another tab, BothyBox '
         + 'Files, or an editor on the box. Nothing was written, because saving now would have thrown '
         + 'their change away without showing it to you. Reload the form to see what it says and '
         + 'decide again.',
@@ -557,7 +557,7 @@ export function refusalOf(e: unknown, act: 'read' | 'write'): Refusal {
       detail: said
         ? `${said} Nothing was written.`
         : 'The same label appears on more than one service in this compose file, so there is no '
-          + 'single value to change. Nothing was written. Bothy Files shows the file as it is.',
+          + 'single value to change. Nothing was written. BothyBox Files shows the file as it is.',
       needs: null,
     };
   }
@@ -579,7 +579,7 @@ export function refusalOf(e: unknown, act: 'read' | 'write'): Refusal {
       title: 'That name is not declared in this file.',
       detail:
         'The compose file no longer carries the label this form edits, so there is nothing to '
-        + 'change. It may have been removed by hand. Bothy Files shows the file as it is now.',
+        + 'change. It may have been removed by hand. BothyBox Files shows the file as it is now.',
       needs: null,
     };
   }
@@ -589,13 +589,13 @@ export function refusalOf(e: unknown, act: 'read' | 'write'): Refusal {
       detail: (said ? `${capitalise(said)}. ` : '')
         + 'The config service refuses to write a file it cannot re-read exactly as it wrote it, '
         + 'rather than reformatting it into something it can express. Nothing was changed, and the '
-        + 'answer is to edit it as text in Bothy Files.',
+        + 'answer is to edit it as text in BothyBox Files.',
       needs: null,
     };
   }
   if (kind === 'fault' || kind === 'unavailable') {
     return {
-      title: 'Bothy Config faulted.',
+      title: 'BothyBox Config faulted.',
       detail: (said ? `${capitalise(said)}. ` : '')
         + 'The service that writes configuration answered with a fault of its own. Its logs will say '
         + 'why; nothing was changed unless they say otherwise.',
@@ -603,7 +603,7 @@ export function refusalOf(e: unknown, act: 'read' | 'write'): Refusal {
     };
   }
   return {
-    title: 'Bothy Config did not answer.',
+    title: 'BothyBox Config did not answer.',
     detail:
       'Nothing that understands this request replied, so nothing was changed. The service that '
       + 'writes configuration is either not running or not reachable from here.',

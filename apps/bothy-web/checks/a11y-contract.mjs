@@ -141,7 +141,7 @@ console.log('\n── status text contrast, both themes, every ground ───�
     for (const m of stripCss(readFileSync(f, 'utf8')).matchAll(/background\s*:\s*var\(--st-([a-z]+)-bg\)/g)) tintedText.add(m[1]);
   }
 
-  for (const [name, toks] of [['Bothy Dark', BASE], ['Bothy Light', LIGHT]]) {
+  for (const [name, toks] of [['BothyBox Dark', BASE], ['BothyBox Light', LIGHT]]) {
     const ground = (k) => { const c = parseColour(toks[k] ?? ''); return c && c.a < 1 ? over(c, parseColour(toks['--bg'])) : c; };
     for (const s of STATUSES) {
       const fg = parseColour(toks[`--st-${s}-fg`] ?? '');
@@ -162,7 +162,7 @@ console.log('\n── status text contrast, both themes, every ground ───�
       say(worst.v >= AA, `${name}: --st-${s}-fg >= ${AA}:1 as text`, `worst ${worst.v.toFixed(2)} on ${worst.on}`);
     }
     // And the fill really is not text-safe in light - the reason 1a exists.
-    if (name === 'Bothy Light') {
+    if (name === 'BothyBox Light') {
       const v = contrast(parseColour(toks['--st-up']), ground('--surface-2'));
       say(v < AA, `${name}: --st-up (the fill) is below ${AA}:1 on surface-2, which is why text must not use it`, v.toFixed(2));
     }
@@ -228,7 +228,7 @@ console.log('\n── every popover and menu goes through ui/Menu or ui/Popover 
   const byHand = [], z = [];
   // The skip link is not a floating surface and it must be above everything, so
   // it is the ONE literal layer allowed at 40 and above. The two fixed status
-  // surfaces - the "Bothy updated" banner and the update activity dock - used to
+  // surfaces - the "BothyBox updated" banner and the update activity dock - used to
   // be here too; since 2026-10-08 they share the named --z-activity layer, which
   // is what this rule wanted of them in the first place.
   const Z_OK = /\.skip-link/;

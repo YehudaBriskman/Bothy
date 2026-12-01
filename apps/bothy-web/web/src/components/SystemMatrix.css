@@ -13,7 +13,7 @@
   column-gap: var(--sp-3); row-gap: var(--sp-2); align-items: start;
 }
 .sm-group { display: contents; }
-/* The section level (Bothy, Projects) dissolves into the same grid, so its
+/* The section level (BothyBox, Projects) dissolves into the same grid, so its
    subgroup labels share ONE label column with every other section's. Its own
    heading spans both columns - a divider with a name, not a row label. */
 .sm-section { display: contents; }

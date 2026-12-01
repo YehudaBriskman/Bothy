@@ -3,7 +3,7 @@
 #
 # Written for the Prometheus -> VictoriaMetrics move (2026-09), and kept because
 # the question comes back every time the metrics backend, a scrape job or an
-# exporter changes: "Bothy's graphs and the Grafana alerts still work" is a claim
+# exporter changes: "BothyBox's graphs and the Grafana alerts still work" is a claim
 # about a fixed list of PromQL expressions, so it is checked against that list
 # rather than by eyeballing a dashboard.
 #

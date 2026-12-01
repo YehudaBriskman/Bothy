@@ -129,7 +129,7 @@
 #   e2e_cluster.py       needs docker and minikube: a throwaway profile; the
 #                        kube-state-metrics chart and the alloy DaemonSet, each
 #                        rolled back, then deployed.
-#   e2e_owncode.py       needs docker and a systemd user manager: Bothy's own
+#   e2e_owncode.py       needs docker and a systemd user manager: BothyBox's own
 #                        update END TO END on a throwaway clone and project - v1
 #                        -> v2, a forced verify failure and a killed executor
 #                        both restored by the rollback timer, and a release that
@@ -144,7 +144,7 @@
 #
 # ── the end-to-end suites, in groups (2026-11) ──────────────────────────────
 #
-# The e2e_* suites need a docker daemon and NOTHING ELSE of Bothy's: each builds
+# The e2e_* suites need a docker daemon and NOTHING ELSE of BothyBox's: each builds
 # its own throwaway project and removes it. Run one after another they are ~20
 # minutes, which made the install job 26. So CI runs them as their own jobs, one
 # per GROUP, beside the install rather than after it:
@@ -267,7 +267,7 @@ check "$PY" checks/test_auto.py
 section "auto: the timer, the backup, the state file and the alerts agree"
 check "$PY" checks/wiring_auto.py
 
-section "own code: Bothy's plan for itself - a green release tag, and every refusal"
+section "own code: BothyBox's plan for itself - a green release tag, and every refusal"
 check "$PY" checks/test_owncode.py
 
 section "own code: the `unreleased` fact - commits past the newest tag, and what blocks the release"
@@ -339,7 +339,7 @@ e2e config-and-night "the update alert rules, in a throwaway grafana" e2e_update
 # Its own git repo (origin, dev, live), compose project (-p bothy-owncode-test,
 # no host ports), images, state and updater lib; the rollback timer is a real
 # `systemd-run --user` unit, compressed to 8 s. All removed in a finally block.
-e2e own-code-and-majors "Bothy updating itself, end to end, on a throwaway clone" e2e_owncode.py
+e2e own-code-and-majors "BothyBox updating itself, end to end, on a throwaway clone" e2e_owncode.py
 
 # Its own compose projects, network and volumes (bothy-pgmajor-e2e*): 17 seeded,
 # main moved to 18 AND a new volume; a failure before and after the switch, each

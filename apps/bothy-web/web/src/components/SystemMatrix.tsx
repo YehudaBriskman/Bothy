@@ -122,7 +122,7 @@ function SystemChip({
   );
 }
 
-/** A section of the matrix: `Bothy` › `Core` / `Helpers`, `Projects`, ... */
+/** A section of the matrix: `BothyBox` › `Core` / `Helpers`, `Projects`, ... */
 export type MatrixGroup = SectionOf;
 
 // TWO LEVELS NOW, section over subgroup. A section is a full-width heading with

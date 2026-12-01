@@ -1,4 +1,4 @@
-// Appearance - everything about how this BROWSER draws Bothy.
+// Appearance - everything about how this BROWSER draws BothyBox.
 //
 // Every control here applies the moment it is chosen and is kept in this browser
 // only (localStorage). That is the right home for them, not a limitation: a
@@ -138,7 +138,7 @@ function Theme() {
           onClick={() => setSelection('system')}
         >
           <span className="theme-name">System</span>
-          <span className="theme-note">Follow the desktop. Currently {theme.name.replace(/^Bothy /, '').toLowerCase()}.</span>
+          <span className="theme-note">Follow the desktop. Currently {theme.name.replace(/^BothyBox /, '').toLowerCase()}.</span>
         </button>
         {themes.map((t) => (
           // ST-16: the Edit link is a SIBLING of the radio, not a link nested
@@ -308,7 +308,7 @@ function PrefBlocks() {
           value={a.accent}
           onChange={(accent) => setA({ ...a, accent })}
           options={[
-            { value: 'theme', label: 'Theme default', hint: 'Blue on Bothy Dark and Light; a named theme uses its own.' },
+            { value: 'theme', label: 'Theme default', hint: 'Blue on BothyBox Dark and Light; a named theme uses its own.' },
             { value: 'violet', label: 'Violet', hint: 'Links, focus rings, the current-page marker.' },
             { value: 'cyan', label: 'Cyan', hint: 'The same places, in cyan.' },
           ]}
@@ -316,7 +316,7 @@ function PrefBlocks() {
         <p className="set-note">
           {builtIn
             ? 'The accent is chrome: it marks where you are and what you can press, and it never means a state. Every option keeps its distance from the status colours.'
-            : `You are using ${theme.name}, which declares its own accent, so this choice waits until you pick Bothy Dark or Bothy Light.`}
+            : `You are using ${theme.name}, which declares its own accent, so this choice waits until you pick BothyBox Dark or BothyBox Light.`}
         </p>
         <div className="set-accent-demo" aria-hidden="true">
           <span className={buttonClass({ variant: 'primary', size: 'sm' })}>Primary button</span>

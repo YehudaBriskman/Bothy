@@ -1,11 +1,11 @@
 set dotenv-load := true
 
-# Bothy - five containers, ONE compose project on purpose (2026-08-16): the web
+# BothyBox - five containers, ONE compose project on purpose (2026-08-16): the web
 # app on :80, bothy-files (editor + config forms), bothy-ops (container + cluster
 # actions) and the two socket proxies. Eight containers in four projects until
 # 2026-09; see apps/bothy/compose.yml for what merged and what did not.
 #
-# It used to be three: `portal`, `portal-next` and `portal-files`. Bothy groups
+# It used to be three: `portal`, `portal-next` and `portal-files`. BothyBox groups
 # systems by com.docker.compose.project, so it rendered ITSELF as three separate
 # cards in its own Overview - the "why are there 3 portals?" bug. One project,
 # one card.
@@ -61,7 +61,7 @@ network:
 # cannot be skipped.
 #
 # Portainer and Dozzle were retired on 2026-08-17 and DELETED on 2026-08-18,
-# along with `up-mgmt` and mgmt/. Bothy grew its own answer to both - the Control
+# along with `up-mgmt` and mgmt/. BothyBox grew its own answer to both - the Control
 # tier manages containers, and Loki plus Grafana hold the logs - so keeping a
 # second, unauthenticated copy of each was not a rollback path, it was two more
 # things to secure. Dozzle could not even start without a gitignored users file
@@ -256,7 +256,7 @@ up-data: network
     @bash scripts/pg-volume-guard.sh data/postgres/compose.yml postgres
     docker compose -f data/postgres/compose.yml up -d --wait --wait-timeout 180
 
-# Apps: Bothy - one project, five containers (apps/bothy/compose.yml).
+# Apps: BothyBox - one project, five containers (apps/bothy/compose.yml).
 #
 # compose.cluster.yml is added ONLY when the docker network `thales-scc` exists
 # (the minikube cluster). It joins bothy-ops to that network and mounts its
@@ -278,7 +278,7 @@ up-data: network
 #                       updater built them from a temporary worktree first; its
 #                       rollback re-runs the previous commit's)
 #
-# Apps: Bothy's five containers, plus the cluster overlay when thales-scc exists.
+# Apps: BothyBox's five containers, plus the cluster overlay when thales-scc exists.
 up-apps *services: network
     #!/usr/bin/env bash
     set -euo pipefail
@@ -358,7 +358,7 @@ up-apps *services: network
     fi
     # --remove-orphans: a service dropped from the project (socket-proxy became
     # socket-read in 2026-09) must not keep running under its old definition.
-    # --wait: return only once every Bothy container is HEALTHY. Traefik routes
+    # --wait: return only once every BothyBox container is HEALTHY. Traefik routes
     # nothing to a container still `starting`, and bothy-web carries the `/`
     # catch-all - so "up" returning early meant a few seconds in which the box
     # answered Traefik's 404 on its front page (CI's install job, 2026-09-18).
@@ -626,7 +626,7 @@ update-unpause component:
 # The updater never replaces itself mid-run (docs/plans/updates.md step 6): the
 # systemd units run ~/.local/lib/bothy-updater/current, a copy of the updater's
 # files at one commit. This copies HEAD's (from git, not the working tree) and
-# switches `current` atomically. An update of Bothy that changes the updater only
+# switches `current` atomically. An update of BothyBox that changes the updater only
 # STAGES the new copy; Settings > Updates then says this switch is pending.
 # Install (or switch to) HEAD's updater in ~/.local/lib/bothy-updater - its systemd units run from there.
 install-updater:
@@ -796,7 +796,7 @@ release:
     git diff --quiet || { echo "working tree is dirty - commit first"; exit 1; }
     [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || {
       echo "releases are cut from main"; exit 1; }
-    git tag -a "v$v" -m "Bothy v$v"
+    git tag -a "v$v" -m "BothyBox v$v"
     echo "tagged v$v - push it with:  git push origin v$v"
 
 # Print every address on this box, and what is deliberately not running.
@@ -829,17 +829,17 @@ urls:
     echo "                                            the portal session. Nothing else"
     echo "                                            may be routed to :8100.)"
     echo ""
-    echo "  Deleted 2026-08-18 - Bothy replaced each of them:"
+    echo "  Deleted 2026-08-18 - BothyBox replaced each of them:"
     echo "    Portainer     (was :9000)   start/stop/restart is the Control tier"
     echo "    Dozzle        (was :8080)   logs are on each service page, from Loki,"
     echo "                                which also keeps them after a container is gone"
     echo "    Wiki.js       (was :3001)   docs and notes are the Files tier"
     echo "      WHAT YOU LOSE, said plainly rather than discovered later:"
-    echo "        · a shell in the browser. Bothy Control does exec deliberately"
+    echo "        · a shell in the browser. BothyBox Control does exec deliberately"
     echo "          NEVER - that is root on this box. Use Tailscale SSH:"
     echo "            ssh devssh@$HOST   then   docker exec -it <name> sh"
     echo "        · image, volume and network management. Those are docker CLI."
-    echo "        · a true streaming tail. Bothy polls Loki on a range instead."
+    echo "        · a true streaming tail. BothyBox polls Loki on a range instead."
     echo "      Retired 2026-08-17, deleted with mgmt/ and apps/wiki/ the next day,"
     echo "      along with the 'wiki' database - superseded, and in the nightly dump."
     echo "      \`git revert\` brings the compose files back if that was wrong."

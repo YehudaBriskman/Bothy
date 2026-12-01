@@ -1,4 +1,4 @@
-// Layout & navigation - where Bothy opens and how the Overview is arranged, per
+// Layout & navigation - where BothyBox opens and how the Overview is arranged, per
 // browser. These three blocks SAVE (GitLab's model): a landing page or a hidden
 // panel changes a page you are not looking at, so a draft you can discard is
 // kinder than a change that already happened somewhere else.
@@ -39,10 +39,10 @@ export function LayoutSettings() {
         dirty={landingDirty}
         onSave={() => save({ landing }, resetLanding)}
         onDiscard={resetLanding}
-        saveNote="Takes effect the next time Bothy is opened without a page in the address."
+        saveNote="Takes effect the next time BothyBox is opened without a page in the address."
       >
         <Choice<Landing>
-          label="Open Bothy on"
+          label="Open BothyBox on"
           name="landing"
           value={landing}
           onChange={setLanding}
@@ -67,7 +67,7 @@ export function LayoutSettings() {
           value={order}
           onChange={setOrder}
           options={[
-            { value: 'bothy-first', label: 'Bothy first', hint: 'Bothy’s own tiers, then projects. The default.' },
+            { value: 'bothy-first', label: 'BothyBox first', hint: 'BothyBox’s own tiers, then projects. The default.' },
             { value: 'projects-first', label: 'Projects first', hint: 'Your projects above the box’s own services.' },
           ]}
         />

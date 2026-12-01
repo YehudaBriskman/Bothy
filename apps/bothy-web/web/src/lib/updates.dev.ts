@@ -31,7 +31,7 @@
 // (node-exporter) and its rollback (VictoriaMetrics), so VictoriaMetrics is PAUSED
 // until Unpause; the "host" clears it a few seconds after the request, the way the
 // real spool round trip does. Reset with localStorage.removeItem('bothy-dev-updates-unpaused').
-// Step 6 - Bothy itself. Its row is deployable too: v2026.8.1 -> the green release
+// Step 6 - BothyBox itself. Its row is deployable too: v2026.8.1 -> the green release
 // v2026.9.0, a plan whose diff touches another stack (so it is type-the-name) and
 // the updater (so a new updater copy is staged, not switched). Its job runs the
 // own-code steps (build, arm, switch, stage). The installed updater:
@@ -141,7 +141,7 @@ const SPECS: Spec[] = [
   { id: 'traefik', title: 'Traefik', cls: 'edge', pins: ['edge/compose.yml:traefik'], apply: 'just up-edge', channel: 'notify',
     changelog: 'https://github.com/traefik/traefik/releases/tag/v{v}', dependants: ['every route on :80', 'this page'], tag: 'v3.7', float: true,
     running: 'traefik:v3.7', runningVersion: '3.7.9', floatMoved: true, floatTarget: 'v3.7.13', cands: { patch: 'v3.7', minor: 'v3.8' } },
-  { id: 'bothy', title: 'Bothy (web, files, ops)', cls: 'own-code', source: 'github', pins: ['VERSION'], apply: 'just up-apps', channel: 'notify',
+  { id: 'bothy', title: 'BothyBox (web, files, ops)', cls: 'own-code', source: 'github', pins: ['VERSION'], apply: 'just up-apps', channel: 'notify',
     changelog: 'https://github.com/BothyBox/bothy/releases/tag/v{v}', dependants: ['bothy-web', 'bothy-files', 'bothy-ops'],
     tag: 'v2026.8.1', cands: { minor: 'v2026.9.0' } },
   { id: 'kube-state-metrics', title: 'kube-state-metrics (chart)', cls: 'cluster', source: 'helm', pins: ['k8s/monitoring/Chart.yaml:kube-state-metrics'],
@@ -636,7 +636,7 @@ const PLANS: Record<string, Plan> = {
     rollback: 'ONE-WAY: on any failure after the pull, the pre-update snapshot is restored FIRST - always, because the new version may already have migrated the data and the old one cannot read it - with the new container stopped. Then the previous image goes back on every pin line (left uncommitted) and the recipe runs again, and the old image must pass the same canaries. Anything written between the snapshot and the rollback is lost.',
   },
   bothy: {
-    id: 'e41b77a0c2d95f36180ab4c7', component: 'bothy', title: 'Bothy (web, files, ops)', class: 'own-code',
+    id: 'e41b77a0c2d95f36180ab4c7', component: 'bothy', title: 'BothyBox (web, files, ops)', class: 'own-code',
     createdAt: ago(3600 * 2 + 700), level: 'minor', confirm: 'type-name',
     from: { image: `bothy@${INSTALLED.slice(0, 12)}`, tag: 'v2026.8.1', version: '2026.8.1', digest: null, container: 'bothy-web' },
     to: { image: `bothy@${TARGET.slice(0, 12)}`, tag: 'v2026.9.0', version: '2026.9.0', digest: null },
@@ -958,7 +958,7 @@ const STEPS_ROLLBACK: [StepName, number][] = [
   ['validate', 2], ['preflight', 3], ['snapshot', 6], ['pull', 9], ['apply', 12], ['verify', 15], ['rollback', 18], ['record', 21],
 ];
 const END = 22;
-// Bothy itself: built before anything changes, a rollback armed, the checkout moved.
+// BothyBox itself: built before anything changes, a rollback armed, the checkout moved.
 const STEPS_OWN: [StepName, number][] = [
   ['validate', 2], ['preflight', 3], ['build', 5], ['snapshot', 9], ['arm', 10], ['switch', 11], ['apply', 12],
   ['verify', 17], ['stage', 20], ['record', 21],
@@ -1001,7 +1001,7 @@ export async function requestMock(body: { component: string; plan_id: string; co
 const FAIL_AT: Partial<Record<JobState, StepName>> = {
   refused: 'preflight', aborted: 'pull', rolled_back: 'verify', failed: 'verify',
 };
-// Bothy itself has no pull: an abort is a failed build.
+// BothyBox itself has no pull: an abort is a failed build.
 const failStep = (j: DevJob): StepName | null => {
   const f = FAIL_AT[j.outcome] ?? null;
   return f === 'pull' && PLANS[j.component]?.class === 'own-code' ? 'build' : f;
@@ -1110,7 +1110,7 @@ const FAIL_DETAIL: Partial<Record<JobState, string>> = {
 
 const NOTE: Partial<Record<JobState, (p: Plan) => string>> = {
   succeeded: (p) => (p.own
-    ? `Bothy runs ${p.own.tag} (${p.own.toSha?.slice(0, 12)}); the checkout fast-forwarded from ${p.own.fromSha?.slice(0, 12)}.`
+    ? `BothyBox runs ${p.own.tag} (${p.own.toSha?.slice(0, 12)}); the checkout fast-forwarded from ${p.own.fromSha?.slice(0, 12)}.`
       + (p.own.updater ? ` The release changes the updater: its copy is STAGED (${p.own.toSha?.slice(0, 12)}), not running - run \`just install-updater\` on the host to switch to it.` : '')
     : `${p.from.container} runs ${p.to.image}. The checkout is unchanged - main already pinned this.`),
   rolled_back: (p) => p.own

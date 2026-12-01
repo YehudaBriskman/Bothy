@@ -1,4 +1,4 @@
-"""What a name is, for the two kinds of name Bothy interpolates into a URL.
+"""What a name is, for the two kinds of name BothyBox interpolates into a URL.
 
 Both backends build request paths out of names a browser sent:
 

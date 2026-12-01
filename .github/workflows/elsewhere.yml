@@ -1,6 +1,6 @@
-# Does Bothy install somewhere that is not this author's ~/stacks?
+# Does BothyBox install somewhere that is not this author's ~/stacks?
 #
-# The install job proves Bothy installs. It proves it at /tmp/bothy, every time,
+# The install job proves BothyBox installs. It proves it at /tmp/bothy, every time,
 # which is one path shape - short, no spaces, three levels from the root. Every
 # portability bug this repo has had looked fine at exactly one path.
 #
