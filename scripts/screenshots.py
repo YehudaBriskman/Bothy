@@ -55,7 +55,7 @@ def container(project, service, base, image, port=None, up=True, health=True):
     }
 
 
-STACK, APPS = "/home/alex/stacks", "/home/alex/projects"
+STACK, APPS = "/srv/box/stacks", "/srv/box/projects"
 CONTAINERS = [
     container("monitoring", "grafana", STACK, "grafana/grafana:13.3.2", 3000),
     container("monitoring", "victoriametrics", STACK, "victoriametrics/victoria-metrics:v1.157.0", 8428),
