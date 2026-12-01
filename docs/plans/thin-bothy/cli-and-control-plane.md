@@ -461,7 +461,7 @@ Upgrade to be green on one commit):
    a context, 2.10). Client targets are built and smoke-tested with `bothy version` only.
 2. Assets named `bothy_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows), plus `checksums.txt` (SHA-256),
    plus an SBOM (SPDX or CycloneDX, generated, not hand-written). That naming also makes
-   `mise use github:YehudaBriskman/Bothy` work with no packaging effort (**ASSUMPTION:** mise's GitHub backend
+   `mise use github:BothyBox/bothy` work with no packaging effort (**ASSUMPTION:** mise's GitHub backend
    resolves by that convention; check in slice 1).
 3. **A GitHub build-provenance attestation** for each archive (`actions/attest-build-provenance`, needs
    `id-token: write` and `attestations: write`; verification is `gh attestation verify <file> -R <owner>/<repo>`;
@@ -487,7 +487,7 @@ reviewed" is still held by branch protection and the green-check gate, not by an
 ### 2.3 The install one-liner and its risks
 
 ```
-curl -fsSL https://raw.githubusercontent.com/YehudaBriskman/Bothy/main/scripts/bothy.sh -o bothy.sh
+curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/bothy.sh -o bothy.sh
 less bothy.sh        # short; names every path it writes
 sh bothy.sh          # downloads the pinned bothy for this os/arch, verifies, installs, prints `bothy install`
 ```

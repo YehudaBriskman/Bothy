@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/stackgen"
+	"github.com/BothyBox/bothy/cli/internal/stackgen"
 )
 
 // ---- a box with a release that also carries node-exporter -------------------

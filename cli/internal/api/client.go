@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/tokens"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/tokens"
 )
 
 // Exit codes. The API-error rows are the golden README's "suggested CLI exit"

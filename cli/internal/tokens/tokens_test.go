@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/tokens"
+	"github.com/BothyBox/bothy/cli/internal/tokens"
 )
 
 const t0 = 1_800_000_000

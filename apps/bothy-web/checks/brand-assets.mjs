@@ -66,8 +66,8 @@ for (const name of SVGS) {
 }
 
 // The wordmark specifically must be single-colour and inherit it. favicon.svg is
-// exempt on purpose: it is a two-colour app icon (black tile, white gable, blue
-// lit door) whose colours ARE the mark, and it is rendered on its own tile
+// exempt on purpose: it is a three-colour app icon (ink tile, paper faces, amber
+// lid) whose colours ARE the mark, and it is rendered on its own tile
 // rather than on a themed surface.
 const WORDMARK = join(PUBLIC, 'wordmark.svg');
 if (existsSync(WORDMARK)) {

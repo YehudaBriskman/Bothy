@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/testkit"
-	"github.com/YehudaBriskman/Bothy/cli/internal/tokens"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/testkit"
+	"github.com/BothyBox/bothy/cli/internal/tokens"
 )
 
 func TestTokenVerbsEndToEnd(t *testing.T) {

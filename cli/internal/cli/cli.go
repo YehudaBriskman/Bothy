@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/api"
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/config"
-	"github.com/YehudaBriskman/Bothy/cli/internal/mcpserver"
-	"github.com/YehudaBriskman/Bothy/cli/internal/render"
+	"github.com/BothyBox/bothy/cli/internal/api"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/config"
+	"github.com/BothyBox/bothy/cli/internal/mcpserver"
+	"github.com/BothyBox/bothy/cli/internal/render"
 )
 
 // IO is everything Run touches outside its arguments, so tests can fake it.

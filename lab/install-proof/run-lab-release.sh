@@ -32,7 +32,7 @@ tag="${1:?release tag, e.g. v2026.11.1}"; prof="${2:-lab-mid}"
 ver="${tag#v}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LAB="$HERE/../lab.sh"
-REPO_SLUG="${REPO_SLUG:-YehudaBriskman/Bothy}"
+REPO_SLUG="${REPO_SLUG:-BothyBox/bothy}"
 REPAIR_CHECKSUMS="${REPAIR_CHECKSUMS:-1}"; [[ $stock = 1 ]] && REPAIR_CHECKSUMS=0
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 rel="$work/rel"; mkdir -p "$rel"

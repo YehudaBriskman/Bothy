@@ -406,7 +406,7 @@ echo "── a brand asset is small, vector, and follows the theme ─"
 node "$HERE/brand-assets.mjs"
 
 echo
-echo "── one mark, two declared renderings, four rasters ─────"
+echo "── one mark: two SVGs, a component, four rasters ─────"
 # Reads web/public, components/Brand.tsx and the repo-root generator - no build
 # and no browser. The mark is drawn twice on purpose (a 2px stroke fills in at
 # 16px; a filled mark cannot inherit currentColor at 13% opacity on seven

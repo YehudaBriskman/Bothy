@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/testkit"
+	"github.com/BothyBox/bothy/cli/internal/testkit"
 )
 
 // Found by driving the binary at the real server: a trailing unknown flag said

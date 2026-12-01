@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
 )
 
 // The host-only module verbs have no catalog op, so no HTTP route and no MCP tool.

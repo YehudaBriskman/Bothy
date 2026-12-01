@@ -11,11 +11,11 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/install"
+	"github.com/BothyBox/bothy/cli/internal/install"
 )
 
 // installBase is where a release's metadata lives next to its binary.
-const installBase = "https://github.com/YehudaBriskman/Bothy/releases/download"
+const installBase = "https://github.com/BothyBox/bothy/releases/download"
 
 const installHelp = `bothy install - install Bothy on this machine from the release this binary belongs to
 
