@@ -9,6 +9,14 @@ name: Deploy site to GitHub Pages
 on:
   push:
     tags: ['v*']
+  # release.yml creates its tag with the default token, and a push made with that token starts no workflow, so the tag
+  # trigger above never sees an automated release (it does see a tag pushed by hand). This one does: it runs when
+  # Release finishes on main and goes on only if the commit it ran for carries a v* tag. The Release workflow runs
+  # up to three times per commit; a repeat deploys the same tree again, which changes nothing.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,8 +29,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    name: Is there something to deploy?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.g.outputs.deploy }}
+    steps:
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != workflow_run ]; then echo deploy=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          [ "$CONCLUSION" = success ] || { echo deploy=false >> "$GITHUB_OUTPUT"; exit 0; }
+          tags=$(gh api "repos/$REPO/git/matching-refs/tags/v" --paginate -q '.[] | .object.sha + " " + .object.type')
+          found=false
+          while read -r sha type; do
+            [ "$type" = tag ] && sha=$(gh api "repos/$REPO/git/tags/$sha" -q .object.sha)
+            [ "$sha" = "$SHA" ] && found=true
+          done <<< "$tags"
+          echo "deploy=$found" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -30,6 +65,8 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
