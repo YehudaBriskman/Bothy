@@ -1,7 +1,7 @@
 #!/bin/sh
 # The Bothy installer - the half of the CLI you cannot get by having the repo.
 #
-#   curl -fsSL https://raw.githubusercontent.com/YehudaBriskman/Bothy/main/scripts/bothy.sh -o bothy.sh
+#   curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/bothy.sh -o bothy.sh
 #   less bothy.sh          # it is short, and it names every path it writes
 #   sh bothy.sh
 #
@@ -91,7 +91,7 @@ BOTHY_PIN_CHECKSUMS_SHA256="828ba024eaca702fbf4de6727d3305a1969ee5715d20d5785402
 #   BOTHY_SHA       the commit to require for it (see resolve_version)
 #   BOTHY_DIR       where the checkout goes. Must be inside $HOME
 #   BOTHY_REPO_URL  the clone source. CI points this at a local path
-REPO_URL="${BOTHY_REPO_URL:-https://github.com/YehudaBriskman/Bothy.git}"
+REPO_URL="${BOTHY_REPO_URL:-https://github.com/BothyBox/bothy.git}"
 DIR="${BOTHY_DIR:-$HOME/bothy}"
 BIN_DIR="$HOME/.local/bin"
 # THE SAME EXPRESSION scripts/bothy uses to READ this file, character for
@@ -113,7 +113,7 @@ MODE=checkout
 # file:// directory) skips the attestation step, which only means something for
 # a download that really came from GitHub.
 RELEASE_URL="${BOTHY_RELEASE_URL:-}"
-SLUG="YehudaBriskman/Bothy"
+SLUG="BothyBox/bothy"
 
 red() { printf '\033[31m%s\033[0m\n' "$*" >&2; }
 say() { printf '%s\n' "$*"; }

@@ -1,3 +1,5 @@
+<img alt="" src="docs/brand/cube.svg" width="72" height="72">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
   <img alt="Bothy" src="docs/brand/wordmark-light.svg" width="260">
@@ -17,7 +19,7 @@ everything, open to anyone on the tailnet, not a service anybody sells.
 **Notes & releases:** [yehudabriskman.com/blog/area/bothy](https://yehudabriskman.com/blog/area/bothy) - what each release changed and why, plus engineering notes. Project page: [yehudabriskman.com/projects/bothy](https://yehudabriskman.com/projects/bothy).
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/release-v2026.12.0-4c1)](https://github.com/YehudaBriskman/Bothy/releases)
+[![Release](https://img.shields.io/badge/release-v2026.12.0-4c1)](https://github.com/BothyBox/bothy/releases)
 ![docker compose](https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white)
 ![just](https://img.shields.io/badge/just-task%20runner-EF5A29)
 ![Traefik](https://img.shields.io/badge/Traefik-v3.7-24A1C1?logo=traefikproxy&logoColor=white)
@@ -34,7 +36,7 @@ _Every card on that page was discovered by asking Docker. Nothing about it is a 
 ## Install
 
 ```sh
-git clone https://github.com/YehudaBriskman/Bothy.git && cd Bothy
+git clone https://github.com/BothyBox/bothy.git && cd bothy
 cp .env.example .env
 just up            # everything, in dependency order
 just urls          # every address on this box
@@ -69,7 +71,7 @@ generated secrets are not recoverable, and `POSTGRES_PASSWORD` and
 ### No checkout yet
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/YehudaBriskman/Bothy/main/scripts/bothy.sh -o bothy.sh
+curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/bothy.sh -o bothy.sh
 less bothy.sh
 sh bothy.sh
 ```
@@ -540,9 +542,10 @@ Backups sit on the same disk they protect. Copying them off the box is not solve
 
 - [**Notes & releases**](https://yehudabriskman.com/blog/area/bothy) - release write-ups and engineering notes
 - [Project page](https://yehudabriskman.com/projects/bothy)
-- [GitHub releases](https://github.com/YehudaBriskman/Bothy/releases)
+- [GitHub releases](https://github.com/BothyBox/bothy/releases)
+- [bothybox.com](https://bothybox.com) - the website, in [BothyBox/website](https://github.com/BothyBox/website)
 - [The guide](docs/guide/index.md)
-- [Discussions](https://github.com/YehudaBriskman/Bothy/discussions) - questions and ideas
+- [Discussions](https://github.com/BothyBox/bothy/discussions) - questions and ideas
 
 ## Contributing, security, licence
 

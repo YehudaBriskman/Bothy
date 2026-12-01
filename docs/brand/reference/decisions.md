@@ -188,6 +188,9 @@ other half the time.
 
 ## 2026-10-08 - The mark is drawn twice, and the second one is declared
 
+> **Retired 2026-12-01.** The hut was replaced by the Cube; see
+> [logo-and-app-icons](../foundations/logo-and-app-icons.md). Kept as the record of why.
+
 The Bothy mark existed in two geometries and nothing in the repo compared them.
 `public/favicon.svg` and its sibling `public/icon-maskable.svg` are a **solid
 silhouette** - door arch radius 3, three hard colours. `components/Brand.tsx` is

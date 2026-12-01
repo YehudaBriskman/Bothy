@@ -17,8 +17,8 @@ column, and the left-hand column is your checklist of what needs an answer.
 | Description | "The dev box, and everything running on it." | [brand-core](../foundations/brand-core.md) |
 | Voice | Precise, plain, unhurried. Not chatty, not reassuring, not clever | [brand-core](../foundations/brand-core.md) |
 | Subtitle | `location.hostname`, read at run time, never written down | [brand-core](../foundations/brand-core.md) |
-| Mark | A gabled shelter, door open, light on. The lit doorway is the only colour | [logo-and-app-icons](../foundations/logo-and-app-icons.md) |
-| Icon source | One coordinate set, three generated outputs, one script | [logo-and-app-icons](../foundations/logo-and-app-icons.md) |
+| Mark | The Cube: an isometric box, a B on each side, an amber lid | [logo-and-app-icons](../foundations/logo-and-app-icons.md) |
+| Icon source | `favicon.svg`; the PNGs are generated from it and its full-bleed sibling | [logo-and-app-icons](../foundations/logo-and-app-icons.md) |
 
 ## Look
 

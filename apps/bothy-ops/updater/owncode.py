@@ -280,7 +280,7 @@ def ci_verdict(cfg: Config, slug: str, sha: str) -> dict:
     if doc is None:
         req = urllib.request.Request(f"{cfg.github_api}/{path}", headers={
             "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "bothy-updater/1 (+https://github.com/YehudaBriskman/Bothy)"})
+            "User-Agent": "bothy-updater/1 (+https://github.com/BothyBox/bothy)"})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
                 doc, via = json.loads(r.read(4 * 1024 * 1024)), "the GitHub API, unauthenticated"

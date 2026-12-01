@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalogen"
+	"github.com/BothyBox/bothy/cli/internal/catalogen"
 )
 
 func main() {
