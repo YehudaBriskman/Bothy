@@ -5,9 +5,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/render"
-	"github.com/YehudaBriskman/Bothy/cli/internal/testkit"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/render"
+	"github.com/BothyBox/bothy/cli/internal/testkit"
 )
 
 func dangerous(r rune) bool {

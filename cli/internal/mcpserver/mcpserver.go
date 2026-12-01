@@ -24,9 +24,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/api"
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/render"
+	"github.com/BothyBox/bothy/cli/internal/api"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/render"
 )
 
 // Caller is what the server needs from the API client.

@@ -4,21 +4,21 @@
   "commit": "fc7b73323870767984c32ac30059cd8d141c2fde",
   "images": {
     "bothy-files": {
-      "ref": "ghcr.io/yehudabriskman/bothy-files@sha256:f29b05034f457ca8c373836691ad15a3d1fb6e153e5ef60b5a73a475a4557ff5",
+      "ref": "ghcr.io/bothybox/bothy-files@sha256:f29b05034f457ca8c373836691ad15a3d1fb6e153e5ef60b5a73a475a4557ff5",
       "platforms": [
         "linux/amd64",
         "linux/arm64"
       ]
     },
     "bothy-ops": {
-      "ref": "ghcr.io/yehudabriskman/bothy-ops@sha256:9b13473182471b996a7e16d8abf57877206b03ebcb521c1a5c4b63b2016da743",
+      "ref": "ghcr.io/bothybox/bothy-ops@sha256:9b13473182471b996a7e16d8abf57877206b03ebcb521c1a5c4b63b2016da743",
       "platforms": [
         "linux/amd64",
         "linux/arm64"
       ]
     },
     "bothy-web": {
-      "ref": "ghcr.io/yehudabriskman/bothy-web@sha256:c1559f302569533b42d00df1890a4a263053108e9215e0c2ff5785bf52c8cf56",
+      "ref": "ghcr.io/bothybox/bothy-web@sha256:c1559f302569533b42d00df1890a4a263053108e9215e0c2ff5785bf52c8cf56",
       "platforms": [
         "linux/amd64",
         "linux/arm64"

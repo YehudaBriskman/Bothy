@@ -1,7 +1,11 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["resvg-py==0.2.1"]
+# ///
 """Rasterise the app icons from the two SVGs that define them.
 
-    python3 scripts/gen-icons.py
+    uv run scripts/gen-icons.py
 
 THE POINT OF THIS FILE is that the geometry lives in exactly one place. Before
 it, `favicon.svg` carried a comment saying "the same geometry as
@@ -13,31 +17,24 @@ test renders a favicon.
 Sources, and why there are two:
 
   favicon.svg        A ROUNDED TILE. Used as-is for the browser tab, and
-                     rasterised for icon-192/512 and apple-touch-icon.
-  icon-maskable.svg  FULL BLEED, mark scaled to 0.72. Android applies its own
+                     rasterised for icon-192/512.
+  icon-maskable.svg  FULL BLEED, mark scaled to 0.8. Android applies its own
                      shape - circle, squircle, teardrop - and anything outside
-                     the centred circle of 80% diameter is cut. Measured on the
-                     old mark: its furthest vertex was the wall foot at radius
-                     10.56 on a 24-unit grid, against a safe radius of 9.60, so
-                     the hut's feet were being clipped on every Android launcher.
+                     the centred circle of 80% diameter is cut.
 
   apple-touch-icon   iOS IGNORES `purpose: maskable` and applies its own mask to
                      whatever it is given, so it takes the full-bleed art too -
-                     otherwise the rounded tile is rounded a second time and the
-                     icon sits visibly inset inside its own corners, which is
-                     what the previous apple-touch-icon.png did.
+                     otherwise the rounded tile is rounded a second time.
 
-RASTERISER. Headless Chromium through Playwright, which is already installed
-here for the screenshot checks. That is a heavier dependency than rsvg-convert,
-and it is the one this box actually has - none of rsvg-convert, inkscape,
-imagemagick or cairosvg is present. It also renders the SVG with the same engine
-that will render the favicon, so what is written is what a browser would draw.
+RASTERISER. resvg, through the pinned `resvg-py` wheel that the script header names, so `uv run` fetches it and
+nothing else needs installing. Headless Chromium did this before and hung on screenshots on this box.
 """
 
 from __future__ import annotations
 
 import pathlib
-import sys
+
+import resvg_py
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "apps/bothy-web/web/public"
@@ -52,59 +49,17 @@ JOBS = [
 ]
 
 
+def sized(svg: str, size: int) -> str:
+    """The SVG with an intrinsic size, which is what resvg draws at."""
+    return svg.replace('viewBox="0 0 64 64"', f'viewBox="0 0 64 64" width="{size}" height="{size}"', 1)
+
+
 def main() -> int:
-    """Render each source through headless Chromium.
-
-    Via `npx playwright screenshot`, not the python package: this box has the
-    former (it is what the screenshot checks already use) and not the latter.
-    The wrapper page exists because a bare SVG loaded as a document is scaled by
-    the browser to fit the viewport, which is not the same as drawing it at a
-    size - and for an icon, the difference is a blurred edge.
-    """
-    import subprocess
-    import tempfile
-
-    # `npx playwright screenshot` insists on ITS pinned browser build and offers
-    # to download one. This box already has several, installed for the MCP that
-    # drives the screenshot checks, so use the newest of those rather than adding
-    # another few hundred megabytes for pixels we render four of.
-    cache = pathlib.Path.home() / ".cache/ms-playwright"
-    builds = sorted(cache.glob("chromium-*/chrome-linux64/chrome"),
-                    key=lambda p: int(p.parent.parent.name.split("-")[1]))
-    if not builds:
-        print("no chromium under ~/.cache/ms-playwright - run `npx playwright install chromium`",
-              file=sys.stderr)
-        return 1
-    chrome = builds[-1]
-
-    tmp = pathlib.Path(tempfile.mkdtemp(prefix="bothy-icons-"))
-    rc = 0
     for src, out, size in JOBS:
-        svg = (PUBLIC / src).read_text()
-        page = tmp / f"{out}.html"
-        page.write_text(
-            "<!doctype html><meta charset='utf-8'>"
-            "<style>html,body{margin:0;padding:0;background:transparent}"
-            f"svg{{display:block;width:{size}px;height:{size}px}}</style>{svg}"
-        )
-        # --headless=new so the shot matches what a current browser paints;
-        # --force-device-scale-factor=1 so a HiDPI default cannot silently
-        # double the output and leave a 384px file called icon-192.png.
-        cmd = [
-            str(chrome), "--headless=new", "--disable-gpu", "--no-sandbox",
-            "--hide-scrollbars", "--default-background-color=00000000",
-            "--force-device-scale-factor=1",
-            f"--window-size={size},{size}",
-            f"--screenshot={PUBLIC / out}",
-            f"file://{page}",
-        ]
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        if r.returncode != 0:
-            print(f"  FAILED {src} -> {out}: {r.stderr.strip()[:200]}", file=sys.stderr)
-            rc = 1
-            continue
+        png = resvg_py.svg_to_bytes(svg_string=sized((PUBLIC / src).read_text(encoding="utf-8"), size))
+        (PUBLIC / out).write_bytes(bytes(png))
         print(f"  {src:22} -> {out:26} {size}x{size}")
-    return rc
+    return 0
 
 
 if __name__ == "__main__":

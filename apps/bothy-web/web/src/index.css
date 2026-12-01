@@ -1013,18 +1013,17 @@ html[data-scrolled] .topbar { box-shadow: var(--shadow-edge); }
    The wordmark is now the box's own name and the line under it is read from
    location.hostname at run time, so it is always the address you actually used.
    See components/Brand.tsx. */
-/* THE HUT TILE IS GONE (2026-08-18), and so is the address line under the word.
-   The lockup was a bordered 30px tile holding the hut mark, then "Bothy" in
-   bold, then the host in grey mono - three elements to say one thing, in the
-   corner every page shows. The wordmark IS the logo now; the mark survives as
-   the favicon and in the Files empty state, where it is doing work.
+/* NO ICON TILE in the lockup (2026-08-18), and no address line under the word.
+   The lockup was a bordered 30px tile holding a mark, then "Bothy" in bold, then
+   the host in grey mono - three elements to say one thing, in the corner every
+   page shows. The wordmark IS the logo here; the mark (the Cube) is the favicon,
+   the app icons and the Files empty state.
 
    The address moved into the wordmark's tooltip, where it is read when wanted
    and right-click copies it. See components/Brand.tsx for why that gesture. */
 .brand { display: flex; align-items: center; padding-right: var(--sp-1_5); flex: none; }
-/* The lit doorway - the only coloured part of the mark, and the reason it is
-   not just another house glyph. */
-.brand-door { fill: var(--accent); }
+/* The lid - the only accented part of the mark. */
+.brand-lid { fill: var(--accent); }
 /* The wordmark, painted as a MASK rather than embedded as markup or an <img>.
    Three reasons, and the middle one is the trap:
 
@@ -1043,7 +1042,7 @@ html[data-scrolled] .topbar { box-shadow: var(--shadow-edge); }
    The size is the measured aspect ratio, 2.666:1 (getBBox in a real browser,
    not guessed), at the cap height of the 14.5px type it replaces. */
 /* THE LIT DOT IS THE MARK. The wordmark's "o" is a ring with a lit dot in its
-   middle - the same idea as the hut's doorway in favicon.svg, and the reason
+   middle - and the reason
    this logo is not just the word set in a typeface. The original artwork drew
    it as a 900 KB embedded bitmap with a soft glow; stripping the rasters took
    the dot with them, which left the word and lost the point of it.

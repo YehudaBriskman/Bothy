@@ -13,7 +13,7 @@ import (
 )
 
 // AttestRepo is the GitHub repository whose release attestations are trusted.
-const AttestRepo = "YehudaBriskman/Bothy"
+const AttestRepo = "BothyBox/bothy"
 
 // checkAttestation is decision Q2: the hash line in checksums.txt is the anchor,
 // and the release attests checksums.txt. When a working `gh` is present it is

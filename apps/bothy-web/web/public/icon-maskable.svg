@@ -1,30 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="512" height="512">
-  <!-- Bothy - MASKABLE variant. `scripts/gen-icons.py` at the repo root
-       rasterises this file into icon-maskable-512.png (declared in
-       site.webmanifest with "purpose": "maskable") AND into
-       apple-touch-icon.png, because iOS ignores `purpose` and applies its own
-       mask to whatever it is handed.
-
-       THE TWO PATHS BELOW ARE A COPY OF favicon.svg'S, under one transform.
-       favicon.svg is the source; checks/mark-geometry.mjs fails if this copy
-       stops matching it character for character.
-
-       Two differences from favicon.svg, both required by the platform:
-         · FULL BLEED. No rx. Android applies its own shape (circle, squircle,
-           teardrop, ...). Baking our own rounding inside theirs produces a
-           visibly inset, double-rounded tile - which is what apple-touch-icon.png
-           looked like until it was rasterised from THIS file instead.
-         · The mark is scaled to 0.72 about (12, 12.2). The maskable safe zone
-           is the centred circle of diameter 80% of the canvas, i.e. radius 9.6
-           in this 24-unit box. The mark's furthest point from its own centre is
-           the wall foot at (5, 20.2), radius 10.63 - OUTSIDE the safe circle at
-           scale 1.0, which is why the current icons get clipped through the
-           eaves and the wall feet on a circular mask. At 0.72 the furthest
-           point sits at radius 7.65, i.e. 31.9% of the canvas: inside the safe
-           circle with room to spare. -->
-  <rect width="24" height="24" fill="#09090b"/>
-  <g transform="translate(12 12.2) scale(0.72) translate(-12 -12.2)">
-    <path fill="#fafafa" d="M12 4.2 L22.4 10.6 L22.4 11.8 L19 11.8 L19 20.2 L5 20.2 L5 11.8 L1.6 11.8 L1.6 10.6 Z"/>
-    <path fill="#60a5fa" d="M9 20.2 V17.2 a3 3 0 0 1 6 0 V20.2 Z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!-- favicon.svg's body, full bleed, scaled to sit inside the 80 % circle Android may crop to. -->
+<rect width="64" height="64" fill="#09090c"/>
+<g transform="translate(6.4 6.4) scale(.8)">
+<mask id="bb" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+<rect width="64" height="64" fill="#fff"/>
+<path fill="#000" fill-rule="evenodd" transform="matrix(1 .5 0 1 8 18)" d="M4 4H12.97A4.83 4.83 0 0 1 12.97 13.66H13.33A5.67 5.67 0 0 1 13.33 25H4ZM9 7.6H10.67A2.13 2.13 0 0 1 10.67 11.86H9ZM9 15.46H11.03A2.97 2.97 0 0 1 11.03 21.4H9Z"/>
+<path fill="#000" fill-rule="evenodd" transform="matrix(1 -.5 0 1 32 30)" d="M4 4H12.97A4.83 4.83 0 0 1 12.97 13.66H13.33A5.67 5.67 0 0 1 13.33 25H4ZM9 7.6H10.67A2.13 2.13 0 0 1 10.67 11.86H9ZM9 15.46H11.03A2.97 2.97 0 0 1 11.03 21.4H9Z"/>
+</mask>
+<g mask="url(#bb)">
+<path fill="#f3f2ee" d="M8 18L32 30V58L8 46Z"/>
+<path fill="#f3f2ee" opacity=".72" d="M32 30L56 18V46L32 58Z"/>
+</g>
+<path fill="#ffd58a" d="M32 6L56 18L32 30L8 18Z"/>
+</g>
 </svg>

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/stackgen"
+	"github.com/BothyBox/bothy/cli/internal/stackgen"
 )
 
 // `bothy module list|add|remove|rollback` changes the module set of an

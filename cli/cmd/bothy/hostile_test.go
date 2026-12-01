@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/testkit"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/testkit"
 )
 
 // A hostile box. The built binary is run at it, so what is measured is the

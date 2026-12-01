@@ -138,7 +138,7 @@ grep -q "does not match checksums.txt" /tmp/ut.txt && unchanged && ok "update wi
 echo "downgrade refusal: NOT checkable with one real release (the version-mismatch check fires first; a downgrade needs an older real binary)"
 
 # ---------------------------------------------------------------- forced failures with the REAL images: roll back
-absent="ghcr.io/yehudabriskman/bothy-web@sha256:$(printf 'e%.0s' $(seq 1 64))"
+absent="ghcr.io/bothybox/bothy-web@sha256:$(printf 'e%.0s' $(seq 1 64))"
 expect_rolled_back() { # label  derived-dir  extra-args
   local label="$1" d="$2"; shift 2
   t0=$(now); "$B" update $(DR "$d") "$@" >/tmp/uf.txt 2>&1 && fail "$label: update unexpectedly succeeded"; t1=$(now)
