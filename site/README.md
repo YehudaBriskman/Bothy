@@ -128,7 +128,8 @@ properties only (`verify-dist.sh` fails on `left`/`right`).
 
 bothybox.com is served by GitHub Pages, source **GitHub Actions**, from `.github/workflows/site-pages.yml`.
 
-- **Every release tag (`v*`) deploys the site** from that tag's tree, after `npm test` and `verify-dist.sh`. It can also
+- **Every release tag (`v*`) deploys the site** from that tag's tree, after `npm test` and `verify-dist.sh`: a tag pushed by
+  hand through the tag trigger, a tag made by `release.yml` through a trigger on the Release workflow finishing. It can also
   be run by hand (Actions > Deploy site to GitHub Pages > Run workflow, ref main). Merging to main does not deploy.
 - The `github-pages` environment (Settings > Environments) must allow both the branch `main` and the tag pattern `v*`.
 - DNS is at Cloudflare, **DNS only (grey cloud)**: four `A` records for the apex (`185.199.108.153`, `.109.153`, `.110.153`,
