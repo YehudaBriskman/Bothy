@@ -339,6 +339,15 @@ except plans.PlanRefused as e:
        f"({len(str(e))}: {e.short!r})")
 RUNNING["t-web"] = ("example.invalid/web:1.0.1", "sha256:" + "3" * 64, D("9"))
 refused(lambda: plans.plan("web", cfg=cfg, available=A), "re-published", "the pinned tag moved under the container")
+# A repin: the same tag and the same bytes, spelled with a digest on one side
+# only. Compose recreates it, so it must be a plan - refused, it blocks the whole
+# group its recipe belongs to (cadvisor, 2026-11/12).
+RUNNING["t-web"] = ("example.invalid/web:1.0.1@" + D("b"), "sha256:" + "3" * 64, D("b"))
+rp = plans.plan("web", cfg=cfg, available=A)
+ok(rp["level"] == "patch" and rp["from"]["version"] == rp["to"]["version"] == "1.0.1",
+   f"the same bytes under another spelling are deployable: {rp['level']}")
+RUNNING["t-web"] = ("example.invalid/web:1.0.1@" + D("9"), "sha256:" + "3" * 64, D("9"))
+refused(lambda: plans.plan("web", cfg=cfg, available=A), "same version", "the same tag from other bytes is not a repin")
 RUNNING["t-web"] = ("example.invalid/web:1.0.2", "sha256:" + "4" * 64, D("5"))
 refused(lambda: plans.plan("web", cfg=cfg, available=A), "not newer", "a downgrade")
 RUNNING["t-web"] = ("example.invalid/web:0.9.0", "sha256:" + "6" * 64, D("6"))

@@ -236,7 +236,18 @@ def compose_project(repo: str, name: str, pin_file: str, pin_service: str) -> di
     argv = ["docker", "compose", "-p", project, "--project-directory", wd]
     for f in files:
         argv += ["-f", f]
-    rc, out, err = run([*argv, "config", "--hash", "*"], env=dotenv(repo), cwd=repo)
+    # TWO STEPS, because `config --hash` over the files is not what `up` labels a
+    # container with once a service has an `env_file` (compose v5.3.1, 2026-12-01):
+    # grafana read as "would be recreated" for ever while `up` left it Running.
+    # Rendering first folds the env_file into `environment:` the way `up` does, and
+    # hashing THAT gives the label's answer. The rendered text carries `.env`'s
+    # secrets: it goes back to compose on stdin and is never written or quoted.
+    env = dotenv(repo)
+    rc, rendered, err = run([*argv, "config"], env=env, cwd=repo)
+    if rc != 0:
+        raise HostError(f"`docker compose config` failed for project {project} ({tail(err, 200)})")
+    rc, out, err = run(["docker", "compose", "-p", project, "--project-directory", wd, "-f", "-",
+                        "config", "--hash", "*"], env=env, cwd=repo, stdin=rendered)
     if rc != 0:
         raise HostError(f"`docker compose config --hash` failed for project {project} ({tail(err, 200)})")
     want = dict(ln.split(None, 1) for ln in out.splitlines() if len(ln.split()) == 2)
