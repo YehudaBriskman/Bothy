@@ -24,7 +24,7 @@ If it is in scope:
 
 See [CHECKLIST.md § 27](../CHECKLIST.md#27-print).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **Out of scope, explicitly.** There is no print stylesheet.
 

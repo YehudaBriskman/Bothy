@@ -2,7 +2,7 @@
 
 _Status as of 2026-08-10._
 
-Everything the checklist asks for that Bothy does not currently do. This file
+Everything the checklist asks for that BothyBox does not currently do. This file
 exists so the rest of the tree can describe what is true rather than what is
 intended.
 

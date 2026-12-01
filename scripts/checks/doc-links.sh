@@ -19,10 +19,10 @@
 #   · bare `#anchor` links - a heading, not a path.
 #   · CODE. A path inside `backticks` or a fenced block is an EXAMPLE, and
 #     examples are written from the perspective of the file being described,
-#     not the file doing the describing. docs/plans/all-open-issues.md says
-#     `![x](brand/wordmark-dark.svg)` while describing a probe that ran from
-#     docs/ - correct prose, and a false positive for any checker that reads it
-#     as a link from docs/plans/. Stripping code first is not a convenience, it
+#     not the file doing the describing. A plan that says
+#     `![x](assets/shot.png)` while describing a probe that ran from docs/ is
+#     correct prose, and a false positive for any checker that reads it as a link
+#     from docs/plans/. Stripping code first is not a convenience, it
 #     is the difference between a check people keep and one they switch off.
 #   · wikilinks [[name]] - the reader RESOLVES those by search rather than by
 #     path (see resolveWikiIn in pages/files/tree.ts), so "does this path exist"

@@ -129,7 +129,7 @@ export const GROUPS: { title: string; note: string; tokens: string[] }[] = [
   },
   {
     title: 'Brand',
-    note: 'Bothy\'s own mark - the dot in the wordmark, and nothing else. Not chrome and not a status: the accent says "this is interactive", brand says "this is Bothy", so a theme that recolours every control may still want the mark to stay itself.',
+    note: 'The lid of the BothyBox cube, and nothing else. Not chrome and not a status: the accent says "this is interactive", brand says "this is BothyBox", so a theme that recolours every control may still want the mark to stay itself.',
     tokens: ['--brand'],
   },
   {

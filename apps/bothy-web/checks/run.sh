@@ -301,7 +301,7 @@ node "$OUT/theme-contract.mjs" "$WEB/src"
 
 echo
 echo "── the design audit's accessibility blockers stay fixed ─"
-# docs/plans/design-audit-apple.md, batch 1: status text never in a fill colour
+# the 2026-09 design audit, batch 1: status text never in a fill colour
 # (and its -fg ratios computed from the tokens, both themes), one modal
 # primitive, sort headers that are buttons, a focus ring that reshapes nothing.
 # Reads the source tree and imports the compiled contract, like the check above.
@@ -309,7 +309,7 @@ node "$OUT/a11y-contract.mjs" "$WEB/src"
 
 echo
 echo "── the design audit's tokens and shared primitives hold ──"
-# docs/plans/design-audit-apple.md, batch 2: one Button, a press state, the
+# the 2026-09 design audit, batch 2: one Button, a press state, the
 # --hit floor, a closed rem type scale with the root left to the browser, motion
 # tokens that agree between CSS and lib/motion.ts with no literals, the four-step
 # elevation ladder and a scrim that darkens, Button contrast in every palette,

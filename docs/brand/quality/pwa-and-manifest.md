@@ -36,7 +36,7 @@ worse than one that shows an error.
 
 See [CHECKLIST.md § 23](../CHECKLIST.md#23-pwa-and-manifest).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **A manifest ships**, with name, short name, description, start URL, scope,
   display, background and theme colours - the colours equal the token values.

@@ -37,7 +37,7 @@ they can be seen; a frame-coalesced handler is a one-line change.
 
 See [CHECKLIST.md § 29](../CHECKLIST.md#29-performance).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **Zero font requests.** System stacks only.
 - **No charting library.** The charts are hand-written SVG; a library was

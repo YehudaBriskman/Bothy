@@ -35,7 +35,7 @@ accepted trade rather than an unnoticed one.
 
 See [CHECKLIST.md § 22](../CHECKLIST.md#22-metadata-and-seo).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **The document title is the product name plus a short qualifier.**
 - **The description is the canonical string**, byte-identical to the manifest's.

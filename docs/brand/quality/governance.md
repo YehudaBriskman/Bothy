@@ -39,7 +39,7 @@ has a link to it.
 
 See [CHECKLIST.md § 31](../CHECKLIST.md#31-governance).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **The token file is the source of truth**, and these documents are downstream
   of it. Where they disagree, the CSS is right and the document is stale - which

@@ -34,7 +34,7 @@ signal invites someone to trust a stale screen.
 
 See [CHECKLIST.md § 15](../CHECKLIST.md#15-data-display-and-tables).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **32px rows** - 6px padding plus a 20px line box. The previous 47px rows meant
   the routes table needed two viewports to show 21 routes, and the extra 15px per

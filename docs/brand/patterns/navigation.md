@@ -35,7 +35,7 @@ a view is shareable, and it is very hard to retrofit.
 
 See [CHECKLIST.md § 13](../CHECKLIST.md#13-navigation-and-information-architecture).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **Three destinations in a topbar** (2026-08-17, was four). Five is roughly
   where a topbar stops working, but the count was never the real rule. The rule
@@ -71,7 +71,7 @@ See [CHECKLIST.md § 13](../CHECKLIST.md#13-navigation-and-information-architect
   section*, subordinate to a topbar entry. The rejected version competed with the
   topbar for the same job; this one does a job the topbar cannot do, which is
   hold the five-odd destinations of one dataset without spending five top-level
-  slots on them. Bothy Files had already proved the pattern.
+  slots on them. BothyBox Files had already proved the pattern.
 - **A search input in the topbar that routed on every keystroke.** One history
   entry per character.
 - **Rendering the Overview for an unknown route.** A typo'd deep link looked

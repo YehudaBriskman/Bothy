@@ -1012,7 +1012,7 @@ Recorded 2026-08-12 so nobody re-files it and nobody reintroduces it.
 Issue #90 asks for a terminal in the portal. **None of it is built.** This
 section is written first, on its own, so that a change to the boundary can be
 read and argued with before any capability exists to point at as already done -
-the ordering `docs/plans/all-open-issues.md` §C3 asks for.
+the ordering the open-issues plan asked for.
 
 ### What the boundary is today
 

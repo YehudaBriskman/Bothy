@@ -1,15 +1,13 @@
 import { useId, useState, type MouseEvent } from 'react';
 import { Tooltip } from './Tooltip';
 
-// The Bothy mark: the Cube, an isometric box with a B on each visible side and a lit lid.
+// The BothyBox mark: the Cube, an isometric box with a B on each visible side and a lit lid.
 //
 // public/favicon.svg is the source of its geometry (the tab, the manifest and the home screen all show it); the four
 // paths below are copies, held identical by checks/mark-geometry.mjs. This rendering differs in paint only: the
-// faces take `currentColor` and the lid takes `--accent`, so the one place the app shows the mark - a large, faint
-// watermark in the Files empty state (pages/files/Editor.tsx) - works in every theme. The Bs are cut out of the
+// faces take `currentColor` and the lid takes `--brand`, so it works in every theme - in the topbar lockup and as the
+// large, faint watermark in the Files empty state (pages/files/Editor.tsx). The Bs are cut out of the
 // faces with a mask, so whatever is behind the mark shows through them.
-//
-// The lockup in the topbar carries NO mark - see .brand-wordmark in index.css.
 const LID = 'M32 6L56 18L32 30L8 18Z';
 const LEFT = 'M8 18L32 30V58L8 46Z';
 const RIGHT = 'M32 30L56 18V46L32 58Z';
@@ -35,7 +33,7 @@ export function BothyMark({ size = 20 }: { size?: number }) {
         <path d={LEFT} />
         <path d={RIGHT} opacity=".72" />
       </g>
-      {/* The one accented element in the whole mark. */}
+      {/* The one coloured element in the whole mark. */}
       <path className="brand-lid" d={LID} />
     </svg>
   );
@@ -146,7 +144,10 @@ export function Brand() {
           text stays for a screen reader, for find-in-page, and for the moment
           the .svg 404s after a bad deploy - which is the difference between a
           nameless page and a broken one. */}
-      <b className="brand-wordmark" onContextMenu={copy}>Bothy</b>
+      <span className="brand-lockup" onContextMenu={copy}>
+        <BothyMark size={26} />
+        <b className="brand-wordmark">BothyBox</b>
+      </span>
     </Tooltip>
   );
 }

@@ -57,9 +57,9 @@ check('the canvas is the 64-unit box everywhere',
   [favicon, maskable, brand].every((s) => s.includes('viewBox="0 0 64 64"')));
 check('the component accents exactly the lid', (brand.match(/className="brand-lid"/g) || []).length === 1
   && /className="brand-lid" d=\{LID\}/.test(brand));
-check('the accent comes from the token', /\.brand-lid\s*\{\s*fill:\s*var\(--accent\)\s*;?\s*\}/.test(indexCss));
+check('the accent comes from the token', /\.brand-lid\s*\{\s*fill:\s*var\(--brand\)\s*;?\s*\}/.test(indexCss));
 check('the component takes its colour from the theme, never a literal',
-  !/#[0-9a-f]{3,8}\b/i.test(brand), 'currentColor + var(--accent)');
+  !/#[0-9a-f]{3,8}\b/i.test(brand), 'currentColor + var(--brand)');
 
 // The brand's three colours (BothyBox/.github brand/README.md). Literals on purpose: a static asset has no theme.
 console.log();
@@ -209,7 +209,7 @@ for (const icon of manifest.icons) {
   }
 }
 check('the manifest\'s colours are the app\'s dark background',
-  manifest.background_color === '#09090b' && manifest.theme_color === '#09090b',
+  manifest.background_color === '#09090c' && manifest.theme_color === '#09090c',
   `${manifest.background_color} / ${manifest.theme_color}`);
 const html = readFileSync(join(WEB, 'index.html'), 'utf8');
 for (const m of html.matchAll(/(?:href)="\/([\w.-]+\.(?:svg|png|webmanifest))"/g)) {

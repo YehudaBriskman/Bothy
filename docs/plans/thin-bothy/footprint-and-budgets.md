@@ -36,7 +36,7 @@ Three things carry about 78% of it (1253 of 1605 MiB): **Grafana (386), Keycloak
 logs/metrics trio Loki + Alloy + VictoriaMetrics (480).** Everything that is
 *Bothy itself* (web, files, ops, both socket proxies, traefik) is about 170 MiB.
 
-Also measured elsewhere (`docs/plans/all-open-issues.md` §0): cAdvisor was 52% of
+Also measured elsewhere (the open-issues plan, in git history): cAdvisor was 52% of
 the TSDB with ~90% of its series never queried. That is a disk cost, not memory,
 and it matters for the thin goal (section 4).
 

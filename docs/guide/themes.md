@@ -136,34 +136,28 @@ five statuses are reserved, the five panel accents never encode state, and
 `--brand` is the deliberate exception to the second - are stated in full in the
 themes directory README linked above.
 
-## `--brand`, and why your old theme now looks incomplete
+## `--brand`, and why a theme can look incomplete
 
-`--brand` was added on 2026-08-19. Before that, the dot in the wordmark was
-painted with `--accent` - the token whose job is "this is interactive" and which
-every theme is entitled to repaint. So the mark that exists to say *which
-product this is* restated whatever hue the current theme had picked for its
-buttons: blue on Bothy Dark, blue-grey on Gruvbox, lavender on Catppuccin.
+`--brand` paints one thing: the lid of the cube in the BothyBox mark. It is kept
+apart from `--accent`, the token whose job is "this is interactive", so a theme
+that recolours every control does not recolour the mark by accident.
 
 It is a fifth colour job beside surface, status, chrome and chart. It is
 theme-tunable rather than one blessed hex, because no single value stays visible
-on both a near-black card and a white one - the light palettes take a darker
-rung of the same green ramp. The contract measures whatever it resolves to on
-each palette, at 3:1 rather than 4.5:1, because the dot is a filled circle a few
-pixels across: a mark on chrome, never text.
+on both a near-black card and a white one - the light palettes take a deeper
+amber. The contract measures whatever it resolves to on each palette, at 3:1
+rather than 4.5:1, because it is a shape on chrome, never text.
 
-It is **deliberately exempt from the accent hue rule**. Bothy's green sits 17
-degrees from the "up" status hue, so the mark would fail that rule outright. The
-rule exists so a coloured control cannot be misread as a state; the dot encodes
-nothing - it is the same dot on a page reporting five containers down, it never
-changes with state, and it is never beside a status glyph. Applying the rule
-there would not prevent a confusion, it would only forbid the brand from being
-green.
+It is **deliberately exempt from the accent hue rule**. Amber sits close to the
+"starting" status hue, but the mark encodes nothing: it is the same on a page
+reporting five containers down, it never changes with state, and it is never
+beside a status glyph.
 
 > [!note] What this means for a theme you already wrote
-> A theme file written before 2026-08-19 does not declare `--brand`, so opening
-> it in the editor reports it as incomplete - one failing line, `missing 1`. The
-> theme still **renders** correctly: the mark simply inherits Bothy's green.
-> Set the token and save once and the warning clears.
+> A theme file that does not declare `--brand` is reported by the editor as
+> incomplete - one failing line, `missing 1`. The theme still **renders**
+> correctly: the mark inherits the default amber. Set the token and save once and
+> the warning clears.
 
 That gap is also why a companion rule exists, and it is worth knowing if you
 ever add a token to the palette: **every required token must appear in exactly

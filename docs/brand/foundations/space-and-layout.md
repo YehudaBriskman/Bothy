@@ -65,7 +65,7 @@ rejected two-column version and what it would have cost.
 
 See [CHECKLIST.md § 7](../CHECKLIST.md#7-space-and-layout).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **Grids are content-driven** throughout, with the minimum column width chosen
   per density - for example the vitals charts use a 280px minimum, because below
@@ -82,7 +82,7 @@ See [CHECKLIST.md § 7](../CHECKLIST.md#7-space-and-layout).
   [principles](principles.md) for the measurement that produced the rule.
 - **Safe-area insets** are a known gap - most fixed chrome does not yet apply
   them. Closed for the two surfaces at the bottom of the screen (2026-10-08): the
-  update activity dock and the "Bothy updated" banner both add
+  update activity dock and the "BothyBox updated" banner both add
   `env(safe-area-inset-*)` to their offsets, because a round target in a phone's
   bottom corner is exactly where a home indicator or a rounded corner eats it.
   The top bar and the scroll rail still do not.

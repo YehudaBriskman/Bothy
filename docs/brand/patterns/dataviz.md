@@ -40,7 +40,7 @@ tooltips that open on keyboard focus as well as hover.
 
 See [CHECKLIST.md § 16](../CHECKLIST.md#16-data-visualisation).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **No chart library.** The charts are SVG - a polyline, a polygon and some text.
 A library was rejected at roughly 40KB for what a few dozen lines of geometry

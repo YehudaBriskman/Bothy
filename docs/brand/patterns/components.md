@@ -26,7 +26,7 @@ two components wearing one name.
 
 See [CHECKLIST.md § 11](../CHECKLIST.md#11-component-inventory).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 The shared utility layer lives in one stylesheet, alongside the tokens. Page
 styles are co-located files that build on it and never edit it.

@@ -48,7 +48,7 @@ two seconds. Clamp the multiplier.
   invariant below is unchanged: it still never hides anything.
 
 Implementation lands in design-audit batches 2 and 3
-(`docs/plans/design-audit-apple.md`).
+(the 2026-09 design audit, in git history).
 
 **Batch 2 (2026-09-22) - the tokens exist.** Durations `--dur-fast` 120,
 `--dur` 180, `--dur-slow` 260, `--dur-exit` 120, `--press-dur` 100; curves
@@ -67,7 +67,7 @@ dim and drops its scale under it. Springs are applied to overlays in batch 3.
 
 See [CHECKLIST.md § 9](../CHECKLIST.md#9-motion).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **Tokens:** 120ms for hover and colour, 180ms for transform and elevation,
   260ms for the page transition, on one shared easing curve.

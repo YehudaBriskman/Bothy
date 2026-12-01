@@ -46,7 +46,7 @@ looks identical to "fixed" on a screenshot.
 
 See [CHECKLIST.md § 30](../CHECKLIST.md#30-qa-and-verification).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 **What runs today:**
 

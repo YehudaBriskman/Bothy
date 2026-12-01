@@ -17,7 +17,7 @@ Opaque, an elevation ladder. See [shape-and-elevation](../foundations/shape-and-
 
 | Token | Dark | Light | Role |
 |---|---|---|---|
-| `--bg` | `#09090b` | `#ffffff` | zinc-950 - the page |
+| `--bg` | `#09090c` | `#ffffff` | Ink - the page |
 | `--bg-2` | `#0b0b0d` | `#f4f4f5` | insets darker than a card |
 | `--surface-1` | `#101013` | `#ffffff` | cards, panels |
 | `--surface-2` | `#17171a` | `#fafafa` | headers, insets |
@@ -60,7 +60,7 @@ Settings > Appearance > Accent swaps `--accent`, `--accent-2` and `--accent-fg` 
 
 | Token | Dark | Light | Role |
 |---|---|---|---|
-| `--brand` | `#3fb950` | `#238636` |  |
+| `--brand` | `#ffd58a` | `#8a5a00` |  |
 
 ## Status - reserved, never chrome
 

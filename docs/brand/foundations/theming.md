@@ -39,7 +39,7 @@ is the entire reason the option exists.
 
 See [CHECKLIST.md § 5](../CHECKLIST.md#5-theming-and-modes).
 
-## What Bothy decided, and why
+## What BothyBox decided, and why
 
 - **Three choices, two palettes.** `dark` is the default; `light` and `system`
   are available; `system` is resolved through `matchMedia` and re-resolved on
