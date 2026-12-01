@@ -189,7 +189,7 @@ bothy update --to v2026.12.0  a specific stable release (older than this binary 
 bothy update --this-release   skip GitHub: re-apply the release THIS binary belongs to (old behaviour)
 ```
 
-*Discovery.* `GET https://api.github.com/repos/YehudaBriskman/Bothy/releases?per_page=30`, unauthenticated.
+*Discovery.* `GET https://api.github.com/repos/BothyBox/bothy/releases?per_page=30`, unauthenticated.
 Drafts, prereleases and tags that are not strict CalVer (`vYYYY.M.N`, month 1-12; `v2026.11.1-rc1` and
 `v2026.11.01` are not versions) are ignored; the **highest** version wins, not the newest-created. Same version: the
 binary is up to date and `update` falls through to the old same-version stack re-apply. A latest older than the
@@ -258,7 +258,7 @@ What an attacker can and cannot do:
 Decision on a pinned signing mechanism: **not now, and nothing invented.** The first hop is TLS plus the GitHub
 attestation, exactly as install already states (Q2). Two real options exist for later, both built on infrastructure
 that already exists: (1) embed Sigstore verification (the `sigstore-go` library, with the trusted root and the
-expected workflow identity `YehudaBriskman/Bothy`'s `release.yml` compiled in) so the check no longer needs `gh`;
+expected workflow identity `BothyBox/bothy`'s `release.yml` compiled in) so the check no longer needs `gh`;
 the verifier already sits behind `checkAttestation`; (2) a project-held offline signing key (minisign/cosign key
 pair) whose **public** key is compiled into every binary, so a release is trusted if signed by a key that is not
 GitHub's. (2) would defeat the "GitHub is compromised" row above; it costs a key to guard and rotate. Until one is
@@ -489,7 +489,7 @@ First release cut with the fixed pipeline. The proof ran the **unmodified defaul
 `linux/amd64` binary and the proof script; the guest runs plain `bothy install` / `update` / `uninstall` with **no
 `--manifest`, no `--checksums`, no edited file, no fake release server, no registry mirror**, a guest with only
 `docker.io` 29.1.3 + compose 2.40.3, no `gh`, no docker login. The binary finds the release itself:
-`installBase = https://github.com/YehudaBriskman/Bothy/releases/download` (`cli/internal/cli/install_cmd.go`) plus
+`installBase = https://github.com/BothyBox/bothy/releases/download` (`cli/internal/cli/install_cmd.go`) plus
 `/v<its own version>/release-manifest.json` and `/checksums.txt`. The pinned version is the binary's own, so the stock
 path needs no override (the repository is public; an anonymous `curl` of the asset answers 200). The real manifest sits in
 the guest only so the proof can read the expected digests; it is never passed to bothy. Host checks before the guest
@@ -504,9 +504,9 @@ the two forced failures) pass a derived manifest, because there is no other way 
 | defect 1 (checksums line) | `checksums.txt` of v2026.11.2 has the `release-manifest.json` line: "manifest: release-manifest.json sha256 a22e8954f962 matches checksums.txt" | proven fixed |
 | defect 2 (`tag`/`pinned_in`) | the real manifest parses in the released binary | proven fixed |
 | `bothy install --dry-run`, no flags | rc 0, plan printed, nothing created | proven |
-| attestation, guest **without gh** | `attestation: SKIPPED. gh is not installed. The sha256 checks still ran.` plus the exact `gh attestation verify checksums.txt --repo YehudaBriskman/Bothy` command; install continues | proven (skip, not fail) |
+| attestation, guest **without gh** | `attestation: SKIPPED. gh is not installed. The sha256 checks still ran.` plus the exact `gh attestation verify checksums.txt --repo BothyBox/bothy` command; install continues | proven (skip, not fail) |
 | `--require-attestation`, guest without gh | rc 1, `bothy: attestation: gh is not installed, and --require-attestation is set. Verify it yourself with: ...`; nothing created | proven |
-| attestation, **authenticated gh** | verified on the HOST only: the same released binary, `install --dry-run` with a temp HOME, the host's gh 2.96 config, and a `docker` shim that refuses (no docker touched, nothing created): `attestation: verified by gh (checksums.txt is attested by YehudaBriskman/Bothy)`. **Not proven in a guest**: that needs a logged-in gh there, and no token was copied into a VM | proven on host / **unproven in guest** |
+| attestation, **authenticated gh** | verified on the HOST only: the same released binary, `install --dry-run` with a temp HOME, the host's gh 2.96 config, and a `docker` shim that refuses (no docker touched, nothing created): `attestation: verified by gh (checksums.txt is attested by BothyBox/bothy)`. **Not proven in a guest**: that needs a logged-in gh there, and no token was copied into a VM | proven on host / **unproven in guest** |
 | `install` (stock) | 38.7 s, 24.3 s (pass 1, pass 2); pulls web 4.4-10.9 s, files 4.4 s, Traefik 5.7-6.5 s, `compose up --wait` ~16 s | proven |
 | bytes through the edge | `/` sha-equals `index.html` read from the image by digest; `/version.json` = `930bf6287928...` the manifest commit; three images at the manifest digests; containers created from digest refs | proven |
 | re-run | 0.9 s, "nothing to do", key kept | proven |

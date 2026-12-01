@@ -97,7 +97,7 @@ Please report privately, **not** as a public issue.
 
 Use **GitHub private security advisories** on this repository:
 **Security → Advisories → Report a vulnerability**
-(<https://github.com/YehudaBriskman/Bothy/security/advisories/new>).
+(<https://github.com/BothyBox/bothy/security/advisories/new>).
 
 Include:
 

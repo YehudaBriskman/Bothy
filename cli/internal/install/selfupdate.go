@@ -22,7 +22,7 @@ import (
 )
 
 // Packager is stamped by a distributor's build
-// (-ldflags "-X github.com/YehudaBriskman/Bothy/cli/internal/install.Packager=deb").
+// (-ldflags "-X github.com/BothyBox/bothy/cli/internal/install.Packager=deb").
 // Non-empty means a package manager owns this binary: `bothy update` still
 // reports whether a newer release exists (--check) but never replaces the
 // binary itself, and says to use that package manager. Empty for the release

@@ -165,7 +165,7 @@ browser ── /-/api/updates/* (exact Path, sso-viewer | sso-operator) ──�
 
 ## 6. Our own code, and updating Bothy itself without breaking it
 
-- **Source of trust:** release tags on `YehudaBriskman/Bothy` that CI marked green (optionally `git verify-tag`), never an arbitrary SHA.
+- **Source of trust:** release tags on `BothyBox/bothy` that CI marked green (optionally `git verify-tag`), never an arbitrary SHA.
   - This needs a release habit: `VERSION` plus `just release`. Today there is one tag (`v2026.8.1`) and `main` is 98 commits past it.
   - Also needed: publishing the tag, and a CHANGELOG entry the plan can link to.
 - **The flow:**

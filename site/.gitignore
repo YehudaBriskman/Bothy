@@ -1,7 +1,0 @@
-node_modules
-dist
-dist-prerender
-*.tsbuildinfo
-.vite
-.check-sky
-.screenshots

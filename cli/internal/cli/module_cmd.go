@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/install"
+	"github.com/BothyBox/bothy/cli/internal/install"
 )
 
 // `bothy module add|remove|rollback` and the local `module list` change or read

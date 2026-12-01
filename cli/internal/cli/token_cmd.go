@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/tokens"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/tokens"
 )
 
 // `bothy token create|list|revoke` is HOST-ONLY (decision D43): it writes the token file on this

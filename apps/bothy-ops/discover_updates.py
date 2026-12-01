@@ -83,7 +83,7 @@ sys.path.insert(0, HERE)
 import updates  # noqa: E402  (the catalog parser bothy-ops uses - one definition of valid)
 
 DOC_VERSION = 1
-UA = "bothy-updates-discover/1 (+https://github.com/YehudaBriskman/Bothy)"
+UA = "bothy-updates-discover/1 (+https://github.com/BothyBox/bothy)"
 TIMEOUT = 20
 MAX_BODY = 16 * 1024 * 1024           # the prometheus-community index is ~6.4 MB
 MAX_TAG_PAGES = 50

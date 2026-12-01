@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/api"
-	"github.com/YehudaBriskman/Bothy/cli/internal/catalog"
-	"github.com/YehudaBriskman/Bothy/cli/internal/testkit"
+	"github.com/BothyBox/bothy/cli/internal/api"
+	"github.com/BothyBox/bothy/cli/internal/catalog"
+	"github.com/BothyBox/bothy/cli/internal/testkit"
 )
 
 func newClient(t *testing.T, s *testkit.Server, version string) *api.Client {

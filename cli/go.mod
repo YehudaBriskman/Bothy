@@ -1,4 +1,4 @@
-module github.com/YehudaBriskman/Bothy/cli
+module github.com/BothyBox/bothy/cli
 
 go 1.27
 

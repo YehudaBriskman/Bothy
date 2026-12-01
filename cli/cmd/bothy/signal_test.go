@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/testkit"
+	"github.com/BothyBox/bothy/cli/internal/testkit"
 )
 
 // Ctrl-C while a call is parked on the box ends the process promptly, with a

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/api"
+	"github.com/BothyBox/bothy/cli/internal/api"
 )
 
 // Decode parses data keeping numbers as their JSON text.

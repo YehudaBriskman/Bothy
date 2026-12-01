@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/YehudaBriskman/Bothy/cli/internal/cli"
+	"github.com/BothyBox/bothy/cli/internal/cli"
 )
 
 // version and commit are stamped at build time by scripts/build-cli.sh:
