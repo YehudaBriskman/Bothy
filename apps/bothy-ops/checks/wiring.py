@@ -263,19 +263,22 @@ for name, r in routers.items():
            f"{name}: middlewares strip, deidentify, {ROLE_MW[role]}, sso-errors")
     ok(r["service"] == "bothy-ops" and r.get("entryPoints") == ["web"], f"{name}: service bothy-ops on web")
 mws = edge.get("middlewares", {})
-ok(not ({"sso-viewer", "sso-editor", "sso-operator", "sso-errors"} & set(mws)),
+ok(not ({"sso-viewer", "sso-editor", "sso-operator", "sso-admin", "sso-errors"} & set(mws)),
    "no gate is redefined here")
 gates = yaml.safe_load(open(os.path.join(edge_dir, "bothy-gates.yml"), encoding="utf-8"))["http"]["middlewares"]
-ok(set(gates) == {"sso-viewer", "sso-editor", "sso-operator"},
-   f"bothy-gates.yml defines exactly the three gates: {sorted(gates)}")
-for role in ("viewer", "editor", "operator"):
+# sso-admin (2026-12) is defined ahead of its first router: the lock-policy
+# switches will sit behind it. Until then it is referenced by nothing, which is
+# safe only because oauth2-proxy fails closed and the gate is never borrowed.
+ok(set(gates) == {"sso-viewer", "sso-editor", "sso-operator", "sso-admin"},
+   f"bothy-gates.yml defines exactly the four gates: {sorted(gates)}")
+for role in ("viewer", "editor", "operator", "admin"):
     ok(gates.get(f"sso-{role}", {}).get("forwardAuth", {}).get("address", "").endswith(f"allowed_groups={role}"),
        f"sso-{role} asks oauth2-proxy for group {role}")
 others = {}
 for fn in sorted(os.listdir(edge_dir)):
     if fn.endswith(".yml") and fn != "bothy-gates.yml":
         others[fn] = open(os.path.join(edge_dir, fn), encoding="utf-8").read()
-for mw in ("sso-viewer", "sso-editor", "sso-operator"):
+for mw in ("sso-viewer", "sso-editor", "sso-operator", "sso-admin"):
     defs = [fn for fn, src in others.items() if re.search(rf"^\s{{4}}{mw}:\s*$", src, re.M)]
     ok(not defs, f"{mw} is defined ONLY in bothy-gates.yml (also in: {defs or 'nowhere'})")
 ok(re.search(r"^\s{4}sso-errors:\s*$", others.get("auth.yml", ""), re.M) is not None,

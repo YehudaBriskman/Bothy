@@ -44,7 +44,7 @@ export const SECTIONS: readonly SettingsSection[] = [
   { id: 'placement', title: 'Services & placement', group: 'data', icon: 'waypoints',
     lede: 'Where each system is shown on the Overview, from apps/bothy-collector/placement.yml.' },
   { id: 'users', title: 'Users & roles', group: 'access', icon: 'users', needs: 'operator',
-    lede: 'Every account in the devbox realm, and which of the four roles it holds.' },
+    lede: 'Every account in the devbox realm, and which of the five roles it holds.' },
   { id: 'credentials', title: 'Credentials', group: 'access', icon: 'key', needs: 'operator',
     lede: 'Every credential on the box: what it is for, where it lives, how old it is, how to rotate it. Never a value.' },
   { id: 'cluster', title: 'Cluster', group: 'operations', icon: 'ship',
@@ -75,7 +75,7 @@ export interface SettingsBlockDef {
 export const BLOCKS: readonly SettingsBlockDef[] = [
   // profile
   { id: 'account', section: 'profile', title: 'Your account', description: 'Username, email and the durable subject id, from the session.', keywords: 'identity email username who am i' },
-  { id: 'roles', section: 'profile', title: 'What you may do', description: 'The four roles and which of them your token carries.', keywords: 'viewer editor operator shell permissions groups' },
+  { id: 'roles', section: 'profile', title: 'What you may do', description: 'The five roles and which of them your token carries.', keywords: 'viewer editor operator admin shell permissions groups' },
   { id: 'session', section: 'profile', title: 'Session', description: 'Where the session is issued, carried and enforced - and signing out.', keywords: 'sign out logout keycloak oauth2-proxy cookie password change' },
   // appearance
   { id: 'theme', section: 'appearance', title: 'Theme', description: 'Dark, light, system, or one of the named palettes.', keywords: 'dark mode light mode colour color palette' },
@@ -100,7 +100,7 @@ export const BLOCKS: readonly SettingsBlockDef[] = [
   { id: 'placement-edit', section: 'placement', title: 'Changing a rule', description: 'Where placement is edited, and who may.', keywords: 'edit placement editor role' },
   // users
   { id: 'user-list', section: 'users', title: 'Users', description: 'Accounts in the devbox realm with their roles, password age and sessions.', keywords: 'accounts keycloak members people' },
-  { id: 'role-ladder', section: 'users', title: 'Roles', description: 'What each of the four roles gates at the edge.', keywords: 'viewer editor operator shell permissions' },
+  { id: 'role-ladder', section: 'users', title: 'Roles', description: 'What each of the five roles gates at the edge.', keywords: 'viewer editor operator admin shell permissions' },
   { id: 'user-changes', section: 'users', title: 'Changing users and roles', description: 'Where accounts, roles and passwords are changed today.', keywords: 'add user grant role reset password keycloak console' },
   // credentials
   { id: 'env-keys', section: 'credentials', title: 'Keys in .env', description: 'Every credential key, whether it is set, what reads it and how to rotate it.', keywords: 'passwords secrets environment variables rotate' },

@@ -239,12 +239,14 @@ services:
       #   transport is WireGuard either way. Revisit if anything here is ever
       #   reachable off the tailnet.
       #
-      # * The four roles are flat and deliberately NON-composite. 'shell' grants
+      # * The five roles are flat and deliberately NON-composite. 'shell' grants
       #   an arbitrary terminal, so it must never be reachable by holding one of
-      #   the other three - composites are how that happens by accident.
+      #   the others - composites are how that happens by accident. That holds
+      #   for 'admin' too (2026-12): it sits above 'operator' but does not
+      #   contain it; keycloak-init grants both.
       #
       # * There is deliberately no defaultRole block, so Keycloak builds
-      #   default-roles-devbox from its own built-ins and none of the four is in
+      #   default-roles-devbox from its own built-ins and none of the five is in
       #   it: a new user lands with zero capability and is granted roles
       #   explicitly. Do not hand-write that block - Keycloak's built-in role
       #   descriptions contain dollar-brace i18n placeholders, and every
@@ -434,12 +436,28 @@ services:
         # set-password sits inside the create branch above.
         #
         # `shell` is DELIBERATELY NOT GRANTED. realm-devbox.json explains that
-        # the four roles are non-composite precisely so an arbitrary terminal
+        # the roles are non-composite precisely so an arbitrary terminal
         # cannot be reached by holding another one, and seeding it would undo
         # that in the one place nobody would look.
+        #
+        # `admin` (2026-12) is CREATED HERE as well as declared in the realm
+        # file, because the import is first-boot only: on a box installed before
+        # the role existed, `add-roles --rolename admin` would fail on a missing
+        # role and `set -e` would abort the seeding. `get roles/admin` is the
+        # existence test, so re-running is a no-op. It is granted alongside
+        # operator rather than containing it - see realm-devbox.json - and it
+        # will gate the lock policy for config editing (docs/guide/roles.md).
+        if /opt/keycloak/bin/kcadm.sh get roles/admin -r devbox >/dev/null 2>&1; then
+          echo "devbox realm: role admin already exists"
+        else
+          /opt/keycloak/bin/kcadm.sh create roles -r devbox -s name=admin \
+            -s composite=false \
+            -s 'description=Above operator: will gate the lock policy for config editing, where turning off the socket-acl or boundary lock is equivalent to root on the host. Flat - the seed grants operator alongside it.'
+          echo "devbox realm: role admin created"
+        fi
         /opt/keycloak/bin/kcadm.sh add-roles -r devbox --uusername "$$WHO" \
-          --rolename viewer --rolename editor --rolename operator
-        echo "devbox realm: $$WHO holds viewer, editor, operator (never shell)"
+          --rolename viewer --rolename editor --rolename operator --rolename admin
+        echo "devbox realm: $$WHO holds viewer, editor, operator, admin (never shell)"
     deploy:
       resources:
         limits:

@@ -9,7 +9,7 @@ through the request parsing, the CSRF gate and the allow-lists a browser reaches
 
 ── what it asserts ─────────────────────────────────────────────────────────
 
-  users        the allow-listed shape; the four roles split from Keycloak's own;
+  users        the allow-listed shape; the five roles split from Keycloak's own;
                credential secretData/credentialData never copied; a user id that
                is not a UUID is never put in a URL; the client secret appears in
                no response, no audit line, and no request except the token POST
@@ -117,8 +117,10 @@ class FakeKC(BaseHTTPRequestHandler):
                 {"id": "../../clients", "username": "traversal"},
             ])
         if p == f"/admin/realms/devbox/users/{U1}/role-mappings/realm":
-            return self._json(200, [{"name": "viewer"}, {"name": "editor"}, {"name": "operator"},
-                                    {"name": "default-roles-devbox"}])
+            # admin is listed BEFORE operator on purpose: the split must come back
+            # in ladder order, not in the order Keycloak happened to answer.
+            return self._json(200, [{"name": "viewer"}, {"name": "editor"}, {"name": "admin"},
+                                    {"name": "operator"}, {"name": "default-roles-devbox"}])
         if p == f"/admin/realms/devbox/users/{U2}/role-mappings/realm":
             return self._json(200, [{"name": "viewer"}])
         if p.endswith("/credentials"):
@@ -176,8 +178,8 @@ d = users.get("devssh", {})
 ok(set(d) == {"id", "username", "email", "enabled", "emailVerified", "createdAt", "requiredActions", "roles",
               "otherRoles", "credentials", "passwordSetAt", "otp", "sessions", "lastSeenAt"},
    f"exactly the allow-listed fields: {sorted(d)}")
-ok(d.get("roles") == ["viewer", "editor", "operator"] and d.get("otherRoles") == ["default-roles-devbox"],
-   "the four roles are split from Keycloak's own")
+ok(d.get("roles") == ["viewer", "editor", "operator", "admin"] and d.get("otherRoles") == ["default-roles-devbox"],
+   "the five roles are split from Keycloak's own, in ladder order")
 ok(d.get("otp") is True and d.get("sessions") == 1
    and d.get("passwordSetAt") == time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(1_757_000_000)),
    "password age, OTP and sessions are read")

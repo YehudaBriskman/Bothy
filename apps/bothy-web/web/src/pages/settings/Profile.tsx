@@ -35,7 +35,7 @@ function SignedOut() {
   return (
     <div className="set-empty">
       <p>
-        Nothing here knows who you are yet. Signing in returns you to this page, which will then say which of the four
+        Nothing here knows who you are yet. Signing in returns you to this page, which will then say which of the five
         roles your account holds and what each one permits.
       </p>
       <a className={buttonClass({ variant: 'primary', size: 'sm' })} href={signInHref()}>
@@ -46,7 +46,7 @@ function SignedOut() {
 }
 
 function Account({ me }: { me: Me }) {
-  // Everything the token carries that is not one of the four realm roles is
+  // Everything the token carries that is not one of the five realm roles is
   // Keycloak's own bookkeeping - noise most days, exactly what you want on the day
   // a token looks wrong. Shown quietly, and never as a role.
   const other = me.groups.filter((g) => !(ROLES as readonly string[]).includes(g));

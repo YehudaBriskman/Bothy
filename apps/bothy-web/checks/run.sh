@@ -409,6 +409,17 @@ cp "$HERE/inbox.mjs" "$OUT/"
 node "$OUT/inbox.mjs"
 
 echo
+echo "── which roles a token carries, and who is an admin ────"
+# lib/me.ts imports nothing; `--types vite/client` for the same reason as
+# actions.ts above (fetchMe reads import.meta.env.DEV). The checks never fetch.
+(cd "$WEB" && npx tsc src/lib/me.ts --ignoreConfig \
+  --module esnext --target es2022 --moduleResolution bundler \
+  --types vite/client --outDir "$OUT" >/dev/null)
+mv "$OUT/me.js" "$OUT/me-mod.mjs"
+cp "$HERE/roles.mjs" "$OUT/"
+node "$OUT/roles.mjs"
+
+echo
 echo "── a brand asset is small, vector, and follows the theme ─"
 # Reads web/public directly, so it needs no build. The logo that prompted this
 # was 1467 KB of baked bitmap in an SVG wrapper, and half of it was hard white -

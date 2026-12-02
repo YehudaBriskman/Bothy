@@ -127,10 +127,12 @@ Four surfaces, all of them at `http://<node-ip>/`, and the stack underneath them
 | **BothyBox Files** (`/files`) | Four named roots - this repository, your notes, your projects, your home - rendered, searchable, with git history and diffs, and editable where the root allows it. |
 | **BothyBox Config** (`/settings`) | A form that changes one **declared** field in a compose file without destroying the file; plus who the session says you are, which roles you hold, and the theme picker. |
 
-**Roles.** Four of them - `viewer`, `editor`, `operator` and `shell` - flat and
-deliberately non-composite, because `shell` means an arbitrary terminal and must
-never be reachable by holding one of the other three. Nine routers carry a role
-requirement today; everything else on the box is protected by the tailnet plus,
+**Roles.** Five of them - `viewer`, `editor`, `operator`, `admin` and `shell` -
+flat and deliberately non-composite, because `shell` means an arbitrary terminal
+and must never be reachable by holding one of the others. `admin` sits above
+`operator` and will gate the lock policy for config editing. The
+[Architecture](#architecture) section counts the routers each role gates (a
+checked table, not a sentence); everything else on the box is protected by the tailnet plus,
 where a service has one, its own login on a shared dev credential. **"SSO is
 running" does not mean "this is behind SSO"** - see [Roles](docs/guide/roles.md).
 
@@ -337,6 +339,11 @@ silently; this README has twice described services that had already been deleted
 | `viewer` | 24 |
 | `editor` | 3 |
 | `operator` | 23 |
+| `admin` | 0 |
+
+`admin` is gated by nothing yet: it is the role above `operator` that will gate
+the lock policy for config editing, where turning off the `socket-acl` or
+`boundary` lock is equivalent to root on the host.
 
 `bothy-ops.yml` is **generated** - `scripts/gen-ops-wiring.py` renders one exact
 `Path()` router per action in `apps/bothy-ops/catalog.toml` - so a hand-written
@@ -344,7 +351,7 @@ list of its routers here was never going to hold for long.
 [`SECURITY.md` § 1](SECURITY.md#1-sso-enforces-on-the-tiers-that-change-things-and-nowhere-else-yet)
 carries the same two tables with what every row gates.
 
-`sso-viewer`, `sso-editor` and `sso-operator` are all defined in
+`sso-viewer`, `sso-editor`, `sso-operator` and `sso-admin` are all defined in
 `edge/dynamic/bothy-gates.yml` and in no router file, so deleting one tier's file
 cannot ungate another's. `auth.yml` defines only `sso` and `sso-errors`, and bare
 `sso` is attached to **no router at all**: defining a middleware is not attaching
