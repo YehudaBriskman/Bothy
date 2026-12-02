@@ -306,3 +306,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ov-ql-item { transition: none; }
 }
+
+.ov-attn-all { margin-inline-start: auto; font-size: var(--fs-2xs); line-height: var(--lh-2xs); font-weight: var(--fw-medium); text-transform: none; letter-spacing: normal; color: var(--fg-muted); }
+.ov-attn-all:hover { color: var(--fg); }

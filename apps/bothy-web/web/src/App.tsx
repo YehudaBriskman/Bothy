@@ -6,6 +6,7 @@ import { ServiceDetail } from './pages/ServiceDetail';
 import { ProjectDetail } from './pages/ProjectDetail';
 import { Ports, Routes as RoutesPage } from './pages/Access';
 import { Topology } from './pages/Topology';
+import { Inbox } from './pages/Inbox';
 import { settingsRoutes } from './pages/settings/routes';
 import { Files } from './pages/files/Files';
 import { Reader } from './pages/files/Reader';
@@ -32,6 +33,7 @@ export function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Overview />} />
+        <Route path="inbox" element={<Inbox />} />
 
         {/* The section shell renders the left nav and an <Outlet>; everything
             under it is a child route so the nav never unmounts. */}

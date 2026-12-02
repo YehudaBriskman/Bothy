@@ -312,6 +312,9 @@ function AttentionStrip({ attention }: { attention: PortalNode[] }) {
         <SizedIcon icon={AlertTriangle} size="sm" />
         Needs attention
         <span className="ov-attn-n">{attention.length}</span>
+        {/* The services that are down, here; every notice, with read and
+            dismiss, in the Inbox the bell opens. */}
+        <Link to="/inbox" className="ov-attn-all">All notifications</Link>
       </h2>
       <div className="ov-attn-list">
         {attention.map((n) => (

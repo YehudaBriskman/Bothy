@@ -36,18 +36,15 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { usePortal, needsAttention, healthOf, expectedUp } from '../../lib/data';
+import { usePortal, healthOf, expectedUp } from '../../lib/data';
 import { useDataPrefs, useLayout } from '../../lib/usePrefs';
 import { togglePrimary, type ControlCard } from '../../lib/prefs';
 import { useOperator } from '../../lib/session';
-import { fetchUpdates } from '../../lib/updates';
-import { fetchAudit, fetchBackups } from '../../lib/admin';
-import { KUBE_NAMESPACES } from '../../lib/kube-actions';
+import { fetchAudit } from '../../lib/admin';
 import { Skeleton, firstPoll } from '../../components/states';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { usePolled } from '../../components/control-home/usePolled';
-import { loadCluster, loadEdge } from '../../components/control-home/sources';
 import { HealthStrip, type Tile } from '../../components/control-home/HealthStrip';
 import { AttentionList } from '../../components/control-home/AttentionList';
 import { QuickLinks } from '../../components/control-home/QuickLinks';
@@ -55,11 +52,9 @@ import { ClusterCard } from '../../components/control-home/ClusterCard';
 import { EdgeCard } from '../../components/control-home/EdgeCard';
 import { ActivityCard } from '../../components/control-home/ActivityCard';
 import { ServiceGroups } from '../../components/control-home/ServiceGroups';
-import {
-  attentionList, backupSummary, emptyNamespaces, fmtAge, gatesFor, portCollisions, routeCounts, updatesSummary,
-  type RouteProblem,
-} from './home';
+import { fmtAge, routeCounts } from './home';
 import './controlHome.css';
+import { useAttention } from '../../lib/attention';
 import { Loader } from '../../components/ui/Loader';
 
 /** The audited reads: never more often than this, whatever the poll interval. */
@@ -70,7 +65,7 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-dig
 export function ControlHome() {
   const { data, refresh } = usePortal();
   const [prefs] = useDataPrefs();
-  const { me, loading: sessionLoading } = useOperator();
+  const { me } = useOperator();
   // The card this reader watches, chosen here and kept per browser - the same
   // preference and the same hook as the Overview's primary tile. The three
   // glance cards are one shape by construction, which is what makes them
@@ -80,15 +75,14 @@ export function ControlHome() {
     on: layout.primaryCard === id,
     onPick: () => setLayout({ ...layout, primaryCard: togglePrimary(layout.primaryCard, id) }),
   });
-  const gates = gatesFor(me?.roles ?? null, sessionLoading);
-  const [tick, setTick] = useState(0);
-
-  const pollMs = prefs.pollSeconds * 1000;
-  const auditedMs = Math.max(pollMs, AUDITED_MIN_MS);
-  const cluster = usePolled(loadCluster, { enabled: true, everyMs: pollMs, tick });
-  const edge = usePolled(loadEdge, { enabled: true, everyMs: pollMs, tick });
-  const updates = usePolled(fetchUpdates, { enabled: gates.updates, everyMs: auditedMs, tick });
-  const backups = usePolled(fetchBackups, { enabled: gates.backups, everyMs: auditedMs, tick });
+  // The sources and the findings are app-wide now (lib/attention.tsx): the bell
+  // in the top bar counts the same list, so it is computed once, there. This page
+  // adds only the audit read, which nothing else shows.
+  const {
+    gates, cluster, edge, updates, backups, attentionNodes, routeProblems,
+    updatesSummary: us, backupSummary: bs, items, degraded, pending, now: attNow, tick, refreshAll,
+  } = useAttention();
+  const auditedMs = Math.max(prefs.pollSeconds * 1000, AUDITED_MIN_MS);
   const audit = usePolled((s) => fetchAudit({ limit: 5 }, s), { enabled: gates.audit, everyMs: auditedMs, tick });
 
   // Refresh in progress: from the click until the portal poll AND every card's
@@ -103,53 +97,14 @@ export function ControlHome() {
     setAsked(true);
     setPortalBusy(true);
     void refresh().finally(() => setPortalBusy(false));
-    setTick((t) => t + 1);
+    refreshAll();
   };
 
-  const now = Math.max(data.at, cluster.at, edge.at, updates.at) || Date.now();
+  const now = attNow;
 
   // ── derived ──────────────────────────────────────────────────────────────
   const counts = useMemo(() => healthOf(data.nodes.filter((n) => !n.hidden)), [data.nodes]);
-  const attentionNodes = useMemo(() => needsAttention(data.nodes), [data.nodes]);
-
-  const routeProblems = useMemo<RouteProblem[]>(() => {
-    const out: RouteProblem[] = [];
-    for (const r of data.routers) if (r.status && r.status !== 'enabled') out.push({ router: r.name, state: 'disabled', status: r.status });
-    // Orphan routes, scoped exactly as needsAttention scopes them: a route whose
-    // whole system is switched off is that system being off, not a fault.
-    for (const n of attentionNodes) {
-      if (n.kind !== 'orphan-route' || !n.route) continue;
-      if (out.some((p) => p.router === n.route!.router)) continue;
-      out.push({ router: n.route.router, state: n.route.provider === 'file' ? 'unknown' : 'no-container' });
-    }
-    return out;
-  }, [data.routers, attentionNodes]);
   const rc = routeCounts(data.routers, routeProblems);
-
-  const us = updates.data ? updatesSummary(updates.data.components) : null;
-  const bs = backups.data ? backupSummary(backups.data, now) : null;
-
-  const items = useMemo(() => attentionList({
-    down: attentionNodes.filter((n) => n.status === 'down').map((n) => ({ id: n.id, name: n.name, groupTitle: n.groupTitle || n.group })),
-    routes: routeProblems,
-    collisions: portCollisions(data.ports),
-    cluster: cluster.data ? {
-      reporting: cluster.data.reporting,
-      nodeReady: cluster.data.nodeReady,
-      node: cluster.data.node,
-      emptyNamespaces: emptyNamespaces(KUBE_NAMESPACES, cluster.data.podsByNs, cluster.data.namespaces),
-    } : null,
-    updates: us?.facts ?? null,
-    backups: bs?.facts ?? null,
-  }), [attentionNodes, routeProblems, data.ports, cluster.data, us, bs]);
-
-  const degraded = [
-    ...new Set(data.errors.map((e) => e.src.split(' ')[0])),
-    ...(cluster.state === 'error' ? ['Cluster metrics'] : []),
-    ...(updates.state === 'error' ? ['Updates'] : []),
-    ...(backups.state === 'error' ? ['Backups'] : []),
-  ];
-  const pending = [cluster, updates, backups].some((s) => s.state === 'loading');
 
   // ── the health strip ─────────────────────────────────────────────────────
   const expected = expectedUp(counts);

@@ -13,6 +13,7 @@ of a real box publishes its project names, its file names and its owner's login.
 
 CHROME names the browser to use; without it, the newest one in Playwright's own cache.
 """
+import hashlib
 import json
 import math
 import mimetypes
@@ -36,7 +37,9 @@ def container(project, service, base, image, port=None, up=True, health=True):
     name = f"{project}-{service}" if project != service else service
     status = ("Up 6 days" + (" (healthy)" if health else "")) if up else "Exited (0) 2 days ago"
     return {
-        "Id": f"{abs(hash(name)):064x}"[:64],
+        # The console keys a container by the first 12 characters of its Id, so they must differ. A zero-padded
+        # hash() made them all `000000000000`: one invented fault then flagged every card on the page.
+        "Id": hashlib.sha256(name.encode()).hexdigest(),
         "Names": [f"/{name}"],
         "Image": image,
         "ImageID": "sha256:" + "0" * 64,

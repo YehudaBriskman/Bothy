@@ -43,6 +43,11 @@ export function AttentionList({
 
   return (
     <Card id="ch-att" title="Needs attention" icon={BellRing} meta={meta} className="ch-att">
+      {/* The same findings the bell counts. Read and dismiss live in the Inbox;
+          this card stays the place to ACT, with the restart verbs inline. */}
+      <p className="ch-att-inbox">
+        <Link to="/inbox?show=all">All notifications</Link>
+      </p>
       {degraded.length > 0 && (
         <p className="ch-degraded">
           <Icon icon={AlertTriangle} size="sm" />
