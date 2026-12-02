@@ -28,11 +28,11 @@ them as "the policy is unknown" and refuse, never as "no policy".
 from __future__ import annotations
 
 import errno
-import http.client
 import json
 import os
 import socket
 import stat
+import time
 from urllib.parse import urlencode
 
 __all__ = ["get_value", "list_values", "default_socket_path", "SettingsClientError",
@@ -82,21 +82,6 @@ def default_socket_path() -> str:
     return os.path.join(root, "bothy", "settings", "run", "settings.sock")
 
 
-class _UnixConnection(http.client.HTTPConnection):
-    def __init__(self, path: str, timeout: float):
-        super().__init__("localhost", timeout=timeout)
-        self._path = path
-
-    def connect(self) -> None:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(self.timeout)
-        try:
-            s.connect(self._path)
-        except BaseException:
-            s.close()
-            raise
-        self.sock = s
-
 
 def _check_path(path: str) -> None:
     """Refuse a socket we do not own before talking to it: the answer is trusted
@@ -115,15 +100,34 @@ def _check_path(path: str) -> None:
         raise PermissionRefused(f"{path} is owned by uid {st.st_uid}, not this uid ({os.getuid()})")
 
 
-def _get(path_and_query: str, socket_path: str | None, timeout: float) -> dict:
-    sp = socket_path or default_socket_path()
-    _check_path(sp)
-    conn = _UnixConnection(sp, timeout)
+
+def _exchange(sp: str, request: bytes, timeout: float) -> bytes:
+    """Connect, send, read to EOF. `timeout` is a DEADLINE for the whole call, not
+    per read: a server that drips one byte a second cannot keep a guard waiting."""
+    deadline = time.monotonic() + timeout
+
+    def remaining() -> float:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise Timeout(f"bothy-settings did not answer within {timeout}s")
+        return left
+
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         try:
-            conn.request("GET", path_and_query, headers={"Accept": "application/json"})
-            r = conn.getresponse()
-            raw = r.read(MAX_ANSWER + 1)
+            s.settimeout(remaining())
+            s.connect(sp)
+            s.settimeout(remaining())
+            s.sendall(request)
+            buf = b""
+            while True:
+                s.settimeout(remaining())
+                chunk = s.recv(65536)
+                if not chunk:
+                    return buf
+                buf += chunk
+                if len(buf) > MAX_ANSWER:
+                    raise ProtocolError("answer too large")
         except (socket.timeout, TimeoutError):
             raise Timeout(f"bothy-settings did not answer within {timeout}s") from None
         except FileNotFoundError:
@@ -132,47 +136,87 @@ def _get(path_and_query: str, socket_path: str | None, timeout: float) -> dict:
             raise PermissionRefused(f"permission denied connecting to {sp}") from None
         except ConnectionRefusedError:
             raise ServiceNotRunning(f"nothing is listening on {sp}: is bothy-settings running?") from None
-        except (http.client.HTTPException, ConnectionError) as e:
-            # The service closes a refused peer's connection after its 403; a
-            # reset here with no answer is treated the same way: not ours to read.
+        except ConnectionError as e:
             raise ProtocolError(f"no usable answer from {sp}: {type(e).__name__}") from None
         except OSError as e:
             if e.errno == errno.EACCES:
                 raise PermissionRefused(f"permission denied connecting to {sp}") from None
             raise ServiceNotRunning(f"cannot connect to {sp}: {e.strerror}") from None
     finally:
-        conn.close()
-    if len(raw) > MAX_ANSWER:
-        raise ProtocolError("answer too large")
+        s.close()
+
+
+def _parse(raw: bytes) -> tuple[int, dict]:
+    """(status, JSON object) from an HTTP/1.x answer, or ProtocolError."""
+    head, sep, body = raw.partition(b"\r\n\r\n")
+    if not sep:
+        raise ProtocolError("answer has no HTTP header block")
+    lines = head.split(b"\r\n")
+    parts = lines[0].split(b" ", 2)
+    if len(parts) < 2 or not parts[0].startswith(b"HTTP/1.") or not parts[1].isdigit():
+        raise ProtocolError("answer has no HTTP status line")
+    status = int(parts[1])
+    for ln in lines[1:]:
+        name, _, val = ln.partition(b":")
+        if name.strip().lower() == b"content-length":
+            try:
+                if int(val.strip()) != len(body):
+                    raise ProtocolError("answer is truncated (Content-Length)")
+            except ValueError:
+                raise ProtocolError("answer has a bad Content-Length") from None
     try:
-        doc = json.loads(raw)
+        doc = json.loads(body)
     except (json.JSONDecodeError, UnicodeDecodeError):
-        raise ProtocolError(f"answer is not JSON (HTTP {r.status})") from None
+        raise ProtocolError(f"answer is not JSON (HTTP {status})") from None
     if not isinstance(doc, dict):
         raise ProtocolError("answer is not a JSON object")
-    if r.status == 200:
+    return status, doc
+
+
+def _get(path_and_query: str, socket_path: str | None, timeout: float) -> dict:
+    sp = socket_path or default_socket_path()
+    _check_path(sp)
+    raw = _exchange(sp, f"GET {path_and_query} HTTP/1.0\r\nHost: localhost\r\n"
+                        f"Accept: application/json\r\n\r\n".encode("ascii"), timeout)
+    status, doc = _parse(raw)
+    if status == 200:
         return doc
-    msg = str(doc.get("error") or f"HTTP {r.status}")
-    if r.status == 403 and doc.get("permission_refused"):
+    msg = str(doc.get("error") or f"HTTP {status}")
+    if status == 403 and doc.get("permission_refused") is True:
         raise PermissionRefused(msg)
-    if r.status == 403:
+    if status == 403:
         raise SecretField(msg)
-    if r.status == 404 and doc.get("not_registered"):
+    if status == 404 and doc.get("not_registered") is True:
         raise NotRegistered(msg)
-    if r.status == 503:
+    if status == 503:
         raise ServiceNotRunning(msg)
-    raise ProtocolError(f"HTTP {r.status}: {msg}")
+    raise ProtocolError(f"HTTP {status}: {msg}")
+
+
+def _field(doc: object, module: str, key: str) -> tuple[bool, object]:
+    """(set, value) from one field document, which must be well formed and must be
+    the field that was asked for. Anything else is a ProtocolError, NEVER NotSet: a
+    garbled answer must not read as "no value", which a guard could take as unlocked."""
+    if not isinstance(doc, dict):
+        raise ProtocolError(f"{module}.{key}: field is not an object")
+    if doc.get("module") != module or doc.get("key") != key:
+        raise ProtocolError(f"{module}.{key}: the answer is for a different field")
+    is_set = doc.get("set")
+    if type(is_set) is not bool:
+        raise ProtocolError(f"{module}.{key}: `set` is not a boolean")
+    if is_set and "value" not in doc:
+        raise ProtocolError(f"{module}.{key}: set, but the answer has no value")
+    return is_set, doc.get("value")
 
 
 def get_value(module: str, key: str, *, socket_path: str | None = None,
               timeout: float = DEFAULT_TIMEOUT):
     """The value of one registered, non-secret, SET field. NotSet if it has none."""
     doc = _get("/value?" + urlencode({"module": module, "key": key}), socket_path, timeout)
-    if doc.get("set") is not True:
+    is_set, value = _field(doc, module, key)
+    if not is_set:
         raise NotSet(f"{module}.{key} is registered but not set")
-    if "value" not in doc:
-        raise ProtocolError("answer has no value")
-    return doc["value"]
+    return value
 
 
 def list_values(module: str, *, socket_path: str | None = None,
@@ -180,7 +224,14 @@ def list_values(module: str, *, socket_path: str | None = None,
     """{key: value} for every non-secret field of `module` that is set. A field that
     is registered but unset is absent. NotRegistered if the module has no fields."""
     doc = _get("/values?" + urlencode({"module": module}), socket_path, timeout)
+    if doc.get("module") != module:
+        raise ProtocolError(f"{module}: the answer is for a different module")
     vals = doc.get("values")
     if not isinstance(vals, dict):
         raise ProtocolError("answer has no values object")
-    return {k: v["value"] for k, v in vals.items() if isinstance(v, dict) and v.get("set") is True}
+    out = {}
+    for k, v in vals.items():
+        is_set, value = _field(v, module, k)
+        if is_set:
+            out[k] = value
+    return out

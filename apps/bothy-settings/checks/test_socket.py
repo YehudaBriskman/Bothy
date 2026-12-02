@@ -17,6 +17,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import io
+import json
 import os
 import socket
 import stat
@@ -266,6 +267,149 @@ class ClientFailsClosed(StoreCase):
                 os.environ.pop("STATE_ROOT")
             else:
                 os.environ["STATE_ROOT"] = old
+
+
+class SlowPeers(SocketCase):
+    """No peer, refused or allowed, can hold up anybody else."""
+
+    DRIP = b"\0bothy-settings-test-drip-%d" % os.getpid()
+
+    def test_a_dripping_refused_peer_does_not_delay_an_allowed_one(self) -> None:
+        drip_name = self.DRIP
+
+        def cred(conn):  # the dripping client binds an abstract name; it plays a foreign uid
+            uid = os.getuid() + 4242 if conn.getpeername() == drip_name else os.getuid()
+            return (0, uid, 0)
+        self.running.server.peer_cred = cred
+        self.s.put_value("m", "NAME", "bothy", actor="alice")
+        drip = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(drip.close)
+        drip.bind(drip_name)
+        with contextlib.redirect_stderr(self.err):
+            drip.connect(self.sock)
+            drip.sendall(b"G")  # and then nothing: the refusal waits on its own thread
+            t = time.monotonic()
+            self.assertEqual(hc.get_value("m", "NAME", socket_path=self.sock), "bothy")
+            self.assertLess(time.monotonic() - t, 0.5, "a refused peer held up an allowed one")
+            drip.settimeout(3)
+            ans = drip.recv(4096)
+        self.assertTrue(ans.startswith(b"HTTP/1.0 403"), ans[:40])
+        self.assertIn("refused peer uid=", self.err.getvalue())
+
+    def test_the_answer_is_written_after_the_store_lock_is_released(self) -> None:
+        self.s.put_value("m", "NAME", "bothy", actor="alice")
+        held = []
+        orig = sockserve.Handler._send
+
+        def spy(handler, code, payload):
+            held.append(handler.server.lock.locked())
+            return orig(handler, code, payload)
+        sockserve.Handler._send = spy
+        self.addCleanup(setattr, sockserve.Handler, "_send", orig)
+        with contextlib.redirect_stderr(self.err):
+            hc.get_value("m", "NAME", socket_path=self.sock)
+            hc.list_values("m", socket_path=self.sock)
+            with self.assertRaises(hc.NotRegistered):
+                hc.get_value("m", "NOPE", socket_path=self.sock)
+        self.assertEqual(held, [False, False, False])
+
+
+class FakeServer:
+    """A unix socket that answers every connection with fixed bytes, optionally slowly."""
+
+    def __init__(self, path: str, answer: bytes, *, drip: float = 0.0):
+        self.path, self.answer, self.drip = path, answer, drip
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(path)
+        self.sock.listen(4)
+        self.stop = threading.Event()
+        self.t = threading.Thread(target=self._run, daemon=True)
+        self.t.start()
+
+    def _run(self) -> None:
+        self.sock.settimeout(0.1)
+        while not self.stop.is_set():
+            try:
+                c, _ = self.sock.accept()
+            except OSError:
+                continue
+            with c:
+                try:
+                    c.settimeout(1)
+                    c.recv(4096)
+                    if not self.drip:
+                        c.sendall(self.answer)
+                        continue
+                    for b in self.answer:
+                        if self.stop.wait(self.drip):
+                            break
+                        c.sendall(bytes([b]))
+                except OSError:
+                    pass
+
+    def close(self) -> None:
+        self.stop.set()
+        self.t.join(5)
+        self.sock.close()
+
+
+def http_answer(doc: object, status: str = "200 OK", length: int | None = None) -> bytes:
+    body = json.dumps(doc).encode()
+    n = len(body) if length is None else length
+    return f"HTTP/1.0 {status}\r\nContent-Type: application/json\r\nContent-Length: {n}\r\n\r\n".encode() + body
+
+
+class ClientDistrustsTheAnswer(StoreCase):
+    """A garbled answer is a ProtocolError, never NotSet: unset can read as unlocked."""
+
+    def fake(self, answer: bytes, **kw) -> str:
+        p = os.path.join(self.root, f"fake{len(os.listdir(self.root))}.sock")
+        srv = FakeServer(p, answer, **kw)
+        self.addCleanup(srv.close)
+        return p
+
+    def test_malformed_single_answers(self) -> None:
+        good = {"module": "m", "key": "NAME", "set": True, "value": "v"}
+        for doc in ({}, {"module": "m", "key": "NAME", "set": "true", "value": "v"},
+                    {"module": "m", "key": "NAME", "set": 1, "value": "v"},
+                    {"module": "m", "key": "NAME", "value": "v"},
+                    {"module": "m", "key": "NAME", "set": True},
+                    {**good, "key": "OTHER"}, {**good, "module": "x"}, [good]):
+            with self.subTest(doc=doc), self.assertRaises(hc.ProtocolError):
+                hc.get_value("m", "NAME", socket_path=self.fake(http_answer(doc)))
+        p = self.fake(http_answer(good))
+        self.assertEqual(hc.get_value("m", "NAME", socket_path=p), "v")
+        unset = {"module": "m", "key": "NAME", "set": False, "value": None}
+        with self.assertRaises(hc.NotSet):
+            hc.get_value("m", "NAME", socket_path=self.fake(http_answer(unset)))
+
+    def test_malformed_listings(self) -> None:
+        ok_entry = {"module": "m", "key": "lock", "set": True, "value": True}
+        for doc in ({"module": "m", "values": {"lock": {"value": True}}},
+                    {"module": "m", "values": {"lock": {"module": "m", "key": "lock", "set": True}}},
+                    {"module": "m", "values": {"lock": {**ok_entry, "key": "other"}}},
+                    {"module": "m", "values": {"lock": "yes"}},
+                    {"module": "m", "values": []}, {"values": {"lock": ok_entry}},
+                    {"module": "x", "values": {"lock": ok_entry}}):
+            with self.subTest(doc=doc), self.assertRaises(hc.ProtocolError):
+                hc.list_values("m", socket_path=self.fake(http_answer(doc)))
+        p = self.fake(http_answer({"module": "m", "values": {"lock": ok_entry}}))
+        self.assertEqual(hc.list_values("m", socket_path=p), {"lock": True})
+
+    def test_broken_transport_is_a_protocol_error(self) -> None:
+        good = {"module": "m", "key": "NAME", "set": True, "value": "v"}
+        for raw in (http_answer(good, length=999), b"garbage", b"HTTP/1.0 200 OK\r\n\r\nnot json",
+                    b"SMTP 200 hi\r\n\r\n{}", b""):
+            with self.subTest(raw=raw[:30]), self.assertRaises(hc.ProtocolError):
+                hc.get_value("m", "NAME", socket_path=self.fake(raw))
+
+    def test_the_timeout_is_a_deadline_for_the_whole_call(self) -> None:
+        good = {"module": "m", "key": "NAME", "set": True, "value": "v"}
+        p = self.fake(http_answer(good), drip=0.05)  # every byte well inside a per-read timeout
+        t = time.monotonic()
+        with self.assertRaises(hc.Timeout):
+            hc.get_value("m", "NAME", socket_path=p, timeout=0.5)
+        self.assertLess(time.monotonic() - t, 1.0)
 
 
 class StdlibOnly(unittest.TestCase):

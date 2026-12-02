@@ -49,6 +49,7 @@ import stat
 import struct
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
 from typing import Callable
 from urllib.parse import parse_qs, urlparse
@@ -61,6 +62,8 @@ SURFACE = "socket"
 # A request is one short line and a few headers; a host client that has not sent
 # it in this long is not going to.
 REQUEST_TIMEOUT = 5.0
+# How long a REFUSED peer's request head is read for, in all, before its 403.
+REFUSE_DRAIN = 1.0
 
 _CRED = struct.Struct("3i")  # struct ucred { pid_t pid; uid_t uid; gid_t gid; }
 
@@ -111,28 +114,43 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self._peer_uid = self.server.peer_uid_of(self.request)
 
+    def handle(self) -> None:
+        # The uid decision runs HERE, on this connection's own thread, not in
+        # verify_request on the accept thread: a refused peer that drips its
+        # request must not hold up anybody else's connection.
+        if not self.server.peer_allowed(self.request):
+            return self.server.refuse(self.request)
+        super().handle()
+
     def do_GET(self) -> None:  # noqa: N802
+        # The answer is BUILT under the store lock and WRITTEN after it is released
+        # (server.py's _run does the same), so a client that stops reading stalls
+        # its own thread and never the HTTP side.
+        code, payload = self._answer()
+        self._send(code, payload)
+
+    def _answer(self) -> tuple[int, dict]:
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items() if v}
         store = self.server.get_store()
         if store is None:
-            return self._send(503, {"error": "the settings store is not open"})
+            return 503, {"error": "the settings store is not open"}
+        if u.path not in ("/value", "/values"):
+            return 404, {"error": "no such endpoint"}
         try:
             with self.server.lock:
                 if u.path == "/value":
-                    return self._send(200, self._value(store, q))
-                if u.path == "/values":
-                    return self._send(200, self._values(store, q))
+                    return 200, self._value(store, q)
+                return 200, self._values(store, q)
         except _Refused as e:
-            return self._send(e.status, {"error": str(e)})
+            return e.status, {"error": str(e)}
         except E.SettingsError as e:
             if isinstance(e, E.NotFound):
-                return self._send(404, {"error": str(e), "not_registered": True})
+                return 404, {"error": str(e), "not_registered": True}
             if isinstance(e, E.ValidationError):
-                return self._send(400, {"error": str(e)})
+                return 400, {"error": str(e)}
             log(f"{type(e).__name__} on {u.path}")
-            return self._send(500, {"error": "the store refused this; see the service log"})
-        return self._send(404, {"error": "no such endpoint"})
+            return 500, {"error": "the store refused this; see the service log"}
 
     @staticmethod
     def _doc(m) -> dict:
@@ -198,34 +216,44 @@ class SocketServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         except OSError:
             return None
 
-    def verify_request(self, request, client_address) -> bool:  # noqa: ARG002
+    def peer_allowed(self, request) -> bool:
         try:
             pid, uid, _gid = self.peer_cred(request)
         except OSError as e:
             log(f"refused a peer whose credentials could not be read ({e.strerror})")
-            pid, uid = None, None
+            return False
         if uid is not None and uid == self.allowed_uid:
             return True
-        if uid is not None:
-            log(f"refused peer uid={uid} pid={pid}: only uid {self.allowed_uid} may read")
+        log(f"refused peer uid={uid} pid={pid}: only uid {self.allowed_uid} may read")
+        return False
+
+    def refuse(self, request) -> None:
+        """A fixed 403, on the refused connection's own thread. Its request head is
+        read first (never acted on), because closing a unix socket with unread data
+        resets it and the client would see a reset where a clear 403 is meant;
+        REFUSE_DRAIN bounds that whole read, however slowly the peer sends."""
         body = json.dumps({"error": "peer uid refused", "permission_refused": True}).encode()
+        deadline = time.monotonic() + REFUSE_DRAIN
         try:
-            request.settimeout(1.0)
-            # Read the request head first (never acted on): closing a unix socket
-            # with unread data resets it, and the client would see a reset where
-            # a clear 403 is meant to be.
             head = b""
             while b"\r\n\r\n" not in head and len(head) < 8192:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                request.settimeout(left)
                 chunk = request.recv(4096)
                 if not chunk:
                     break
                 head += chunk
+        except OSError:
+            pass
+        try:
+            request.settimeout(REFUSE_DRAIN)
             request.sendall(b"HTTP/1.0 403 Forbidden\r\nContent-Type: application/json\r\n"
                             b"Content-Length: " + str(len(body)).encode() + b"\r\n"
                             b"Connection: close\r\n\r\n" + body)
         except OSError:
             pass
-        return False
 
     def server_close(self) -> None:
         super().server_close()

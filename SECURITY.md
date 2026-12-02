@@ -1002,13 +1002,16 @@ behind `sso-viewer`; `PUT /-/api/settings/value` and `/secret`,
   host side is `apps/bothy-settings/hostclient.py`, stdlib only, failing closed
   with a typed error. `apps/bothy-ops/checks/wiring.py` holds that no edge file
   names it and no container but bothy-settings mounts its directory, with one
-  pinned exception: **`bothy-files` runs as the same uid and its read-only
-  `${HOME_ROOT:-$HOME}` mount holds the default state root, and a read-only mount
-  does not stop `connect()` on a socket** (verified with a container). Code running
-  inside bothy-files could therefore read the non-secret values, the same ones the
-  `viewer` tier sees; no browser request can make it, because its policy denies
-  top-level dot entries. That gap must be closed before #322 adds socket writes
-  (a separate uid for the service, or a home mount that cannot see the state root).
+  pinned exception, **bothy-files**. It runs as the same uid and mounts all of
+  `$HOME` read-only (`${HOME_ROOT:-$HOME}`), and a read-only mount does not stop
+  `connect()` on a socket (verified with a container). Its web path cannot serve
+  `~/.config` or `~/.local`: `deny_toplevel_dots` applies to the home root. But
+  code running INSIDE bothy-files can already read `~/.config/bothy/key/master.key`
+  and the store's database through that mount, which is the same exposure it has
+  for `~/stacks/.env` through its repo mount. The read-only socket adds nothing to
+  that: it serves only non-secret values, which the key and the database already
+  give away. **Masking those paths in bothy-files' mounts must happen before #322
+  adds writes over the socket.**
 
 ---
 

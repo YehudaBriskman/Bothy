@@ -70,8 +70,9 @@ either out of this slice's scope or a recorded deviation, and none is implemente
   socket READ writes a log line, not an audit row (the record says every use writes a
   row; reads were judged not worth a database write each, and the audit actions have
   no read verb). A refused peer is logged too. (3) bothy-files, same uid, can reach
-  the socket through its read-only home mount (SECURITY.md rule 9): to be closed
-  before socket writes land.
+  the socket through its read-only home mount, as it can already reach the key and
+  the database (SECURITY.md rule 9): those paths must be masked in its mounts before
+  socket writes land.
 - **The key lives in `bothy/key/master.key`**, not the record's `bothy/master.key`:
   its own directory, so the init container's one read-write mount holds nothing else.
 - **Record s16.7, no route returns a secret**: there are no routes. The library-level
