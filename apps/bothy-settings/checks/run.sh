@@ -20,6 +20,8 @@
 #                    SKIPPED loudly if not; a stub proves what we pass it).
 #   test_leaks       no value and no key byte in logs, exception texts, audit rows,
 #                    reprs, or any file under the state directory.
+#   test_socket      the host-only unix socket (record s9.3) and hostclient.py: round
+#                    trip, no secret, a foreign peer uid refused, modes, stale socket.
 #
 # Dependency: `cryptography`, pinned with hashes in requirements.txt. The system
 # python3 does not have it and should not (it is this library's dependency, not the
@@ -88,6 +90,7 @@ want test_leaks      && run_one "leaks: no value or key byte in logs, errors, au
 want test_hardening  && run_one "hardening: restore dry-decrypt and crash safety, audit head, versions, export, odd paths" test_hardening
 want test_logging    && run_one "logging: the audit line reaches stdout with no logging configured" test_logging
 want test_server     && run_one "server: no route returns a secret; writes refused by version, registry and CSRF" test_server
+want test_socket     && run_one "socket: the host-only read path, its peer uid check, and the stdlib host client" test_socket
 
 if [ -n "$ONLY" ] && [ ! -f "checks/$ONLY.py" ]; then
   echo "unknown test: $ONLY" >&2

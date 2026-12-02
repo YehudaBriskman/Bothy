@@ -6,7 +6,18 @@ this file only says what is here and how to run it.
 
 Since 2026-12-02 it also runs as a **service** (`server.py`, `compose.yml`,
 SECURITY.md rule 9): the s5 HTTP routes behind the edge, plus a one-shot
-`init.py` that creates the key and the database. Nothing is registered in it yet,
+`init.py` that creates the key and the database. The same process serves a
+read-only unix socket for HOST processes (`sockserve.py`, record s9.3), read with
+`hostclient.py` (stdlib only, so it runs on the host's system python3):
+
+    import hostclient
+    hostclient.get_value("bothy", "SOME_KEY")    # one non-secret value
+    hostclient.list_values("bothy")              # {key: value}, set non-secrets only
+
+Every failure is a `hostclient.SettingsClientError` (ServiceNotRunning,
+PermissionRefused, NotRegistered, NotSet, SecretField, Timeout, ProtocolError);
+a caller that guards something treats any of them as "unknown" and refuses.
+Nothing is registered in it yet,
 so it holds nothing and every write is refused; the first keys are the lock
 policy (UX overhaul item 3b).
 
@@ -48,9 +59,19 @@ checksum-pinned on the host, and `--with-audit`.
 This slice is the library only. Nothing below is hidden by a green run; each item is
 either out of this slice's scope or a recorded deviation, and none is implemented here.
 
-- **HTTP: yes; CLI, socket and renderer: not yet** (record s9, s9.3, s14). The s5
-  routes exist and `if_version` is a 409 over HTTP (`checks/test_server.py`). There is
-  no `bothy config` command, no unix socket for the host CLI, and no projection.
+- **HTTP and a read-only socket: yes; socket writes, CLI and renderer: not yet**
+  (record s9, s9.3, s14). The s5 routes exist and `if_version` is a 409 over HTTP
+  (`checks/test_server.py`). The s9.3 socket reads non-secret values only
+  (`checks/test_socket.py`); writes over it come with #322. There is no `bothy config`
+  command and no projection.
+- **Record s9.3, the socket, differs in three ways.** (1) No group allowlist: the
+  socket is 0660 but `run/` is 0700 and `SO_PEERCRED` admits the service's own uid
+  only, because compose runs it as `${PUID}`, not as a separate `bothy` user. (2) A
+  socket READ writes a log line, not an audit row (the record says every use writes a
+  row; reads were judged not worth a database write each, and the audit actions have
+  no read verb). A refused peer is logged too. (3) bothy-files, same uid, can reach
+  the socket through its read-only home mount (SECURITY.md rule 9): to be closed
+  before socket writes land.
 - **The key lives in `bothy/key/master.key`**, not the record's `bothy/master.key`:
   its own directory, so the init container's one read-write mount holds nothing else.
 - **Record s16.7, no route returns a secret**: there are no routes. The library-level

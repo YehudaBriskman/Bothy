@@ -992,6 +992,23 @@ behind `sso-viewer`; `PUT /-/api/settings/value` and `/secret`,
 - **Every write must carry `if_version`**: without one it is a 400, and a stale
   one is a 409, so a save is never a silent overwrite. Every write is one HMAC-chained audit row naming oauth2-proxy's
   user (`settings-deidentify` deletes any client-supplied identity header first).
+- **The host reads through a unix socket, never through the edge** (record s9.3,
+  `apps/bothy-settings/sockserve.py`). The same process serves
+  `${STATE_ROOT:-~/.local/state}/bothy/settings/run/settings.sock`: `run/` 0700,
+  the socket 0660, and every connection's `SO_PEERCRED` uid must be the service's
+  own (`${PUID}`, the host owner); anything else, root included, is a 403 and a
+  log line. It is **read-only** (one non-secret value, or a module's non-secret
+  values) and refuses a secret field by name; writes over it come with #322. The
+  host side is `apps/bothy-settings/hostclient.py`, stdlib only, failing closed
+  with a typed error. `apps/bothy-ops/checks/wiring.py` holds that no edge file
+  names it and no container but bothy-settings mounts its directory, with one
+  pinned exception: **`bothy-files` runs as the same uid and its read-only
+  `${HOME_ROOT:-$HOME}` mount holds the default state root, and a read-only mount
+  does not stop `connect()` on a socket** (verified with a container). Code running
+  inside bothy-files could therefore read the non-secret values, the same ones the
+  `viewer` tier sees; no browser request can make it, because its policy denies
+  top-level dot entries. That gap must be closed before #322 adds socket writes
+  (a separate uid for the service, or a home mount that cannot see the state root).
 
 ---
 

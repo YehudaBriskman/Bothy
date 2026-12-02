@@ -38,6 +38,9 @@ Store calls are serialised by one lock. The store is a single SQLite file with a
 single writer by design (the state-dir lock), the traffic is a person clicking
 Save, and a lock is cheaper to reason about than SQLite's own busy handling
 under threads.
+
+The same process also serves a read-only unix socket for the host (sockserve.py,
+record s9.3), through the same Store and the same lock. It has no edge route.
 """
 
 from __future__ import annotations
@@ -59,6 +62,8 @@ from bothy_common.http import JsonHandler, Refused, serve  # noqa: E402
 from bothy_settings import Store  # noqa: E402
 from bothy_settings import errors as E  # noqa: E402
 from bothy_settings.auditlog import configure_audit_logging  # noqa: E402
+
+import sockserve  # noqa: E402  (record s9.3, the host-only read path; see main())
 
 PORT = int(os.environ.get("PORT", "8100"))
 # A setting is at most names.MAX_VALUE_BYTES; this is that plus the JSON around it.
@@ -222,11 +227,28 @@ def open_store() -> Store:
                       os.environ.get("SETTINGS_KEY_FILE", "/key/master.key"))
 
 
+# ── the internal read path (record s9.3) ─────────────────────────────────────
+# A unix socket at /state/run/settings.sock, in sockserve.py, sharing _store and
+# _lock. Kept to this section so the HTTP routes above can change without touching it.
+_internal: "sockserve.Running | None" = None
+
+
 def main() -> None:
-    global _store
+    global _store, _internal
     configure_audit_logging()
     _store = open_store()
-    serve(PORT, Handler, f"bothy-settings on :{PORT} (key {_store.key_id})")
+    # Each side starts without the other: start() never raises (a socket that cannot
+    # start is logged, and the guard finding no socket fails closed), and an HTTP
+    # side that cannot bind keeps the socket serving rather than taking it down.
+    _internal = sockserve.start(os.environ.get("SETTINGS_STATE_DIR", "/state"), lambda: _store, _lock)
+    try:
+        serve(PORT, Handler, f"bothy-settings on :{PORT} (key {_store.key_id})")
+    except OSError as e:
+        if _internal is None:
+            raise
+        sys.stderr.write(f"bothy-settings: HTTP on :{PORT} did not start ({e.strerror}); "
+                         f"the socket keeps serving\n")
+        _internal.wait()
 
 
 if __name__ == "__main__":

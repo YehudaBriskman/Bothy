@@ -3,8 +3,8 @@
 _Written 2026-11-16. Status: **decided (owner, D11): option A**, shape specified
 here; **the library is merged as `apps/bothy-settings` (#360), first slice of #317**: store,
 envelope crypto, audit chain, backup, restore and the age export (encrypt half). Since
-2026-12-02 it also runs as a service with the s5 routes (SECURITY.md rule 9); the s9.3
-socket, the CLI and the renderer are still to come (`apps/bothy-settings/README.md`). Part of #315; this is the deliverable of #316 and unblocks
+2026-12-02 it also runs as a service with the s5 routes and a read-only s9.3 socket
+(SECURITY.md rule 9); socket writes, the CLI and the renderer are still to come (`apps/bothy-settings/README.md`). Part of #315; this is the deliverable of #316 and unblocks
 #317 (the store), #318 (the renderer), #319 (first run). Context:
 [thin-bothy/README.md](thin-bothy/README.md) (decision D11),
 [thin-bothy/security-model.md](thin-bothy/security-model.md) s2.4,

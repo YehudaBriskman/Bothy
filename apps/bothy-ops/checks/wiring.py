@@ -43,12 +43,16 @@ the RBAC is applied or the edge file lands in a watched directory.
             when thales-scc exists; `just ops-wiring` exists
   UI        web/src/lib/kube-actions.ts carries NO hand-copied catalog
   IGNORE    the token directory is gitignored
+  SOCKET    no edge/dynamic file names the settings socket (settings-store record
+            s9.3); bothy-ops mounts nothing that holds it; every other container
+            whose mounts hold it is pinned, with the reason it cannot read it
 
 The kube ServiceAccount is still named `bothy-kube` in the cluster: it is an
 identity with issued tokens, and renaming it with the container would have
 revoked the live token for no security gain. That is the one place the old name
 is deliberate.
 """
+import glob
 import os
 import re
 import sys
@@ -376,6 +380,86 @@ _dign = [ln.strip() for ln in open(os.path.join(REPO, "apps/.dockerignore"), enc
 ok(bool(_dign) and _dign[0] == "*" and all(ln.startswith("!") for ln in _dign[1:])
    and not any("secrets" in ln or "audit" in ln for ln in _dign),
    "apps/.dockerignore is an allowlist, so the cluster token never enters a build context")
+
+# ── the settings socket: no route to it (settings-store record s9.3) ─────────
+# bothy-settings serves a read-only unix socket at <state>/bothy/settings/run/
+# settings.sock for HOST processes - this updater's guard first. Nothing a browser
+# reaches may reach it: no edge file names it, and no container but bothy-settings
+# mounts a directory that holds it. A READ-ONLY bind mount does not stop connect()
+# on a socket (verified with a container, 2026-12-02), so "ro" is no defence here;
+# what keeps another container out is the 0700 run/ directory plus the service's
+# SO_PEERCRED check, which serves its own uid (${PUID}) and nobody else.
+_DEFAULTS = {"STATE_ROOT": "/HOME/.local/state", "HOME_ROOT": "/HOME", "HOME": "/HOME",
+             "NOTES_ROOT": "/HOME/claude-notes", "PROJECTS_ROOT": "/HOME/projects",
+             "XDG_CONFIG_HOME": "/HOME/.config"}
+
+
+def _resolve(src: str, compose_dir: str) -> str:
+    """A compose bind source with every ${VAR:-default} at its default, HOME as /HOME."""
+    prev = None
+    while prev != src:
+        prev = src
+        src = re.sub(r"\$\{([A-Z_]+)(?::-([^${}]*))?\}",
+                     lambda m: _DEFAULTS.get(m.group(1), m.group(2) or f"/UNSET-{m.group(1)}"), src)
+    if not src.startswith("/"):
+        src = os.path.normpath(os.path.join("/REPO", compose_dir, src))
+    return os.path.normpath(src)
+
+
+def _split_short(v: str) -> list[str]:
+    """SRC:DST[:MODE] split on the colons OUTSIDE ${...} (the `:-` of a default is inside)."""
+    parts, cur, depth = [], "", 0
+    for ch in v:
+        depth += ch == "{"
+        depth -= ch == "}"
+        if ch == ":" and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    return parts + [cur]
+
+
+_SETTINGS_DIR = _resolve("${STATE_ROOT:-${HOME}/.local/state}/bothy/settings", "")
+_covering = {}
+for _cf in sorted(set(glob.glob(os.path.join(REPO, "**", "compose*.yml"), recursive=True))):
+    _rel = os.path.relpath(_cf, REPO)
+    if "node_modules" in _rel or _rel.startswith(".") or _rel == "apps/bothy-settings/compose.yml":
+        continue
+    for _name, _svc in ((yaml.safe_load(open(_cf, encoding="utf-8")) or {}).get("services") or {}).items():
+        for _v in _svc.get("volumes") or []:
+            if isinstance(_v, dict):
+                _src, _ro = _v.get("source"), bool(_v.get("read_only"))
+            else:
+                _parts = _split_short(str(_v))
+                _src, _ro = _parts[0], len(_parts) > 2 and "ro" in _parts[2].split(",")
+            if not _src or ("/" not in _src and "$" not in _src):
+                continue  # a named volume
+            _r = _resolve(_src, os.path.dirname(_rel))
+            if _SETTINGS_DIR == _r or _SETTINGS_DIR.startswith(_r.rstrip("/") + "/"):
+                _covering[f"{_rel}:{_name}"] = (_r, _ro, str(_svc.get("user", "")))
+for _ops in ("compose.yml", "compose.cluster.yml", "compose.admin.yml"):
+    ok(not any(k.startswith(f"apps/bothy-ops/{_ops}:") for k in _covering),
+       f"bothy-ops' {_ops} mounts nothing that holds the settings state dir (or its socket)")
+# Every OTHER container whose mounts hold the settings dir, pinned, with why it cannot
+# read the socket. A new one fails here until someone writes its reason down.
+#   bothy-files   SAME uid (${PUID}), ${HOME_ROOT:-$HOME} read-only. With the default
+#                 STATE_ROOT under $HOME it CAN connect: a known gap, SECURITY.md rule 9.
+#                 Its own policy denies top-level dot entries, so no browser request
+#                 makes it touch ~/.local; only code running inside it could.
+#   cadvisor      root (no `user:`): refused by the uid check.
+#   node-exporter the image's nobody (65534): stopped by run/ 0700, and by the uid check.
+_expected = {"apps/bothy-files/compose.yml:bothy-files": ("/HOME", True, "${PUID:-1000}:${PGID:-1000}"),
+             "monitoring/compose.yml:cadvisor": ("/", True, ""),
+             "monitoring/compose.yml:node-exporter": ("/", True, "")}
+ok(_covering == _expected,
+   f"only bothy-files (home, ro), cadvisor and node-exporter (/, ro) mount a dir holding the settings socket: {_covering}")
+_named = [os.path.relpath(p, REPO) for p in sorted(glob.glob(os.path.join(REPO, "edge", "dynamic", "*")))
+          if os.path.isfile(p) and re.search(r"settings\.sock|bothy/settings|/state/run|unix:",
+                                             open(p, encoding="utf-8", errors="replace").read())]
+ok(not _named, f"no edge/dynamic file names the settings socket, its directory or a unix: backend: {_named}")
+ok(not any("bothy/settings" in str(v) or "settings.sock" in str(v) for v in tr.get("volumes", [])),
+   "traefik mounts nothing of the settings store")
 
 # ── UI ──────────────────────────────────────────────────────────────────────
 print()

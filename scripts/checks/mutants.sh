@@ -3165,6 +3165,21 @@ mutant "the audit chain stops comparing its MAC" \
   'False' \
   -- bash $S/checks/run.sh --only test_store
 
+# Record s9.3: the host-only socket serves the service's own uid and nobody else.
+# Dropping the comparison lets root, or any uid that reaches the path, read it.
+mutant "the settings socket stops checking the peer uid" \
+  $S/sockserve.py \
+  'if uid is not None and uid == self.allowed_uid:' \
+  'if True:' \
+  -- bash $S/checks/run.sh --only test_socket
+
+# The socket's one line that decides what leaves it refuses a secret's field.
+mutant "the settings socket answers for a secret field" \
+  $S/sockserve.py \
+  'if m.is_secret:' \
+  'if False:' \
+  -- bash $S/checks/run.sh --only test_socket
+
 echo
 echo "── a backup is only real if it restores ────────────────────────────"
 # scripts/checks/backup-restore.sh runs the real backup.sh / restore.sh on a

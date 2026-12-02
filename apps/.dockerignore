@@ -34,5 +34,6 @@
 !bothy-settings/Dockerfile
 !bothy-settings/requirements.txt
 !bothy-settings/server.py
+!bothy-settings/sockserve.py
 !bothy-settings/init.py
 !bothy-settings/bothy_settings/*.py
