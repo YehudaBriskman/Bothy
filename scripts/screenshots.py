@@ -79,6 +79,24 @@ CONTAINERS = [
 FILES_SERVICE = container("bothy-files", "bothy-files", f"{STACK}/apps", "ghcr.io/bothybox/bothy-files", 8100)
 FILES_SERVICE["Mounts"] = [{"Type": "bind", "Source": STACK, "Destination": "/repos/stacks"}]
 CONTAINERS.append(FILES_SERVICE)
+
+
+def loose(name, image, labels, ports=()):
+    """A container started outside compose: what the console files as residue."""
+    c = container(name, name, "/nowhere", image)
+    c["Labels"] = labels
+    c["Ports"] = [{"IP": "127.0.0.1", "PrivatePort": pr, "PublicPort": pu, "Type": "tcp"} for pr, pu in ports]
+    return c
+
+
+# One of each residue kind: a minikube node, two MCP servers with docker-invented names, and a plain `docker run`.
+CONTAINERS += [
+    loose("dev-cluster", "gcr.io/k8s-minikube/kicbase:v0.0.50",
+          {"created_by.minikube.sigs.k8s.io": "true", "name.minikube.sigs.k8s.io": "dev-cluster"}, [(22, 32768), (8443, 32771)]),
+    loose("brave_turing", "mcp/grafana", {"io.modelcontextprotocol.server.name": "io.github.grafana/mcp-grafana"}),
+    loose("quirky_hopper", "mcp/grafana", {"io.modelcontextprotocol.server.name": "io.github.grafana/mcp-grafana"}),
+    loose("code-scanner", "sonarqube:community", {}, [(9000, 9111)]),
+]
 VOLUMES = [("db_postgres-data", 2.4e9), ("monitoring_vm-data", 6.1e9), ("monitoring_loki-data", 1.3e9),
            ("shop_uploads", 0.8e9), ("recipes_search-index", 0.3e9)]
 OWNERS = ["db-postgres", "monitoring-victoriametrics", "monitoring-loki", "shop-api", "recipes-search"]

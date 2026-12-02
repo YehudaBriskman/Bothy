@@ -6,7 +6,7 @@ import { usePortal, healthOf } from '../lib/data';
 import { dfReport } from '../lib/df';
 import { riseIn } from '../lib/motion';
 import { useMotionReduced } from '../lib/useMotionReduced';
-import { groupByType, systemsOf, findSystem, volumeSize, systemDiskBytes, fmtBytes } from '../lib/systems';
+import { groupByType, systemsOf, findSystem, volumeSize, systemDiskBytes, fmtBytes, kindLabel } from '../lib/systems';
 import { TypeIcon } from '../lib/icons';
 import { ServiceTable } from '../components/ServiceTable';
 import { PortsTab } from '../components/PortsTab';
@@ -18,12 +18,6 @@ import './Detail.css';
 import { Icon, IconBox } from '../components/ui/Icon';
 import { buttonClass } from '../components/ui/Button';
 import { NotFound, Skeleton, firstPoll } from '../components/states';
-
-const KIND_LABEL: Record<'project' | 'stack' | 'infra', string> = {
-  project: 'Project',
-  stack: 'Stack service',
-  infra: 'Infra',
-};
 
 export function ProjectDetail() {
   const { name = '' } = useParams();
@@ -176,7 +170,7 @@ export function ProjectDetail() {
           <h1>
             <span className="acc-bar" />
             {system.title}
-            <span className={`kind-badge kind-${system.kind}`}>{KIND_LABEL[system.kind]}</span>
+            {kindLabel(system) && <span className={`kind-badge kind-${system.kind}`}>{kindLabel(system)}</span>}
           </h1>
           <div className="detail-head-row">
             <span className="dim" style={{ fontSize: 'var(--fs-sm)' }}>

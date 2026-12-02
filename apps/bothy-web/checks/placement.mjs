@@ -67,10 +67,14 @@ console.log('\n── the default is derived from the kind ───────
 eq('infra -> bothy/core',            defaultPlacement('infra', 'edge'), { section: 'bothy', subgroup: 'core' });
 eq('stack -> bothy/helpers',         defaultPlacement('stack', 'monitoring'), { section: 'bothy', subgroup: 'helpers' });
 eq('project -> projects',            defaultPlacement('project', 'tals'), { section: 'projects', subgroup: null });
-eq('a kind nobody knows -> projects', defaultPlacement('cluster', 'x'), { section: 'projects', subgroup: null });
-// classify() calls a container with no compose labels `unmanaged`/infra. It is
-// the remainder, not BothyBox - `docker run` leftovers and minikube.
-eq('residue `unmanaged` is NOT BothyBox', defaultPlacement('infra', 'unmanaged'), { section: 'projects', subgroup: null });
+eq('a kind nobody knows -> projects', defaultPlacement('mystery', 'x'), { section: 'projects', subgroup: null });
+// A namespace the collector declares is placed as `cluster`.
+eq('a k8s namespace -> cluster',     defaultPlacement('cluster', 'thales-dev'), { section: 'cluster', subgroup: null });
+// The residue is neither BothyBox nor Projects (2026-12-02): minikube nodes go to
+// Cluster, agent tools and plain `docker run`s to Other.
+eq('residue `cluster` -> cluster',          defaultPlacement('infra', 'cluster'), { section: 'cluster', subgroup: null });
+eq('residue `agent-tools` -> other',        defaultPlacement('infra', 'agent-tools'), { section: 'other', subgroup: null });
+eq('residue `unmanaged` -> other',          defaultPlacement('infra', 'unmanaged'), { section: 'other', subgroup: null });
 eq('residue `host` is NOT BothyBox',      defaultPlacement('project', 'host'), { section: 'projects', subgroup: null });
 
 console.log('\n── which rule in the file matches ───────────────────────────────────');
@@ -123,7 +127,7 @@ eq('no file: the derived layout', byName(BOX, null), {
   sonar: ['projects', null, 'default'],
   'thales-postgres-local': ['projects', null, 'default'],
   'cvops-nginx-1': ['projects', null, 'default'],
-  reverent_darwin: ['projects', null, 'default'],
+  reverent_darwin: ['other', null, 'default'],  // residue: Other, not Projects
 });
 const FILE2 = { rules: FILE.rules.filter((r) => r.section !== 'elsewhere') };
 eq('with the file: auth and SonarQube move, nothing else', byName(BOX, FILE2), {
@@ -135,7 +139,7 @@ eq('with the file: auth and SonarQube move, nothing else', byName(BOX, FILE2), {
   sonar: ['bothy', 'helpers', 'file'],
   'thales-postgres-local': ['projects', null, 'default'],
   'cvops-nginx-1': ['projects', null, 'default'],
-  reverent_darwin: ['projects', null, 'default'],
+  reverent_darwin: ['other', null, 'default'],  // residue: Other, not Projects
 });
 
 const strip = ({ section, subgroup, placedBy, placedTitle, ...rest }) => rest;
@@ -191,7 +195,7 @@ eq('projects.ts fallback = discover.ts default, every kind',
   declared(null, undefined), declared(null, place(null)));
 eq('declared, no file', declared(null, place(null)), {
   thales: ['projects', null, 'default'],
-  'k8s-scc-thales-dev': ['projects', null, 'default'],
+  'k8s-scc-thales-dev': ['cluster', null, 'default'],  // a namespace: Cluster
   mgmt: ['bothy', 'helpers', 'default'],
   gate: ['bothy', 'core', 'default'],
 });

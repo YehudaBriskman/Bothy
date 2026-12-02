@@ -42,6 +42,7 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sd-row-up { font-size: var(--fs-2xs); line-height: var(--lh-2xs); letter-spacing: var(--tr-2xs); color: var(--fg-subtle); flex: none; }
+.sd-row-copies { font-size: var(--fs-2xs); line-height: var(--lh-2xs); letter-spacing: var(--tr-2xs); color: var(--fg-muted); font-variant-numeric: tabular-nums; flex: none; }
 .sd-row-open { color: var(--fg-subtle); flex: none; display: inline-flex; }
 .sd-row-open:hover { color: var(--accent-fg); }
 
