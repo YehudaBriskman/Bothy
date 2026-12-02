@@ -1,0 +1,139 @@
+"""The lock policy (bothy_settings/locks.py, server.py's /settings/locks and /settings/lock).
+
+  · The switch list is exactly the [config_reasons] and [configmap_reasons] categories,
+    with the same labels: a category added to either TOML without a switch would be
+    locked forever with nothing in the UI to say so.
+  · Every switch is locked until an admin writes {"locked": false}, and anything else
+    reads as locked: absence, junk, a store that lost the row.
+  · The two host-only categories never unlock over HTTP, and the generic value routes
+    cannot write a switch at all.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tomllib
+import unittest
+
+from helpers import StoreCase
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                os.pardir, "bothy-common"))
+from bothy_settings import errors as E  # noqa: E402
+from bothy_settings import locks  # noqa: E402
+from test_server import ServerCase  # noqa: E402
+
+OPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "bothy-ops")
+
+
+class TheListIsTheTomlList(unittest.TestCase):
+    def test_same_categories_and_labels(self) -> None:
+        for scope, f, table in (("env", "updates.toml", "config_reasons"),
+                                ("configmap", "catalog.toml", "configmap_reasons")):
+            with open(os.path.join(OPS, f), "rb") as fh:
+                toml = tomllib.load(fh)[table]
+            ours = {c.id: c.label for c in locks.CATEGORIES if c.scope == scope}
+            theirs = {k: v["label"] for k, v in toml.items()}
+            self.assertEqual(ours, theirs, f"{f} [{table}] and locks.CATEGORIES ({scope}) disagree")
+
+    def test_keys_are_valid_and_unique(self) -> None:
+        keys = [c.key for c in locks.CATEGORIES]
+        self.assertEqual(len(keys), len(set(keys)))
+        for k in keys:
+            self.assertRegex(k, r"^lock_(env|configmap)_[a-z_]+$")
+
+
+class Defaults(StoreCase):
+    def setUp(self) -> None:
+        super().setUp()
+        locks.register(self.s)
+
+    def test_everything_starts_locked(self) -> None:
+        rows = locks.read_all(self.s)
+        self.assertEqual(len(rows), len(locks.CATEGORIES))
+        self.assertTrue(all(r["locked"] for r in rows))
+        self.assertTrue(all(r["version"] == 0 for r in rows))
+
+    def test_register_is_idempotent(self) -> None:
+        locks.register(self.s)
+        self.assertEqual(len(locks.read_all(self.s)), len(locks.CATEGORIES))
+
+    def test_anything_but_an_explicit_false_is_locked(self) -> None:
+        c = locks.find("env", "address")
+        for junk in ({"locked": "false"}, {"locked": 0}, {}, None, "no", [False]):
+            ver = next(r["version"] for r in locks.read_all(self.s) if r["category"] == "address" and r["scope"] == "env")
+            self.s.put_value(locks.MODULE, c.key, junk, actor="t", surface="cli", if_version=ver)
+            row = next(r for r in locks.read_all(self.s) if r["category"] == "address" and r["scope"] == "env")
+            self.assertTrue(row["locked"], f"{junk!r} read as unlocked")
+
+    def test_unlock_and_lock_again(self) -> None:
+        locks.set_lock(self.s, "env", "address", False, actor="admin@example.test", surface="web", if_version=0)
+        row = next(r for r in locks.read_all(self.s) if r["scope"] == "env" and r["category"] == "address")
+        self.assertFalse(row["locked"])
+        self.assertEqual(row["updated_by"], "admin@example.test")
+        locks.set_lock(self.s, "env", "address", True, actor="admin@example.test", surface="web", if_version=1)
+        row = next(r for r in locks.read_all(self.s) if r["scope"] == "env" and r["category"] == "address")
+        self.assertTrue(row["locked"])
+
+    def test_host_only_refuses_unlock_but_allows_lock(self) -> None:
+        for cat in ("socket-acl", "boundary"):
+            with self.assertRaises(E.ValidationError):
+                locks.set_lock(self.s, "env", cat, False, actor="a", surface="web", if_version=0)
+            locks.set_lock(self.s, "env", cat, True, actor="a", surface="web", if_version=0)
+
+    def test_unknown_category_and_bad_value(self) -> None:
+        with self.assertRaises(E.NotFound):
+            locks.find("env", "nope")
+        with self.assertRaises(E.ValidationError):
+            locks.set_lock(self.s, "env", "address", "false", actor="a", surface="web", if_version=0)
+
+
+class Routes(ServerCase):
+    def setUp(self) -> None:
+        super().setUp()
+        locks.register(self.s)
+
+    def test_get_lists_every_switch(self) -> None:
+        code, doc = self.jcall("GET", "/settings/locks")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(doc["locks"]), len(locks.CATEGORIES))
+        self.assertTrue(all(r["locked"] for r in doc["locks"]))
+
+    def test_put_unlocks_and_is_audited(self) -> None:
+        code, doc = self.jcall("PUT", "/settings/lock", {"scope": "configmap", "category": "address",
+                                                          "locked": False, "if_version": 0})
+        self.assertEqual(code, 200, doc)
+        row = next(r for r in doc["locks"] if r["scope"] == "configmap" and r["category"] == "address")
+        self.assertFalse(row["locked"])
+        self.assertEqual(row["updated_by"], "alice@example.test")
+        audit = self.s.read_audit(limit=1000)
+        self.assertTrue(any(a["module"] == "bothy" and a["key"] == "lock_configmap_address" for a in audit))
+
+    def test_stale_version_is_409(self) -> None:
+        self.call("PUT", "/settings/lock", {"scope": "env", "category": "address", "locked": False, "if_version": 0})
+        code, _ = self.call("PUT", "/settings/lock", {"scope": "env", "category": "address", "locked": True, "if_version": 0})
+        self.assertEqual(code, 409)
+
+    def test_host_only_is_403_over_http(self) -> None:
+        for cat in ("socket-acl", "boundary"):
+            code, _ = self.call("PUT", "/settings/lock", {"scope": "env", "category": cat, "locked": False, "if_version": 0})
+            self.assertEqual(code, 403)
+        _, doc = self.jcall("GET", "/settings/locks")
+        self.assertTrue(all(r["locked"] for r in doc["locks"] if r["host_only"]))
+
+    def test_bad_requests(self) -> None:
+        self.assertEqual(self.call("PUT", "/settings/lock", {"scope": "env", "category": "nope", "locked": False, "if_version": 0})[0], 404)
+        self.assertEqual(self.call("PUT", "/settings/lock", {"scope": "env", "category": "address", "locked": "no", "if_version": 0})[0], 400)
+        self.assertEqual(self.call("PUT", "/settings/lock", {"scope": "env", "category": "address", "locked": False})[0], 400)
+
+    def test_generic_routes_cannot_write_a_switch(self) -> None:
+        body = {"module": "bothy", "key": "lock_env_address", "value": {"locked": False}, "if_version": 0}
+        self.assertEqual(self.call("PUT", "/settings/value", body)[0], 403)
+        self.assertEqual(self.call("POST", "/settings/secret/delete", {"module": "bothy", "key": "lock_env_address", "if_version": 0})[0], 403)
+        _, doc = self.jcall("GET", "/settings/locks")
+        self.assertTrue(all(r["locked"] for r in doc["locks"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

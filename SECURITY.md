@@ -28,7 +28,7 @@ Traefik on `:80` serves the portal and its read-only data plane.
 was removed, and its configuration was **deleted on 2026-08-12**: Traefik holds
 zero `Host()` rules, and the Traefik dashboard router was deleted with them.
 Identity was rebuilt on Keycloak + oauth2-proxy and **now enforces on the tiers
-that can change things**: fifty-nine routers across six files carry a role
+that can change things**: sixty-one routers across six files carry a role
 requirement - `viewer` to read a file, a config field or anything in the
 cluster, `editor` to write one, `operator` to restart, stop or start a service,
 change a cluster workload, run an update or read the admin tier.
@@ -127,7 +127,7 @@ security change, and should be reviewed as one.
 
 ### 1. SSO enforces on the tiers that change things, and nowhere else yet
 
-> **Status: ENFORCED, narrowly.** Fifty-nine role-gated routers, in six files.
+> **Status: ENFORCED, narrowly.** Sixty-one role-gated routers, in six files.
 > **`scripts/checks/router-gates.sh` holds these two tables against
 > `edge/dynamic/*.yml`** - the count went stale twice before it existed, always
 > in the direction that makes this section understate the boundary.
@@ -139,14 +139,14 @@ security change, and should be reviewed as one.
 > | `edge/dynamic/bothy-admin.yml` | 4 | `operator` on the audit log, backups, credentials and users |
 > | `edge/dynamic/bothy-ops.yml` | 33 | `operator` on the three container verbs and every cluster change, `viewer` on every cluster read |
 > | `edge/dynamic/bothy-updates.yml` | 7 | `operator` to request or pause an update, to check for updates or to run the night job; `viewer` to read its state |
-> | `edge/dynamic/bothy-settings.yml` | 9 | `viewer` to see which settings are set (never a secret's value) and to read and save your own inbox marks, `operator` to write, replace, generate or delete one and to read the store's audit trail |
+> | `edge/dynamic/bothy-settings.yml` | 11 | `viewer` to see which settings are set (never a secret's value), which configuration categories are locked, and to read and save your own inbox marks, `operator` to write, replace, generate or delete one and to read the store's audit trail, and `admin` to turn a lock category on or off |
 >
 > | role | routers | |
 > |---|---|---|
-> | `viewer` | 28 | read a file, a config field, anything in the cluster, which settings are set, or your own inbox marks |
+> | `viewer` | 29 | read a file, a config field, anything in the cluster, which settings are set, or your own inbox marks |
 > | `editor` | 3 | write a file, delete one, patch a config field |
 > | `operator` | 28 | change a container, a workload, an update or a setting, or read the admin tier |
-> | `admin` | 0 | nothing yet - it will gate the lock policy for config editing |
+> | `admin` | 1 | turn a configuration lock category on or off (Settings > Locks) |
 >
 > The gates themselves - `sso-viewer`, `sso-editor`, `sso-operator`, `sso-admin` -
 > are defined once, in `edge/dynamic/bothy-gates.yml`, and in no router file.
@@ -187,7 +187,7 @@ host port `8090`) so the callback is an IP:port URL and depends on no name.
 
 **Defining a middleware does not enforce it** - that takes a router referencing
 it, which is the distinction this section existed to make while nothing did.
-Fifty-nine routers do now, across the six files tabled above, using
+Sixty-one routers do now, across the six files tabled above, using
 `sso-viewer`, `sso-editor` and `sso-operator`: the same `forwardAuth`, differing
 only in `?allowed_groups=`.
 

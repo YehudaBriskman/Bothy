@@ -383,26 +383,26 @@ mutant "README's router table loses a tier's routers" \
 
 mutant "the guide's router sentence goes stale" \
   docs/guide/roles.md \
-  '59 routers carry a role requirement, across 6 files' \
-  '58 routers carry a role requirement, across 6 files' \
+  '61 routers carry a role requirement, across 6 files' \
+  '60 routers carry a role requirement, across 6 files' \
   -- bash scripts/checks/router-gates.sh
 
 # The prose two lines above a table the check already held. Written out in
 # words, which is why it was never compared to anything until 2026-09-23.
 mutant "SECURITY.md's spelled-out count leaves its own table" \
   SECURITY.md \
-  'Fifty-nine role-gated routers, in six files.' \
-  'Fifty-eight role-gated routers, in six files.' \
+  'Sixty-one role-gated routers, in six files.' \
+  'Sixty role-gated routers, in six files.' \
   -- bash scripts/checks/router-gates.sh
 
-# A role whose gate no router uses YET (`admin`, 2026-12) is still a row, as 0.
+# A role gating few routers (`admin`: 0 until the lock policy, 1 since) is still a row.
 # A document that forgets the row is one the first admin-gated router can be
 # added under without anybody recounting - so dropping it must fail, and the
 # anchor is the row itself in the security document.
-mutant "SECURITY.md forgets the role nothing is gated by yet" \
+mutant "SECURITY.md forgets the admin row" \
   SECURITY.md \
-  '> | `admin` | 0 |' \
-  '> | `admin-tbd` | 0 |' \
+  '> | `admin` | 1 |' \
+  '> | `admin-tbd` | 1 |' \
   -- bash scripts/checks/router-gates.sh
 
 # The exact sentence that was wrong: "Only three tiers are behind single

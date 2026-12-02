@@ -1,13 +1,16 @@
 # bothy-settings: the settings and secrets store (docs/plans/settings-store.md s5).
 #
-# Hand-written, like bothy-updates.yml, and under names nothing else uses. NINE
-# exact `Path() && Method()` routers: one per row of the record's s5 table, and
-# the two inbox routes. No path parameters: module and key travel in the body
+# Hand-written, like bothy-updates.yml, and under names nothing else uses. ELEVEN
+# exact `Path() && Method()` routers: one per row of the record's s5 table, the
+# two inbox routes and the two lock-policy routes. No path parameters: module and key travel in the body
 # (SECURITY.md rule 3).
 # scripts/checks/router-gates.sh holds the gate on each one.
 #
 #   reads of what is set (modules, secrets)   sso-viewer    no secret VALUE exists on any route
 #   every write, and the audit trail          sso-operator
+#   the lock policy, read                     sso-viewer
+#   one lock switch, written                  sso-admin     admin only: an operator must not be
+#                                                           able to unlock what guards them
 #   the caller's OWN inbox marks (get, put)    sso-viewer    per-person UI state, keyed by the
 #                                                           identity header forwardAuth sets
 #
@@ -19,7 +22,7 @@
 # There is no route to a decrypt function, because the service has none: the one
 # decrypt path is the renderer's, on the host (record s9.3). Do not add one here.
 #
-# The gates sso-viewer / sso-operator are defined ONLY in bothy-gates.yml, and
+# The gates sso-viewer / sso-operator / sso-admin are defined ONLY in bothy-gates.yml, and
 # sso-errors ONLY in auth.yml.
 
 http:
@@ -72,6 +75,20 @@ http:
       priority: 110
       service: bothy-settings
       middlewares: [bothy-settings-strip, settings-deidentify, sso-operator, sso-errors]
+
+    bothy-settings-locks:
+      rule: "Path(`/-/api/settings/locks`) && Method(`GET`)"
+      entryPoints: [web]
+      priority: 110
+      service: bothy-settings
+      middlewares: [bothy-settings-strip, settings-deidentify, sso-viewer, sso-errors]
+
+    bothy-settings-lock:
+      rule: "Path(`/-/api/settings/lock`) && Method(`PUT`)"
+      entryPoints: [web]
+      priority: 110
+      service: bothy-settings
+      middlewares: [bothy-settings-strip, settings-deidentify, sso-admin, sso-errors]
 
     bothy-settings-inbox-get:
       rule: "Path(`/-/api/settings/inbox`) && Method(`GET`)"

@@ -21,7 +21,7 @@ but it is not how the box works today.
 Traefik still owns `:80`, and still matters, but for a smaller job than before:
 it serves the portal's catch-all and the portal's read-only `/-/api/*` data
 plane, all on host-less exact `Path()` rules - and the role-gated routes of
-BothyBox's three backends. 63 committed routers exist in total, 59 of them role-gated,
+BothyBox's three backends. 65 committed routers exist in total, 61 of them role-gated,
 plus the generated Prometheus route. Those two numbers are held against
 `edge/dynamic/*.yml` by `scripts/checks/router-gates.sh`; before 2026-09-23 this
 sentence said nineteen and fourteen, having been written when that was true and

@@ -2,7 +2,7 @@
 // the index so that module stays import-free and checkable with a bare tsc.
 
 import {
-  Activity, Archive, Bell, Download, Info, KeyRound, LayoutPanelLeft, Palette, RefreshCw, ScrollText,
+  Activity, Archive, Bell, Download, Info, KeyRound, Lock, LayoutPanelLeft, Palette, RefreshCw, ScrollText,
   Ship, UserRound, Users, Waypoints, type LucideIcon,
 } from 'lucide-react';
 import { Icon, type IconSize } from '../ui/Icon';
@@ -15,6 +15,7 @@ const ICONS: Record<string, LucideIcon> = {
   waypoints: Waypoints,
   users: Users,
   key: KeyRound,
+  lock: Lock,
   ship: Ship,
   activity: Activity,
   bell: Bell,
