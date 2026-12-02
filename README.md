@@ -17,7 +17,7 @@ and updates.
 [![The guide](https://img.shields.io/badge/Docs-The%20guide-f3f2ee?style=for-the-badge&labelColor=09090c)](docs/guide/index.md)
 
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/release-v0.1.0-4c1)](https://github.com/BothyBox/bothy/releases)
+[![Release](https://img.shields.io/badge/release-v0.2.0-4c1)](https://github.com/BothyBox/bothy/releases)
 
 <img src="docs/assets/brand/divider.svg" alt="" width="100%" />
 
