@@ -21,7 +21,7 @@
 // assembled with that label came back empty.
 //
 // Run from checks/run.sh, which compiles discover.ts next door.
-import { classify, merge, allPorts, primaryIdentity, findSystem } from './discover.mjs';
+import { classify, merge, allPorts, primaryIdentity, findSystem, defaultName, residueName } from './discover.mjs';
 
 // merge() builds a browsable node's URL from `location.hostname` - deliberately,
 // so a link works from whichever address the reader typed. Node has no
@@ -97,6 +97,27 @@ eq('a depth-1 host process is its own system',
 eq('a hostname that told us nothing -> host',
   classify(null, ROOT, { depth: null, parent: null, leaf: null }).system, 'host');
 eq('a container with no compose labels',         classify({ Labels: {} }, ROOT).system, 'unmanaged');
+
+// ── the residue, split by what the container's own labels say (2026-12-02) ──
+//
+// These three are the live box's own containers, labels copied from `docker
+// inspect`. They used to share one "Other containers" card in Projects, and three
+// MCP servers with docker-invented names read as "Grafana, Grafana, Grafana".
+const MINIKUBE = { Image: 'gcr.io/k8s-minikube/kicbase:v0.0.50', Names: ['/thales-scc'],
+  Labels: { 'created_by.minikube.sigs.k8s.io': 'true', 'mode.minikube.sigs.k8s.io': 'thales-scc', 'name.minikube.sigs.k8s.io': 'thales-scc' } };
+const MCP = { Image: 'mcp/grafana', Names: ['/gallant_lamport'],
+  Labels: { 'io.modelcontextprotocol.server.name': 'io.github.grafana/mcp-grafana' } };
+const MCP_BARE = { Image: 'mcp/github:latest', Names: ['/sad_proskuriakova'], Labels: {} };
+const PLAIN = { Image: 'sonarqube:community', Names: ['/portfolio-sonarqube'], Labels: { 'org.opencontainers.image.version': '24.04' } };
+eq('a minikube node is the cluster',              [classify(MINIKUBE, ROOT).system, classify(MINIKUBE, ROOT).section], ['cluster', 'cluster']);
+eq('an MCP server is an agent tool, under Other', [classify(MCP, ROOT).system, classify(MCP, ROOT).section], ['agent-tools', 'other']);
+eq('an mcp/ image with no label is one too',      classify(MCP_BARE, ROOT).system, 'agent-tools');
+eq('a plain docker run stays `unmanaged` (bookmarks)', [classify(PLAIN, ROOT).system, classify(PLAIN, ROOT).section], ['unmanaged', 'other']);
+eq('the node is named for its profile',           defaultName(null, MINIKUBE), 'Node · thales-scc');
+eq('an MCP server is named for its product',      defaultName(null, MCP), 'Grafana MCP');
+eq('…from the image when it carries no label',     defaultName(null, MCP_BARE), 'Github MCP');
+eq('a plain run keeps its own name',              defaultName(null, PLAIN), 'Portfolio Sonarqube');
+eq('residueName says nothing about a plain run',  residueName(PLAIN.Labels, PLAIN.Image), null);
 
 // ── infra is a place on disk, not a list of names ───────────────────────────
 //

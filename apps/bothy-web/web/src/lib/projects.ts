@@ -82,7 +82,7 @@ export type PlaceFn = (
 // defaultPlacement() in discover.ts with no file and no labels, and
 // checks/placement.mjs asserts the two agree for every kind.
 const fallbackPlace: PlaceFn = (_s, kind) => ({
-  section: kind === 'infra' || kind === 'stack' ? 'bothy' : 'projects',
+  section: kind === 'infra' || kind === 'stack' ? 'bothy' : kind === 'cluster' ? 'cluster' : 'projects',
   subgroup: kind === 'infra' ? 'core' : kind === 'stack' ? 'helpers' : null,
   placedBy: 'default',
   title: null,
@@ -163,9 +163,12 @@ function nodeOf(
   // A declared service has no labels, so only the file and the default apply.
   // It is matched by its container (when it names one), by the project's own
   // key, and - for a cluster entry - by namespace.
+  // A Kubernetes namespace is placed as `cluster`, which defaults to the Cluster
+  // section rather than Projects. Its groupKind stays `project` - that is how it
+  // sorts and is counted - only where it is SHOWN changes.
   const placed = place(
     { container: svc.container ?? null, project: project.key, namespace: project.namespace ?? null },
-    groupKind,
+    project.kind === 'cluster' ? 'cluster' : groupKind,
     project.key,
   );
   let status = STATE_TO_STATUS[svc.state] ?? 'unknown';

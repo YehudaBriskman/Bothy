@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { System, SectionOf } from '../lib/systems';
-import { PLACED_BY_LABEL, sectionTitle, subgroupTitle } from '../lib/systems';
+import { placementText } from '../lib/systems';
 import type { Status } from '../lib/discover';
 import './SystemMatrix.css';
 
@@ -93,9 +93,8 @@ function SystemChip({
   // Where the card sits and WHO put it there. A card that moved because of a
   // line in placement.yml looks exactly like one that moved by default, so the
   // tooltip says which - the dialog behind the click says it in full.
-  const where = [sectionTitle(system.section), system.subgroup && subgroupTitle(system.subgroup)]
-    .filter(Boolean).join(' › ');
-  const placed = `${where} · placed by ${PLACED_BY_LABEL[system.placedBy]}`;
+  const pt = placementText(system);
+  const placed = pt.by ? `${pt.where} · placed by ${pt.by}` : pt.where;
 
   return (
     <button

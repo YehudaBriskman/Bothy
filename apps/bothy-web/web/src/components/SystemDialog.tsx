@@ -14,9 +14,10 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Cpu, ExternalLink, HardDrive, MemoryStick, Workflow } from 'lucide-react';
-import { conditionLabel, resolveEdges, sharedNamespace } from '../lib/discover';
+import { conditionLabel, resolveEdges, sharedNamespace, RESIDUE_AGENT_TOOLS, RESIDUE_CLUSTER } from '../lib/discover';
+import type { PortalNode } from '../lib/discover';
 import type { System } from '../lib/systems';
-import { fmtBytes, fmtUptime, PLACED_BY_LABEL, sectionTitle, subgroupTitle } from '../lib/systems';
+import { fmtBytes, fmtUptime, kindLabel, placementText } from '../lib/systems';
 import { serviceLink, systemLink } from '../lib/links';
 import { ServiceIcon, StatusIcon } from '../lib/icons';
 import { promQuote, fmtCores, useMetrics } from '../lib/metrics';
@@ -25,6 +26,24 @@ import { Dialog } from './ui/Dialog';
 import './SystemDialog.css';
 import { buttonClass } from './ui/Button';
 import { Icon, IconBox } from './ui/Icon';
+
+
+/**
+ * Agent tools are started once per AI session, so three sessions leave three
+ * identical "Grafana MCP" containers. Listed one row per product with a count;
+ * every other system lists every node, because there two rows with one name are
+ * a fact worth seeing.
+ */
+function foldCopies(system: System): { node: PortalNode; copies: number }[] {
+  if (system.key !== RESIDUE_AGENT_TOOLS) return system.nodes.map((node) => ({ node, copies: 1 }));
+  const by = new Map<string, { node: PortalNode; copies: number }>();
+  for (const node of system.nodes) {
+    const hit = by.get(node.name);
+    if (hit) hit.copies++;
+    else by.set(node.name, { node, copies: 1 });
+  }
+  return [...by.values()];
+}
 
 export function SystemDialog({
   system, open, onOpenChange,
@@ -128,7 +147,7 @@ export function SystemDialog({
         <>
           <span className="sd-acc" style={{ background: `var(${system.accent})` }} aria-hidden="true" />
           {system.title}
-          <span className="sd-kind">{system.kind}</span>
+          {kindLabel(system) && <span className="sd-kind">{kindLabel(system)}</span>}
         </>
       }
       description={counts || 'Nothing discovered in this system.'}
@@ -139,20 +158,24 @@ export function SystemDialog({
       }
     >
       {/* Where this card sits on the Overview and which source put it there -
-          placement.yml, a container label, or the default for its kind. Said
-          in words because the three look identical on the matrix itself. */}
-      <p className="sd-place">
-        Shown under <b>{[sectionTitle(system.section), system.subgroup && subgroupTitle(system.subgroup)].filter(Boolean).join(' › ')}</b>
-        <span className="sd-place-by"> · placed by {PLACED_BY_LABEL[system.placedBy]}</span>
-      </p>
+          placement.yml or a container label. Said in words because they look
+          identical on the matrix itself. The default is not stated: "placed by
+          default for its kind" told nobody anything. */}
+      {placementText(system).by && (
+        <p className="sd-place">
+          Shown under <b>{placementText(system).where}</b>
+          <span className="sd-place-by"> · placed by {placementText(system).by}</span>
+        </p>
+      )}
       <h4 className="sd-h">Services <span className="sd-n">{system.nodes.length}</span></h4>
       <ul className="sd-list">
-        {system.nodes.map((n) => (
+        {foldCopies(system).map(({ node: n, copies }) => (
           <li className="sd-row" key={n.id}>
             <IconBox size="sm">{(g) => <ServiceIcon node={n} size={g} />}</IconBox>
             <Link className="sd-row-name" to={serviceLink(n)} onClick={() => onOpenChange(false)}>
               {n.name}
             </Link>
+            {copies > 1 && <span className="sd-row-copies" aria-label={`${copies} copies running`}>×{copies}</span>}
             {/* One StatusIcon, like every other row in the app (2026-09-23).
                 This used to special-case `completesOnPurpose && stopped` into a
                 hand-drawn "completed" chip, because a one-shot that had done its
@@ -165,7 +188,9 @@ export function SystemDialog({
                 cannot drift from the count beside it; a chip on one row can. */}
             <StatusIcon status={n.status} />
             <span className="sd-row-meta">
-              {n.host ?? (n.ports[0] ? `:${n.ports[0].hostPort}` : '-')}
+              {/* A minikube node publishes SSH, the docker API and the kube API
+                  on random loopback ports - plumbing, not an address anyone uses. */}
+              {n.system === RESIDUE_CLUSTER ? 'minikube' : n.host ?? (n.ports[0] ? `:${n.ports[0].hostPort}` : '-')}
             </span>
             {n.uptimeSecs != null && <span className="sd-row-up">{fmtUptime(n.uptimeSecs)}</span>}
             {n.url && (

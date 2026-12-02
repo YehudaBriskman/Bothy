@@ -78,7 +78,8 @@ const KIND_RANK: Record<SystemKind, number> = { project: 0, stack: 1, infra: 2 }
 // panels.ts, which is precisely how the Services and Access tables ended up
 // printing raw compose slugs while this page printed the pretty name.
 //
-// The residue names (`unmanaged` -> "Other containers") moved with it. What
+// The residue names (`unmanaged` -> "Standalone containers", `cluster`,
+// `agent-tools`) moved with it. What
 // stays here is the SORT: residue belongs last, because it is not a system
 // competing for position, it is the remainder.
 import { RESIDUE_TITLES } from './discover';
@@ -241,6 +242,11 @@ export function systemsOf(nodes: PortalNode[]): System[] {
 const SECTION_META: Record<string, { title: string; order: number }> = {
   bothy: { title: 'BothyBox', order: 0 },
   projects: { title: 'Projects', order: 1 },
+  // Minikube nodes and the namespaces the collector declares. Not projects:
+  // a namespace is where a project RUNS, and the node is plumbing.
+  cluster: { title: 'Cluster', order: 2 },
+  // Residue that belongs to nobody - agent tools, plain `docker run`s. Last.
+  other: { title: 'Other', order: 3 },
 };
 const SUBGROUP_META: Record<string, { title: string; order: number }> = {
   core: { title: 'Core', order: 0 },
@@ -252,11 +258,26 @@ export const subgroupTitle = (k: string) => SUBGROUP_META[k]?.title ?? titled(k)
 const metaOrder = (meta: Record<string, { order: number }>, a: string, b: string) =>
   (meta[a]?.order ?? 99) - (meta[b]?.order ?? 99) || a.localeCompare(b);
 
+/**
+ * The kind badge, in words - or null for residue. "infra" on a card holding
+ * minikube and a SonarQube read as a claim about both, and it is not one: the
+ * remainder has no kind, only a section.
+ */
+const KIND_LABEL: Record<SystemKind, string> = { project: 'Project', stack: 'Stack service', infra: 'Infra' };
+export const kindLabel = (s: Pick<System, 'key' | 'kind'>): string | null =>
+  isResidue(s.key) ? null : KIND_LABEL[s.kind];
+
+/** Where a system is shown and, only when a person chose it, who placed it. */
+export function placementText(s: Pick<System, 'section' | 'subgroup' | 'placedBy'>): { where: string; by: string | null } {
+  const where = [sectionTitle(s.section), s.subgroup && subgroupTitle(s.subgroup)].filter(Boolean).join(' › ');
+  return { where, by: s.placedBy === 'default' ? null : PLACED_BY_LABEL[s.placedBy] };
+}
+
 /** Plain words for who placed a system, for the dialog and the chip tooltip. */
 export const PLACED_BY_LABEL: Record<PlacementSource, string> = {
   file: 'placement.yml',
   label: 'container label',
-  default: 'default for its kind',
+  default: 'default',
 };
 
 export interface SubgroupOf {
@@ -310,7 +331,7 @@ export function uiPorts(nodes: PortalNode[]): UiPortGroups {
   // Named for the product that opens, not the container that publishes it
   // (lib/ui-names.ts): a system with ONE UI takes its placed title, the rest
   // keep the service name with the product casing fixed. The residue group
-  // ("Other containers") is a remainder, not a product, so it never lends its
+  // ("Standalone containers") is a remainder, not a product, so it never lends its
   // title to a link.
   const perGroup = new Map<string, number>();
   for (const l of raw) perGroup.set(l.group, (perGroup.get(l.group) ?? 0) + 1);

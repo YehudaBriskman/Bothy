@@ -886,6 +886,8 @@ export interface PlacementTier {
 
 export const SECTION_BOTHY = 'bothy';
 export const SECTION_PROJECTS = 'projects';
+export const SECTION_CLUSTER = 'cluster';
+export const SECTION_OTHER = 'other';
 
 /**
  * The file rule for a subject, or null. Most specific match wins - a container
@@ -911,12 +913,18 @@ export function findPlacementRule(
 }
 
 /**
- * The derived default. Residue (`unmanaged`, `host`) is NOT BothyBox even though
- * classify() calls it infra: a `docker run` nobody declared, or minikube, is
- * "everything else", and that is what the Projects section is.
+ * The derived default. Residue is NOT BothyBox even though classify() calls it
+ * infra, and since 2026-12-02 it is not Projects either - a card titled with a
+ * project's look ("Shown under Projects") for minikube and three MCP servers was
+ * the complaint. A minikube node gets the Cluster section; agent tools and plain
+ * `docker run`s get Other, which sorts last. `host` stays in Projects: those are
+ * project front-ends routed by path.
  */
 export function defaultPlacement(groupKind: string, system?: string | null): Required<PlacementTier> {
-  if (system && system in RESIDUE_TITLES) return { section: SECTION_PROJECTS, subgroup: null };
+  if (system === RESIDUE_CLUSTER || groupKind === 'cluster') return { section: SECTION_CLUSTER, subgroup: null };
+  // Host processes are project front-ends routed by path, so they stay in Projects.
+  if (system === 'host') return { section: SECTION_PROJECTS, subgroup: null };
+  if (system && system in RESIDUE_TITLES) return { section: SECTION_OTHER, subgroup: null };
   if (groupKind === 'infra') return { section: SECTION_BOTHY, subgroup: 'core' };
   if (groupKind === 'stack') return { section: SECTION_BOTHY, subgroup: 'helpers' };
   return { section: SECTION_PROJECTS, subgroup: null };
@@ -1047,8 +1055,12 @@ export function classify(
 
   const cfg = labels['com.docker.compose.project.config_files'];
   const proj = labels['com.docker.compose.project'];
-  // minikube and anything else started outside compose has neither.
-  if (!cfg || !proj) return decide('unmanaged', 'infra');
+  // Started outside compose: no project, no config file. That used to be ONE
+  // bucket, `unmanaged`, and on a real box it held three unrelated things under
+  // one card in Projects - a minikube node, Claude's own MCP servers (random
+  // docker names, so three of them read as "Grafana, Grafana, Grafana") and a
+  // plain `docker run`. Their own labels say which is which, so read them.
+  if (!cfg || !proj) return decide(residueOf(labels, container.Image), 'infra');
   const first = cfg.split(',')[0];
 
   // No root known: the stack/project split cannot be made at all, so fall back
@@ -1154,10 +1166,49 @@ export function groupStorageKey(
 // nobody declared. It is not a system, it is *whatever did not match*, and
 // "Unmanaged" title-cased into a peer chip beside `Edge · Traefik` claims a
 // coherence it does not have. Named for what it is; systems.ts also sorts it last.
+//
+// Split by what the container's own labels say it is (2026-12-02):
+//   * `cluster`     - a Kubernetes node minikube created (`created_by.minikube...`);
+//   * `agent-tools` - an MCP server an AI client started with `docker run --rm`
+//                     (`io.modelcontextprotocol.server.name`, or an `mcp/` image);
+//   * `unmanaged`   - everything else: a `docker run` nobody declared. The KEY is
+//                     kept so bookmarks to /control/systems/unmanaged still open.
+export const RESIDUE_CLUSTER = 'cluster';
+export const RESIDUE_AGENT_TOOLS = 'agent-tools';
 export const RESIDUE_TITLES: Record<string, string> = {
-  unmanaged: 'Other containers',
+  [RESIDUE_CLUSTER]: 'Kubernetes cluster',
+  [RESIDUE_AGENT_TOOLS]: 'Agent tools (MCP)',
+  unmanaged: 'Standalone containers',
   host: 'Host processes',
 };
+
+/** Which residue a container with no compose labels belongs to. Pure. */
+export function residueOf(labels: Readonly<Record<string, string | undefined>>, image?: string | null): string {
+  if (labels['created_by.minikube.sigs.k8s.io'] === 'true' || labels['name.minikube.sigs.k8s.io']) return RESIDUE_CLUSTER;
+  if (labels['io.modelcontextprotocol.server.name'] || /^(docker\.io\/)?mcp\//.test(image || '')) return RESIDUE_AGENT_TOOLS;
+  return 'unmanaged';
+}
+
+/**
+ * A human name for a residue container, or null to use the generic rules.
+ * A minikube node is named for its profile; an MCP server for the product it
+ * talks to - `io.github.grafana/mcp-grafana` -> "Grafana MCP" - never for the
+ * adjective_surname docker made up for it.
+ */
+export function residueName(labels: Readonly<Record<string, string | undefined>>, image?: string | null): string | null {
+  const kind = residueOf(labels, image);
+  if (kind === RESIDUE_CLUSTER) {
+    const profile = labels['name.minikube.sigs.k8s.io'] || labels['mode.minikube.sigs.k8s.io'];
+    return profile ? `Node · ${profile}` : 'Minikube node';
+  }
+  if (kind === RESIDUE_AGENT_TOOLS) {
+    const id = labels['io.modelcontextprotocol.server.name'] || String(image || '').split(':')[0];
+    const leaf = id.split('/').pop() || id;
+    const product = leaf.replace(/^mcp[-_]?|[-_]?mcp$/gi, '') || leaf;
+    return `${titleCase(product)} MCP`;
+  }
+  return null;
+}
 
 // The product's own containers keep `bothy` as an identifier; a person reads the product's name.
 const titleCase = (s: string): string =>
@@ -1214,6 +1265,10 @@ export function defaultName(
   const proj = container?.Labels?.['com.docker.compose.project'];
   const nice = (g: string) => names.get(g) || titleCase(g);
 
+  if (!proj && !n.parent && container) {
+    const r = residueName(container.Labels || {}, container.Image);
+    if (r) return r;
+  }
   let base = container?.Labels?.['com.docker.compose.service'];
   if (!base) base = n.leaf ?? undefined;
   if (!base) {
@@ -1255,7 +1310,7 @@ export function defaultName(
 // container still publishes :80 - that is the edge listener every other service
 // is reached THROUGH - so without this entry the portal cheerfully offered a
 // "Traefik" link that just re-opened the portal.
-const NON_HTTP = ['garage', 'postgres', 'redis', 'kafka:', 'apache/kafka', 'socket-proxy', 'traefik'];
+const NON_HTTP = ['kicbase', 'garage', 'postgres', 'redis', 'kafka:', 'apache/kafka', 'socket-proxy', 'traefik'];
 
 /**
  * The port a browser can actually reach this container on, or null.
