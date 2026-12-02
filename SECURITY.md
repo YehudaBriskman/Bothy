@@ -28,7 +28,7 @@ Traefik on `:80` serves the portal and its read-only data plane.
 was removed, and its configuration was **deleted on 2026-08-12**: Traefik holds
 zero `Host()` rules, and the Traefik dashboard router was deleted with them.
 Identity was rebuilt on Keycloak + oauth2-proxy and **now enforces on the tiers
-that can change things**: fifty-seven routers across six files carry a role
+that can change things**: fifty-nine routers across six files carry a role
 requirement - `viewer` to read a file, a config field or anything in the
 cluster, `editor` to write one, `operator` to restart, stop or start a service,
 change a cluster workload, run an update or read the admin tier.
@@ -127,7 +127,7 @@ security change, and should be reviewed as one.
 
 ### 1. SSO enforces on the tiers that change things, and nowhere else yet
 
-> **Status: ENFORCED, narrowly.** Fifty-seven role-gated routers, in six files.
+> **Status: ENFORCED, narrowly.** Fifty-nine role-gated routers, in six files.
 > **`scripts/checks/router-gates.sh` holds these two tables against
 > `edge/dynamic/*.yml`** - the count went stale twice before it existed, always
 > in the direction that makes this section understate the boundary.
@@ -139,11 +139,11 @@ security change, and should be reviewed as one.
 > | `edge/dynamic/bothy-admin.yml` | 4 | `operator` on the audit log, backups, credentials and users |
 > | `edge/dynamic/bothy-ops.yml` | 33 | `operator` on the three container verbs and every cluster change, `viewer` on every cluster read |
 > | `edge/dynamic/bothy-updates.yml` | 7 | `operator` to request or pause an update, to check for updates or to run the night job; `viewer` to read its state |
-> | `edge/dynamic/bothy-settings.yml` | 7 | `viewer` to see which settings are set (never a secret's value), `operator` to write, replace, generate or delete one and to read the store's audit trail |
+> | `edge/dynamic/bothy-settings.yml` | 9 | `viewer` to see which settings are set (never a secret's value) and to read and save your own inbox marks, `operator` to write, replace, generate or delete one and to read the store's audit trail |
 >
 > | role | routers | |
 > |---|---|---|
-> | `viewer` | 26 | read a file, a config field, anything in the cluster, or which settings are set |
+> | `viewer` | 28 | read a file, a config field, anything in the cluster, which settings are set, or your own inbox marks |
 > | `editor` | 3 | write a file, delete one, patch a config field |
 > | `operator` | 28 | change a container, a workload, an update or a setting, or read the admin tier |
 > | `admin` | 0 | nothing yet - it will gate the lock policy for config editing |
@@ -187,7 +187,7 @@ host port `8090`) so the callback is an IP:port URL and depends on no name.
 
 **Defining a middleware does not enforce it** - that takes a router referencing
 it, which is the distinction this section existed to make while nothing did.
-Fifty-seven routers do now, across the six files tabled above, using
+Fifty-nine routers do now, across the six files tabled above, using
 `sso-viewer`, `sso-editor` and `sso-operator`: the same `forwardAuth`, differing
 only in `?allowed_groups=`.
 
@@ -982,9 +982,10 @@ and `/job` behind `sso-viewer`, and `POST /-/api/updates/request`,
 ### 9. The settings store (`bothy-settings`) has no route that returns a secret
 
 Added 2026-12-02, the service half of #317 (`docs/plans/settings-store.md` s4, s5).
-Seven exact `Path() && Method()` routers in the hand-written
-`edge/dynamic/bothy-settings.yml`: `GET /-/api/settings/modules` and `/secrets`
-behind `sso-viewer`; `PUT /-/api/settings/value` and `/secret`,
+Nine exact `Path() && Method()` routers in the hand-written
+`edge/dynamic/bothy-settings.yml`: `GET /-/api/settings/modules` and `/secrets`,
+and `GET` and `PUT /-/api/settings/inbox`, behind `sso-viewer`;
+`PUT /-/api/settings/value` and `/secret`,
 `POST /-/api/settings/secret/generate` and `/secret/delete`, and
 `GET /-/api/settings/audit` behind **`sso-operator`**.
 
@@ -1029,6 +1030,25 @@ behind `sso-viewer`; `PUT /-/api/settings/value` and `/secret`,
   that: it serves only non-secret values, which the key and the database already
   give away. **Masking those paths in bothy-files' mounts must happen before #322
   adds writes over the socket.**
+- **Per-person UI state is kept here, and is NOT audited per change** (added
+  2026-12-02). `GET`/`PUT /-/api/settings/inbox` hold one JSON document per
+  person - the inbox's read and dismissed marks - in the `user_state` table
+  (schema version 2), outside the `fields` registry and outside the audit
+  chain. The chain exists to answer "who changed the box's configuration, and
+  when"; a row per click on a notification would bury those few rows under
+  thousands that change nothing, and the marks are a person's own view, not the
+  box's state. What holds instead: **whose document it is comes only from
+  oauth2-proxy's identity header** (`X-Auth-Request-Email`, else `-User`), never
+  from the body, and a request with neither is a 401 - not `actor()`'s
+  `"unknown"`, which would make one shared document for everybody the edge
+  failed to identify. A person reads and writes only their own row. It is
+  bounded - 32 KiB per document, 8 documents per person, 100 people - and
+  anything over is a 413, never truncated. It must never hold a secret, the
+  service never logs its content, and it writes with `if_version` like every
+  other write (409 when stale). It is in the backup (the whole SQLite file) and
+  **not in the export bundle**: export is the portable configuration format,
+  strict on import, and read marks are neither configuration nor meaningful on
+  another box.
 
 ---
 

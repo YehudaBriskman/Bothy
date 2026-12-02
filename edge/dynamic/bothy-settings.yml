@@ -1,12 +1,20 @@
 # bothy-settings: the settings and secrets store (docs/plans/settings-store.md s5).
 #
-# Hand-written, like bothy-updates.yml, and under names nothing else uses. SEVEN
-# exact `Path() && Method()` routers, one per row of the record's s5 table, and
-# no path parameters: module and key travel in the body (SECURITY.md rule 3).
+# Hand-written, like bothy-updates.yml, and under names nothing else uses. NINE
+# exact `Path() && Method()` routers: one per row of the record's s5 table, and
+# the two inbox routes. No path parameters: module and key travel in the body
+# (SECURITY.md rule 3).
 # scripts/checks/router-gates.sh holds the gate on each one.
 #
 #   reads of what is set (modules, secrets)   sso-viewer    no secret VALUE exists on any route
 #   every write, and the audit trail          sso-operator
+#   the caller's OWN inbox marks (get, put)    sso-viewer    per-person UI state, keyed by the
+#                                                           identity header forwardAuth sets
+#
+# The inbox PUT is a viewer route on purpose: marking a notification read is not
+# changing the box, and every signed-in person has an inbox. It cannot reach a
+# setting or a secret; the service keys it on oauth2-proxy's header ONLY, which
+# settings-deidentify strips from the client first (SECURITY.md rule 9).
 #
 # There is no route to a decrypt function, because the service has none: the one
 # decrypt path is the renderer's, on the host (record s9.3). Do not add one here.
@@ -64,6 +72,20 @@ http:
       priority: 110
       service: bothy-settings
       middlewares: [bothy-settings-strip, settings-deidentify, sso-operator, sso-errors]
+
+    bothy-settings-inbox-get:
+      rule: "Path(`/-/api/settings/inbox`) && Method(`GET`)"
+      entryPoints: [web]
+      priority: 110
+      service: bothy-settings
+      middlewares: [bothy-settings-strip, settings-deidentify, sso-viewer, sso-errors]
+
+    bothy-settings-inbox-put:
+      rule: "Path(`/-/api/settings/inbox`) && Method(`PUT`)"
+      entryPoints: [web]
+      priority: 110
+      service: bothy-settings
+      middlewares: [bothy-settings-strip, settings-deidentify, sso-viewer, sso-errors]
 
   middlewares:
     # /-/api/settings/<x> -> /settings/<x>. The service answers only its own paths.

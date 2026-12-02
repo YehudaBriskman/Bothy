@@ -8,8 +8,8 @@
 // its own: one poll per source, whatever page is open.
 //
 // The inbox (read, dismissed, first seen) is lib/inbox.ts over this list. Its
-// state is kept per browser for now; when the settings service exists (#322)
-// it moves there and follows the person rather than the browser.
+// state follows the PERSON: lib/inbox-store.ts keeps it on the settings service
+// and falls back to this browser when that route does not answer.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { usePortal, needsAttention } from './data';
@@ -20,6 +20,8 @@ import { fetchUpdates, type UpdatesStatus } from './updates';
 import { fetchBackups } from './admin';
 import { KUBE_NAMESPACES } from './kube-actions';
 import { readRaw, writeJson } from './prefs';
+import { apiFetch } from './http';
+import { createInboxStore, INBOX_URL, type InboxStore } from './inbox-store';
 import { usePolled, type Source } from '../components/control-home/usePolled';
 import { loadCluster, loadEdge } from '../components/control-home/sources';
 import {
@@ -27,14 +29,25 @@ import {
   type AttentionItem, type Gates, type RouteProblem,
 } from '../pages/control/home';
 import {
-  dismiss as dismissIn, markRead as markReadIn, markUnread as markUnreadIn, noticesOf, parseInbox, reconcile,
+  dismiss as dismissIn, markRead as markReadIn, markUnread as markUnreadIn, noticesOf, reconcile,
   type InboxState, type Notice,
 } from './inbox';
 
 /** The audited reads: never more often than this, whatever the poll interval. */
 const AUDITED_MIN_MS = 5 * 60_000;
 
+/** The local copy: the whole inbox on a box without the settings route, the
+ *  last-seen mirror of the server's copy on one with it. */
 export const INBOX_KEY = 'bothy-inbox-v1';
+
+function inboxStore(): InboxStore {
+  return createInboxStore({
+    readLocal: () => readRaw(INBOX_KEY),
+    writeLocal: (v) => writeJson(INBOX_KEY, v),
+    get: () => apiFetch(INBOX_URL),
+    put: (doc, ifVersion) => apiFetch(INBOX_URL, { method: 'PUT', body: { doc, if_version: ifVersion } }),
+  });
+}
 
 type Loaded<F> = F extends (signal: AbortSignal) => Promise<infer T> ? T : never;
 
@@ -124,19 +137,28 @@ export function AttentionProvider({ children }: { children: ReactNode }) {
   const pending = [cluster, updates, backups].some((s) => s.state === 'loading') || data.at === 0;
 
   // ── the inbox ────────────────────────────────────────────────────────────
-  const [inbox, setInbox] = useState<InboxState>(() => parseInbox(readRaw(INBOX_KEY)));
-  const save = useCallback((next: InboxState) => { setInbox(next); writeJson(INBOX_KEY, next); }, []);
+  const [store] = useState(inboxStore);
+  const [inbox, setInbox] = useState<InboxState>(() => store.state());
+  const save = useCallback((op: (s: InboxState) => InboxState) => { void store.update(op); }, [store]);
+  useEffect(() => {
+    const off = store.subscribe(setInbox);
+    void store.load();
+    // Another device may have read something since: re-read when this tab comes back.
+    const onVisible = () => { if (document.visibilityState === 'visible') void store.load(); };
+    // Another tab of this browser marked something read: follow it.
+    const onStorage = (e: StorageEvent) => { if (e.key === INBOX_KEY) store.fromLocal(e.newValue); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [store]);
   const complete = !pending && degraded.length === 0;
   useEffect(() => {
-    const next = reconcile(inbox, items, Date.now(), complete);
-    if (next !== inbox) save(next);
+    if (reconcile(inbox, items, Date.now(), complete) !== inbox) save((s) => reconcile(s, items, Date.now(), complete));
   }, [items, complete, inbox, save]);
-  // Another tab of this browser marked something read: follow it.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => { if (e.key === INBOX_KEY) setInbox(parseInbox(e.newValue)); };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
 
   const notices = useMemo(() => noticesOf(items, inbox, Date.now()), [items, inbox]);
 
@@ -145,9 +167,9 @@ export function AttentionProvider({ children }: { children: ReactNode }) {
     updatesSummary: us, backupSummary: bs, items, degraded, pending, now, tick,
     refreshAll: () => setTick((t) => t + 1),
     notices,
-    markRead: (fps) => save(markReadIn(inbox, fps, Date.now())),
-    markUnread: (fp) => save(markUnreadIn(inbox, fp)),
-    dismiss: (fps) => save(dismissIn(inbox, fps, Date.now())),
+    markRead: (fps) => save((s) => markReadIn(s, fps, Date.now())),
+    markUnread: (fp) => save((s) => markUnreadIn(s, fp)),
+    dismiss: (fps) => save((s) => dismissIn(s, fps, Date.now())),
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

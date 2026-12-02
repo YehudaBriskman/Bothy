@@ -6,6 +6,6 @@ encryption, rotation, backup/restore, audit, refusals): no HTTP, no CLI, no wiri
 
 from .errors import *  # noqa: F401,F403
 from .store import (  # noqa: F401
-    AtRestReport, BackupResult, BootstrapResult, Meta, RestoreReport, RotationResult,
+    AtRestReport, BackupResult, BootstrapResult, Meta, RestoreReport, RotationResult, UserState,
     Store, bootstrap, restore,
 )

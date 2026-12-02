@@ -464,14 +464,16 @@ class MigrationAudit(StoreCase):
                 Store.open(self.state, self.kf)
         # Before the fix the migration had already committed: version 2 and no audit row.
         c = sqlite3.connect(os.path.join(self.state, "settings.db"))
-        self.assertEqual(c.execute("PRAGMA user_version").fetchone()[0], 1, "the migration rolled back with its audit row")
+        n = len(schema.MIGRATIONS)
+        self.assertEqual(c.execute("PRAGMA user_version").fetchone()[0], n, "the migration rolled back with its audit row")
         self.assertEqual(c.execute("SELECT count(*) FROM sqlite_master WHERE name='extra'").fetchone()[0], 0)
         c.close()
         with mock.patch.object(schema, "MIGRATIONS", self.V2):
             s = Store.open(self.state, self.kf)
         self.addCleanup(s.close)
-        self.assertEqual(s._conn.execute("PRAGMA user_version").fetchone()[0], 2)
-        self.assertEqual([r["detail"] for r in s.read_audit(limit=1000) if r["action"] == "migrate"][-1], "schema 1 -> 2")
+        self.assertEqual(s._conn.execute("PRAGMA user_version").fetchone()[0], n + 1)
+        self.assertEqual([r["detail"] for r in s.read_audit(limit=1000) if r["action"] == "migrate"][-1],
+                         f"schema {n} -> {n + 1}")
         self.assertTrue(s.verify_audit().ok)
 
 
@@ -499,7 +501,8 @@ class Downgrade(StoreCase):
               "c.execute('PRAGMA user_version=99')\n"
               "os._exit(0)\n", os.path.join(self.state, "settings.db"))
         with open(os.path.join(self.state, "settings.db"), "rb") as f:
-            self.assertEqual(int.from_bytes(f.read(64)[60:64], "big"), 1, "the main file still says 1")
+            self.assertEqual(int.from_bytes(f.read(64)[60:64], "big"), len(schema.MIGRATIONS),
+                             "the main file still says the current version")
         with self.assertRaises(DowngradeError):  # not CorruptDatabaseError from a later, accidental check
             Store.open(self.state, self.kf)
 

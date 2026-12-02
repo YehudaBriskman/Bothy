@@ -420,6 +420,24 @@ cp "$HERE/roles.mjs" "$OUT/"
 node "$OUT/roles.mjs"
 
 echo
+echo "── the inbox's storage: the settings service, else this browser ──"
+# lib/inbox-store.ts imports lib/inbox.ts and lib/http.ts, both import-free. tsc
+# emits all three into a directory of their own; the two extensionless
+# specifiers are pointed at the renamed copies, as for actions.ts above. The check
+# drives the REAL apiFetch over a stubbed fetch - see inbox-store.mjs.
+ISO="$OUT/inbox-store"
+(cd "$WEB" && npx tsc src/lib/inbox-store.ts --ignoreConfig \
+  --module esnext --target es2022 --moduleResolution bundler --outDir "$ISO" >/dev/null)
+mv "$ISO/inbox-store.js" "$ISO/inbox-store-mod.mjs"
+mv "$ISO/inbox.js" "$ISO/inbox-store-inbox.mjs"
+mv "$ISO/http.js" "$ISO/inbox-store-http.mjs"
+sed -i.bak -e "s#from './inbox';#from './inbox-store-inbox.mjs';#" \
+  -e "s#from './http';#from './inbox-store-http.mjs';#" "$ISO/inbox-store-mod.mjs"
+rm -f "$ISO/inbox-store-mod.mjs.bak"
+cp "$HERE/inbox-store.mjs" "$ISO/"
+node "$ISO/inbox-store.mjs"
+
+echo
 echo "── a brand asset is small, vector, and follows the theme ─"
 # Reads web/public directly, so it needs no build. The logo that prompted this
 # was 1467 KB of baked bitmap in an SVG wrapper, and half of it was hard white -

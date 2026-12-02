@@ -176,5 +176,105 @@ class Refusals(ServerCase):
         self.assertEqual(self.call("GET", "/settings/modules")[0], 503)
 
 
+class Inbox(ServerCase):
+    """Per-person inbox marks: whose they are comes from the identity header ONLY."""
+
+    def raw(self, method: str, path: str, body: object, headers: dict) -> tuple[int, bytes]:
+        # Only the headers given: no default identity, unlike ServerCase.call.
+        c = HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=5)
+        try:
+            data = None if body is None else json.dumps(body).encode()
+            h = dict(headers)
+            if data is not None:
+                h["Content-Type"] = "application/json"
+            c.request(method, path, body=data, headers=h)
+            r = c.getresponse()
+            return r.status, r.read()
+        finally:
+            c.close()
+
+    def as_(self, who: str | None, method: str, body: object = None) -> tuple[int, dict]:
+        """None means no identity header at all."""
+        code, raw = self.raw(method, "/settings/inbox", body,
+                             {"X-Auth-Request-Email": who} if who is not None else {})
+        return code, json.loads(raw)
+
+    def test_round_trip(self) -> None:
+        code, doc = self.as_("alice@example.test", "GET")
+        self.assertEqual((code, doc["doc"], doc["version"]), (200, {}, 0))
+        code, doc = self.as_("alice@example.test", "PUT", {"doc": {"read": ["a"]}, "if_version": 0})
+        self.assertEqual((code, doc["version"]), (200, 1))
+        self.assertEqual(self.as_("alice@example.test", "GET")[1]["doc"], {"read": ["a"]})
+
+    def test_no_identity_is_refused_not_unknown(self) -> None:
+        self.assertEqual(self.as_(None, "GET")[0], 401)
+        self.assertEqual(self.as_(None, "PUT", {"doc": {}, "if_version": 0})[0], 401)
+        self.assertEqual(self.as_("", "GET")[0], 401)
+        self.assertEqual(self.as_("   ", "GET")[0], 401)
+        # and nothing was written under actor()'s "unknown" fallback
+        self.assertEqual(self.s.get_user_state("unknown", "inbox").version, 0)
+
+    def test_an_identity_the_store_cannot_key_on_is_refused(self) -> None:
+        self.assertEqual(self.as_("not an email; drop table", "GET")[0], 403)
+
+    def test_x_auth_request_user_is_used_when_there_is_no_email(self) -> None:
+        code, _ = self.raw("PUT", "/settings/inbox", {"doc": {"u": 1}, "if_version": 0},
+                           {"X-Auth-Request-User": "carol"})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.s.get_user_state("carol", "inbox").doc, {"u": 1})
+
+    def test_the_body_cannot_choose_whose_document(self) -> None:
+        self.as_("bob@example.test", "PUT", {"doc": {"who": "bob"}, "if_version": 0})
+        # alice has no document, so if_version 1 is stale for HER; bob's is untouched
+        code, _ = self.as_("alice@example.test", "PUT",
+                           {"doc": {"who": "mallory"}, "if_version": 1, "user": "bob@example.test",
+                            "email": "bob@example.test"})
+        self.assertEqual(code, 409)
+        code, _ = self.as_("alice@example.test", "PUT", {"doc": {"who": "alice"}, "if_version": 0,
+                                                          "user": "bob@example.test"})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.s.get_user_state("bob@example.test", "inbox").doc, {"who": "bob"})
+        self.assertEqual(self.s.get_user_state("alice@example.test", "inbox").doc, {"who": "alice"})
+
+    def test_no_cross_user_read(self) -> None:
+        self.as_("bob@example.test", "PUT", {"doc": {"marks": "bobs-marks"}, "if_version": 0})
+        for path in ("/settings/inbox", "/settings/inbox?user=bob@example.test"):
+            code, raw = self.raw("GET", path, None, {"X-Auth-Request-Email": "alice@example.test"})
+            self.assertEqual(code, 200)
+            self.assertNotIn(b"bobs-marks", raw)
+            self.assertEqual(json.loads(raw)["version"], 0)
+
+    def test_stale_if_version_is_409(self) -> None:
+        self.as_("alice@example.test", "PUT", {"doc": {"n": 1}, "if_version": 0})
+        self.as_("alice@example.test", "PUT", {"doc": {"n": 2}, "if_version": 1})
+        code, doc = self.as_("alice@example.test", "PUT", {"doc": {"n": 3}, "if_version": 1})
+        self.assertEqual(code, 409)
+        self.assertTrue(doc["conflict"])
+        self.assertEqual(self.s.get_user_state("alice@example.test", "inbox").doc, {"n": 2})
+
+    def test_if_version_and_doc_are_required(self) -> None:
+        for body in ({"doc": {}}, {"doc": {}, "if_version": True}, {"if_version": 0},
+                     {"doc": ["x"], "if_version": 0}):
+            self.assertEqual(self.as_("alice@example.test", "PUT", body)[0], 400, body)
+
+    def test_size_caps(self) -> None:
+        from bothy_settings import names
+        over = {"doc": {"x": "y" * names.MAX_USER_STATE_BYTES}, "if_version": 0}
+        self.assertEqual(self.as_("alice@example.test", "PUT", over)[0], 413)
+        huge = {"doc": {"x": "y" * (server.MAX_INBOX_BODY + 10)}, "if_version": 0}
+        self.assertEqual(self.as_("alice@example.test", "PUT", huge)[0], 413)
+        self.assertEqual(self.s.get_user_state("alice@example.test", "inbox").version, 0)
+
+    def test_writes_no_audit_row(self) -> None:
+        before = len(self.s.read_audit(limit=1000))
+        self.as_("alice@example.test", "PUT", {"doc": {"a": 1}, "if_version": 0})
+        self.assertEqual(len(self.s.read_audit(limit=1000)), before)
+
+    def test_put_needs_json_and_same_site(self) -> None:
+        self.assertEqual(self.call("PUT", "/settings/inbox", {"doc": {}, "if_version": 0}, ctype="text/plain")[0], 415)
+        self.assertEqual(self.call("PUT", "/settings/inbox", {"doc": {}, "if_version": 0},
+                                   headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

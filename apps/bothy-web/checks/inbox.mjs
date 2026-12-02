@@ -7,8 +7,8 @@
 //
 // Run from checks/run.sh, which compiles inbox.ts next door.
 import {
-  EMPTY_STATE, dismiss, fingerprint, filterNotices, markRead, markUnread, noticesOf, parseInbox, reconcile,
-  unreadCounts, worstUnread,
+  EMPTY_STATE, dismiss, fingerprint, filterNotices, hashWhat, markRead, markUnread, mergeInbox, noticesOf, parseInbox,
+  reconcile, sameInbox, unreadCounts, upgradeFingerprint, worstUnread,
 } from './inbox-mod.mjs';
 
 let fails = 0;
@@ -67,6 +67,29 @@ eq('a complete poll without it prunes it', cleared.dismissed[fingerprint(backup9
 eq('…and forgets when it was first seen', cleared.seen['backup:db'], undefined);
 n = noticesOf([down, backup9], reconcile(cleared, [down, backup9], 10000, true), 10000);
 eq('recurring after it cleared is new again', [n[1].read, n[1].dismissed, n[1].firstSeen], [false, false, 10000]);
+
+console.log('\n── a fingerprint is the key, the severity and a HASH of the words ─');
+eq('the words are not stored', fingerprint(backup2).includes('2d old'), false);
+eq('the key still is', fingerprint(backup2).startsWith('backup:db\u0001warning\u0001#'), true);
+eq('a hash is 14 hex digits', /^[0-9a-f]{14}$/.test(hashWhat('newest backup is 2d old')), true);
+eq('one wording, one hash', hashWhat('x · y'), hashWhat('x · y'));
+eq('a different wording, a different hash', hashWhat('newest backup is 2d old') === hashWhat('newest backup is 9d old'), false);
+const legacy = (x) => `${x.key}\u0001${x.severity}\u0001${x.what}`;
+eq('a pre-hash fingerprint is upgraded', upgradeFingerprint(legacy(backup2)), fingerprint(backup2));
+eq('…and a current one is left alone', upgradeFingerprint(fingerprint(backup2)), fingerprint(backup2));
+const old = JSON.stringify({ read: { [legacy(down)]: 5 }, dismissed: { [legacy(backup2)]: 6 }, seen: { 'down:a': 1 } });
+n = noticesOf([down, backup2], parseInbox(old), 7);
+eq('a dismissal stored before the hash still holds', [n[0].read, n[1].dismissed], [true, true]);
+eq('a dismissal for OLD words does not hide new ones',
+  noticesOf([backup9], parseInbox(old), 7)[0].dismissed, false);
+
+console.log('\n── merging two copies ───────────────────────────────────────────');
+const a = { read: { x: 5, y: 9 }, dismissed: {}, seen: { k: 3 } };
+const b = { read: { x: 2 }, dismissed: { z: 4 }, seen: { k: 7, j: 1 } };
+eq('union, the earlier time wins', mergeInbox(a, b), { read: { x: 2, y: 9 }, dismissed: { z: 4 }, seen: { k: 3, j: 1 } });
+eq('merging is order-free', sameInbox(mergeInbox(a, b), mergeInbox(b, a)), true);
+eq('merging into itself changes nothing', sameInbox(mergeInbox(a, a), a), true);
+eq('sameInbox sees a difference', sameInbox(a, b), false);
 
 console.log('');
 if (fails) { console.log(`${fails} check(s) FAILED`); process.exit(1); }

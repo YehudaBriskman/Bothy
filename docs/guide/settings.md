@@ -19,6 +19,7 @@ apart:
 |---|---|---|
 | theme, density, motion, accent, fonts, sizes, landing page, Overview layout, refresh interval | the **browser** | this browser's local storage |
 | identity, roles, where the session came from | the **user** | the session token, changed in the realm |
+| which notifications you read or dismissed | the **user** | the settings service, one copy per signed-in person (`/-/api/settings/inbox`), mirrored in this browser; on a box without that route, this browser only |
 | placement rules, alert rules, retention, credentials, backups | the **box** | files in this repository and on the host |
 
 A per-browser setting says **this browser** beside it. Nothing about the browser

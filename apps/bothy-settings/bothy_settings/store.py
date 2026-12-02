@@ -43,7 +43,7 @@ from . import audit as _audit
 from . import auditlog, crypto, fscheck, keyfile, names, schema
 from .errors import (
     ClassificationError, CorruptDatabaseError, DecryptError, DowngradeError,
-    ImportRefused, KeyFileError, KeyMissingError, NotFound, RestoreError,
+    ImportRefused, KeyFileError, KeyMissingError, LimitExceeded, NotFound, RestoreError,
     RestoreKeyMissing, RotationError, SettingsError, StoreBusyError,
     UnsupportedSQLiteError, ValidationError, VersionConflict, WrongKeyError,
 )
@@ -69,6 +69,14 @@ class Meta:
     updated_by: str | None = None
     fingerprint: str | None = None
     value: Any = None
+
+
+@dataclass(frozen=True)
+class UserState:
+    """One person's UI-state document. NOT a setting: never a secret, never audited."""
+    doc: dict[str, Any]
+    version: int
+    updated_at: str | None
 
 
 @dataclass(frozen=True)
@@ -694,6 +702,56 @@ class Store:
             self._audit("delete", actor=actor, surface=surface, module=module, key=key,
                         old_json=None if secret else old["value_json"],
                         detail="removed" if secret else None, request_id=request_id)
+
+    # ---- per-person UI state (NOT settings: no registry, no audit row) ------
+    # One JSON object per (user, namespace): the inbox's read and dismissed marks,
+    # so they follow the person instead of the browser. Outside `fields` and the
+    # audit chain on purpose - a chain row per click would bury every real config
+    # change - and so it must never hold a secret. Nothing here logs the document,
+    # and no error message carries it or the user's name.
+    def get_user_state(self, user: str, namespace: str) -> UserState:
+        """The document and its version; ({}, 0) when this person has none yet."""
+        user, namespace = names.actor(user), names.module(namespace)
+        with self._lock:
+            if self._closed:
+                raise SettingsError("the store is closed")
+            r = self._conn.execute("SELECT doc_json, version, updated_at FROM user_state "
+                                   "WHERE user=? AND namespace=?", (user, namespace)).fetchone()
+        if r is None:
+            return UserState({}, 0, None)
+        return UserState(json.loads(r["doc_json"]), r["version"], r["updated_at"])
+
+    def put_user_state(self, user: str, namespace: str, doc: Mapping[str, Any], *,
+                       if_version: int) -> UserState:
+        """Replace the document. `if_version` is REQUIRED: 0 = none yet, n = must still be n."""
+        user, namespace = names.actor(user), names.module(namespace)
+        if not isinstance(doc, Mapping):
+            raise ValidationError("a user-state document is a JSON object")
+        if isinstance(if_version, bool) or not isinstance(if_version, int) or if_version < 0:
+            raise ValidationError("if_version must be a non-negative int")
+        try:
+            dj = json.dumps(doc, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError):
+            raise ValidationError("a user-state document must be JSON-serialisable") from None
+        if len(dj.encode()) > names.MAX_USER_STATE_BYTES:
+            raise LimitExceeded(f"a user-state document is at most {names.MAX_USER_STATE_BYTES} bytes")
+        with self._tx() as c:
+            old = c.execute("SELECT version FROM user_state WHERE user=? AND namespace=?",
+                            (user, namespace)).fetchone()
+            cur = old["version"] if old else 0
+            if if_version != cur:
+                raise VersionConflict("user_state", namespace, if_version, cur)
+            if old is None:
+                mine = c.execute("SELECT count(*) FROM user_state WHERE user=?", (user,)).fetchone()[0]
+                if mine >= names.MAX_USER_STATE_NAMESPACES:
+                    raise LimitExceeded("this person already has the most user-state documents allowed")
+                if mine == 0 and c.execute("SELECT count(DISTINCT user) FROM user_state").fetchone()[0] \
+                        >= names.MAX_USER_STATE_USERS:
+                    raise LimitExceeded("the store already holds user state for the most people allowed")
+            now = _now()
+            c.execute("INSERT OR REPLACE INTO user_state(user, namespace, doc_json, version, updated_at) "
+                      "VALUES (?,?,?,?,?)", (user, namespace, dj, cur + 1, now))
+        return UserState(json.loads(dj), cur + 1, now)
 
     # ---- reads (metadata only for secrets) ---------------------------------
     def get_meta(self, module: str, key: str) -> Meta:

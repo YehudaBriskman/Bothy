@@ -8,6 +8,8 @@
     POST /settings/secret/generate   operator  a server-side random secret   {module,key,if_version?}
     POST /settings/secret/delete     operator  remove a value or a secret    {module,key,if_version?}
     GET  /settings/audit             operator  audit rows (?after=&limit=), never a value
+    GET  /settings/inbox             viewer    the CALLER's inbox marks         {doc,version,updated_at}
+    PUT  /settings/inbox             viewer    replace the caller's inbox marks {doc,if_version}
     GET  /healthz                    local only, no edge route
 
 The tiers are decided at the edge (edge/dynamic/bothy-settings.yml, one exact
@@ -29,6 +31,13 @@ rather than of a setting:
   * **Accept a value in a URL.** Module and key travel in the body (no path
     parameters, rule 3), and a value never appears in a query string, where the
     edge's access log would keep it.
+
+The two inbox routes are per-PERSON UI state, not settings (schema.py, version 2):
+whose document it is comes ONLY from oauth2-proxy's identity header, which the
+edge's settings-deidentify strips from the client before forwardAuth sets it. A
+user named in the body is ignored, and no header at all is a 401 - never the
+"unknown" that Handler.actor() falls back to, which would make one shared
+document for everybody the edge forgot to identify. They write no audit row.
 
 Every write MUST carry `if_version` (0 = must not exist yet, n = must still be n);
 without one it is a 400, and a stale one is a 409, so two people saving the same field lose exactly one save,
@@ -61,6 +70,7 @@ from bothy_common.http import JsonHandler, Refused, serve  # noqa: E402
 
 from bothy_settings import Store  # noqa: E402
 from bothy_settings import errors as E  # noqa: E402
+from bothy_settings import names  # noqa: E402
 from bothy_settings.auditlog import configure_audit_logging  # noqa: E402
 
 import sockserve  # noqa: E402  (record s9.3, the host-only read path; see main())
@@ -69,6 +79,9 @@ PORT = int(os.environ.get("PORT", "8100"))
 # A setting is at most names.MAX_VALUE_BYTES; this is that plus the JSON around it.
 MAX_BODY = 16 * 1024
 SURFACE = "web"
+INBOX_NAMESPACE = "inbox"
+# The document cap plus the JSON around it.
+MAX_INBOX_BODY = names.MAX_USER_STATE_BYTES + 1024
 
 _store: Store | None = None
 _lock = threading.Lock()
@@ -84,6 +97,8 @@ def _meta_doc(m, *, with_value: bool) -> dict:
 
 
 def _status_of(e: Exception) -> int:
+    if isinstance(e, E.LimitExceeded):
+        return 413
     if isinstance(e, E.VersionConflict):
         return 409
     if isinstance(e, E.NotFound):
@@ -100,7 +115,7 @@ class Handler(JsonHandler):
     cache_control = "no-store"
 
     # ── plumbing ────────────────────────────────────────────────────────────
-    def _run(self, fn, method: str) -> None:
+    def _run(self, fn, method: str, max_body: int = MAX_BODY) -> None:
         """CSRF and the request body are dealt with BEFORE the store lock is taken,
         so a client that sends its body slowly holds up nobody but itself."""
         try:
@@ -110,7 +125,7 @@ class Handler(JsonHandler):
                 self.check_csrf("GET")
                 req = None
             else:
-                req = self._body(method)
+                req = self._body(method, max_body)
             with _lock:
                 body = fn(_store, req)
         except Refused as e:
@@ -121,20 +136,35 @@ class Handler(JsonHandler):
             # described to the browser at all. The library's messages are
             # leak-tested (checks/test_leaks.py), but a 500 has no reason to
             # say more than "look at the log".
-            msg = str(e) if code in (400, 404, 409) else "the store refused this; see the service log"
+            msg = str(e) if code in (400, 404, 409, 413) else "the store refused this; see the service log"
             if code >= 500:
                 sys.stderr.write(f"bothy-settings: {type(e).__name__}\n")
             return self._send(code, {"error": msg, **({"conflict": True} if code == 409 else {})})
         return self._send(200, body)
 
-    def _body(self, method: str) -> dict:
+    def _body(self, method: str, max_body: int) -> dict:
         # csrf_refusal checks Content-Type only for POST; a PUT gets the same rule
         # here, so a cross-site form can reach neither.
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if method == "PUT" and ctype != "application/json":
             raise Refused("Content-Type must be application/json", status=415)
         self.check_csrf("POST" if method == "PUT" else method)
-        return self.read_json_object(MAX_BODY)
+        return self.read_json_object(max_body)
+
+    def _person(self) -> str:
+        """Whose inbox: oauth2-proxy's header, and nothing else. NOT self.actor(), whose
+        "unknown" fallback would key every unidentified caller to one shared row."""
+        who = (self.headers.get("X-Auth-Request-Email") or self.headers.get("X-Auth-Request-User") or "").strip()
+        if not who:
+            raise Refused("no signed-in identity reached this service", status=401)
+        try:
+            return names.actor(who)
+        except E.ValidationError:
+            raise Refused("the signed-in identity is not one this store can key on", status=403) from None
+
+    @staticmethod
+    def _state_doc(st) -> dict:
+        return {"doc": st.doc, "version": st.version, "updated_at": st.updated_at}
 
     @staticmethod
     def _target(body: dict) -> tuple[str, str, int]:
@@ -176,11 +206,25 @@ class Handler(JsonHandler):
                     raise Refused("after and limit are integers", status=400) from None
                 return {"entries": s.read_audit(after_id=max(after, 0), limit=limit)}
             return self._run(audit, "GET")
+        if route == "/settings/inbox":
+            def inbox(s: Store, _req: None) -> dict:
+                return self._state_doc(s.get_user_state(self._person(), INBOX_NAMESPACE))
+            return self._run(inbox, "GET")
         return self._send(404, {"error": "no such endpoint"})
 
     # ── writes ──────────────────────────────────────────────────────────────
     def do_PUT(self) -> None:  # noqa: N802
         route = self.route
+        if route == "/settings/inbox":
+            def put_inbox(s: Store, body: dict) -> dict:
+                who = self._person()
+                doc, ver = body.get("doc"), body.get("if_version")
+                if not isinstance(doc, dict):
+                    raise Refused("doc is required: a JSON object", status=400)
+                if isinstance(ver, bool) or not isinstance(ver, int):
+                    raise Refused("if_version is required: an integer, 0 when there is none yet", status=400)
+                return self._state_doc(s.put_user_state(who, INBOX_NAMESPACE, doc, if_version=ver))
+            return self._run(put_inbox, "PUT", MAX_INBOX_BODY)
         if route not in ("/settings/value", "/settings/secret"):
             return self._send(404, {"error": "no such endpoint"})
 
