@@ -12,42 +12,60 @@
 // network at all. A 200 is not proof of a route either - the portal catch-all
 // answers every unrouted /-/api path with HTML (lib/http.ts, status 0). In every
 // one of those cases the inbox must still work, so any failure to LOAD leaves it
-// on localStorage, exactly as it was before the server existed.
+// on localStorage.
 //
-// THE LOCAL COPY IS ALSO THE MIRROR. While the server answers, every change is
-// written to both, so a later failure falls back to the last state seen rather
-// than to a stale one. The local value carries `synced: true` while it is a
-// faithful mirror; it is false (or absent) once it holds anything the server has
-// not taken - state from before the server existed, or a change whose PUT failed.
+// WHAT THE BROWSER SENDS IS WHAT THE PERSON DID, NEVER A SNAPSHOT. A click (mark
+// read, mark unread, dismiss) is written to a QUEUE in localStorage before its PUT
+// is even tried, and leaves the queue only once a PUT carrying it succeeds. A
+// load replays exactly that queue on the server's latest copy. The browser's
+// whole state is never merged into the server's: a stale snapshot unioned in
+// after a transient failure brings back what another device removed - an
+// un-dismissed notice dismissed again, a mark pruned when its cause cleared
+// back again, so a notice that recurs shows as already read (lib/inbox.ts).
+// (Reviewer's finding on #520; the first version of this file did exactly that.)
 //
-// THE ONE-TIME MERGE. On a load that reaches the server while the local copy is
-// NOT synced, the two are merged (union; the earlier time wins) and put back once.
-// Then the copy is synced and later loads take the server's word: merging on every
-// load would resurrect marks another browser pruned when their cause cleared, and
-// a notice that recurs must be new again, not pre-read (lib/inbox.ts).
+// THE ONE EXCEPTION is the migration from the pre-server format (a value with
+// no `v: 2`): its read and dismissed marks are turned into queued actions once,
+// at construction, and drained like any others.
 //
-// WRITES ARE OPERATIONS, NOT SNAPSHOTS. update() takes a function of the state
-// (markRead, dismiss, reconcile ...). On a 409 - another tab or device wrote
-// first - the server's document is read again and the SAME pending functions are
-// replayed on it, so neither side's click is lost.
+// Automatic changes (reconcile: first sightings, prunes) are NOT queued. They
+// are re-derived from live findings on every poll, so a failed PUT of one loses
+// nothing - and replaying a stale prune later could only be wrong.
 //
 // Imports nothing but lib/inbox.ts and lib/http.ts (both import-free), so
 // checks/inbox-store.mjs can compile and drive it in node (checks/run.sh).
 
-import { EMPTY_STATE, inboxFrom, mergeInbox, parseInbox, sameInbox, type InboxState } from './inbox';
+import {
+  EMPTY_STATE, dismiss, inboxFrom, markRead, markUnread, sameInbox, type InboxState,
+} from './inbox';
 import { statusOf } from './http';
 
 export const INBOX_URL = '/-/api/settings/inbox';
 
 export type InboxBackend = 'pending' | 'server' | 'local';
 
+/** Something a person did. Replayable on any copy: each is idempotent. */
+export type InboxAction =
+  | { t: 'read'; fps: string[]; at: number }
+  | { t: 'dismiss'; fps: string[]; at: number }
+  | { t: 'unread'; fp: string };
+
+type Queued = InboxAction & { id: string };
+
+/** The local value's format. Anything without it is the pre-server format. */
+export const LOCAL_FORMAT = 2;
+/** Oldest queued actions are dropped past this: a box that never gets the route. */
+export const MAX_QUEUE = 500;
+
 interface ServerDoc { doc: unknown; version: number }
+
+export interface LocalValue extends InboxState { v: number; queue: Queued[] }
 
 export interface InboxDeps {
   /** The raw local value, or null. */
   readLocal(): string | null;
   /** Write the local value (the writer JSON-encodes it). Must not throw. */
-  writeLocal(value: InboxState & { synced: boolean }): void;
+  writeLocal(value: LocalValue): void;
   /** GET the caller's document. Rejects with a `.status` (0 = nothing answered). */
   get(): Promise<ServerDoc>;
   /** PUT the caller's document. Rejects with a `.status`; 409 when stale. */
@@ -59,54 +77,96 @@ export interface InboxStore {
   backend(): InboxBackend;
   /** Called with every new state, and when the backend changes. Returns the unsubscribe. */
   subscribe(fn: (s: InboxState, backend: InboxBackend) => void): () => void;
-  /** Reach the server, merging local state into it once. Never rejects. */
+  /** Reach the server and replay what is queued on it. Never rejects. */
   load(): Promise<void>;
-  /** Apply an operation. Local at once; to the server in order, retried on 409. */
+  /** Something a person did: queued durably first, then sent. */
+  act(a: InboxAction): Promise<void>;
+  /** An automatic change (reconcile). Sent if the server is in use, never queued. */
   update(op: (s: InboxState) => InboxState): Promise<void>;
   /** Another tab of this browser rewrote the local value. */
   fromLocal(raw: string | null): void;
 }
 
-/** Retries after a 409 before giving up on this round (the next update retries). */
+/** Retries after a 409 before giving up on this round. */
 const MAX_CONFLICT_RETRIES = 3;
 
-const isSynced = (raw: string | null): boolean => {
-  if (!raw) return false;
-  try { return (JSON.parse(raw) as { synced?: unknown } | null)?.synced === true; } catch { return false; }
-};
+type Op = (s: InboxState) => InboxState;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const strings = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : null;
+
+function queuedFrom(v: unknown): Queued[] {
+  if (!Array.isArray(v)) return [];
+  const out: Queued[] = [];
+  for (const x of v) {
+    if (!isRecord(x) || typeof x.id !== 'string') continue;
+    if ((x.t === 'read' || x.t === 'dismiss') && strings(x.fps) && typeof x.at === 'number') {
+      out.push({ id: x.id, t: x.t, fps: strings(x.fps)!, at: x.at });
+    } else if (x.t === 'unread' && typeof x.fp === 'string') {
+      out.push({ id: x.id, t: 'unread', fp: x.fp });
+    }
+  }
+  return out;
+}
+
+let seq = 0;
+const newId = (): string => `${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** Read the local value. A pre-server value's marks become queued actions, once. */
+export function readLocalValue(raw: string | null): { state: InboxState; queue: Queued[]; legacy: boolean } {
+  if (!raw) return { state: EMPTY_STATE, queue: [], legacy: false };
+  let j: unknown;
+  try { j = JSON.parse(raw); } catch { return { state: EMPTY_STATE, queue: [], legacy: false }; }
+  const state = inboxFrom(j);
+  if (isRecord(j) && j.v === LOCAL_FORMAT) return { state, queue: queuedFrom(j.queue), legacy: false };
+  const queue: Queued[] = [
+    ...Object.entries(state.read).map(([fp, at]): Queued => ({ id: newId(), t: 'read', fps: [fp], at })),
+    ...Object.entries(state.dismissed).map(([fp, at]): Queued => ({ id: newId(), t: 'dismiss', fps: [fp], at })),
+  ];
+  return { state, queue, legacy: true };
+}
+
+export function applyAction(s: InboxState, a: InboxAction): InboxState {
+  if (a.t === 'read') return markRead(s, a.fps, a.at);
+  if (a.t === 'dismiss') return dismiss(s, a.fps, a.at);
+  return markUnread(s, a.fp);
+}
 
 const versionOf = (d: ServerDoc): number => (typeof d?.version === 'number' && Number.isInteger(d.version) ? d.version : 0);
 
 const plain = (s: InboxState): InboxState => ({ read: s.read, dismissed: s.dismissed, seen: s.seen });
 
-type Op = (s: InboxState) => InboxState;
-
 export function createInboxStore(deps: InboxDeps): InboxStore {
-  let state: InboxState = parseInbox(deps.readLocal());
+  const first = readLocalValue(deps.readLocal());
+  let state: InboxState = first.state;
   let backend: InboxBackend = 'pending';
-  /** The server's state at `version`: what pending operations replay on. */
+  /** The server's copy at `version`: what the queue and transient ops replay on. */
   let base: InboxState = EMPTY_STATE;
   let version = 0;
-  /** Operations the server has not taken yet. */
-  let pending: Op[] = [];
-  /** Operations made before the first load answered; replayed on whatever it finds. */
-  let early: Op[] = [];
+  /** Automatic changes not yet sent. In memory only. */
+  let transient: Op[] = [];
   let chain: Promise<void> = Promise.resolve();
   const subs = new Set<(s: InboxState, b: InboxBackend) => void>();
 
   const emit = () => { for (const fn of subs) fn(state, backend); };
   const setBackend = (b: InboxBackend) => { if (b !== backend) { backend = b; emit(); } };
-  const writeLocal = (s: InboxState, synced: boolean) => deps.writeLocal({ ...plain(s), synced });
-  /** Adopt `next` - unless it says what the current state already says, which would
-   *  re-render every reader for nothing. */
+  /** Adopt `next` - unless it says what the current state already says. */
   const set = (next: InboxState) => {
     if (next === state || sameInbox(next, state)) return;
     state = next;
     emit();
   };
-  const replay = (ops: Op[], on: InboxState) => ops.reduce((s, op) => op(s), on);
+  /** The durable queue, read fresh: another tab of this browser may have added to it. */
+  const queue = (): Queued[] => readLocalValue(deps.readLocal()).queue;
+  const persist = (s: InboxState, q: Queued[]) =>
+    deps.writeLocal({ v: LOCAL_FORMAT, ...plain(s), queue: q.slice(-MAX_QUEUE) });
+  /** The server's copy with everything not yet sent replayed on it. */
+  const display = (q: Queued[] = queue()) => transient.reduce((s, op) => op(s), q.reduce(applyAction, base));
 
-  /** One step at a time, so a load never interleaves with a write. */
+  // The pre-server format is converted once, here: its marks are now queued actions.
+  if (first.legacy) persist(state, first.queue);
+
   const enqueue = (step: () => Promise<void>): Promise<void> => {
     chain = chain.then(step, step);
     return chain;
@@ -114,8 +174,8 @@ export function createInboxStore(deps: InboxDeps): InboxStore {
 
   const fallBack = () => {
     setBackend('local');
-    pending = [];
-    writeLocal(state, false);
+    transient = [];
+    persist(state, queue()); // the queue stays: it is sent when the server answers again
   };
 
   async function fetchServer(): Promise<void> {
@@ -124,25 +184,32 @@ export function createInboxStore(deps: InboxDeps): InboxStore {
     version = versionOf(d);
   }
 
-  /** PUT the pending operations, replayed on the server's state, until it sticks. */
+  /** PUT the queue and the transient ops, replayed on the server's copy, until it sticks. */
   async function flush(): Promise<void> {
-    for (let conflicts = 0; pending.length;) {
-      const ops = pending.slice();
-      const next = replay(ops, base);
+    for (let conflicts = 0; ;) {
+      const q = queue();
+      const ops = transient.slice();
+      if (!q.length && !ops.length) return;
+      const next = ops.reduce((s, op) => op(s), q.reduce(applyAction, base));
       try {
         const d = await deps.put(plain(next), version);
         base = next;
         version = versionOf(d);
-        pending = pending.slice(ops.length);
-        if (!pending.length) { set(next); writeLocal(next, true); }
+        transient = transient.slice(ops.length);
+        // Only now does a sent action leave the queue - by id, so one another tab
+        // queued meanwhile stays.
+        const sent = new Set(q.map((x) => x.id));
+        const rest = queue().filter((x) => !sent.has(x.id));
+        const shown = display(rest);
+        set(shown);
+        persist(shown, rest);
       } catch (e) {
         if (statusOf(e) === 409 && conflicts++ < MAX_CONFLICT_RETRIES) {
           try { await fetchServer(); } catch { fallBack(); return; }
-          set(replay(pending, base));
+          set(display());
           continue;
         }
-        // Offline, gone, over a cap: keep the change here, NOT synced, so the next
-        // load that reaches the server merges it in.
+        // Offline, gone, over a cap: the queue keeps the clicks for the next load.
         fallBack();
         return;
       }
@@ -150,33 +217,20 @@ export function createInboxStore(deps: InboxDeps): InboxStore {
   }
 
   async function loadStep(): Promise<void> {
-    if (pending.length) return; // a write is in flight; a conflict re-reads on its own
-    const local = deps.readLocal();
+    if (transient.length) return; // a write is in flight; a conflict re-reads on its own
     try {
       await fetchServer();
     } catch {
       // No route, the catch-all's HTML, offline, signed out, a 5xx: this browser.
-      if (backend !== 'server') { early = []; fallBack(); }
+      if (backend !== 'server') fallBack();
       return;
     }
     setBackend('server');
-    const ops: Op[] = [];
-    if (!isSynced(local)) {
-      // The one-time merge: what this browser held, folded into the person's copy.
-      const mine = parseInbox(local);
-      if (!sameInbox(mergeInbox(base, mine), base)) ops.push((s) => mergeInbox(s, mine));
-    }
-    ops.push(...early);
-    early = [];
-    const next = replay(ops, base);
-    if (sameInbox(next, base)) {
-      set(base);
-      writeLocal(base, true);
-      return;
-    }
-    pending = ops;
-    set(next);
-    await flush();
+    const q = queue();
+    const shown = display(q);
+    set(shown);
+    persist(shown, q);
+    if (q.length) await flush();
   }
 
   return {
@@ -184,27 +238,24 @@ export function createInboxStore(deps: InboxDeps): InboxStore {
     backend: () => backend,
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
     load: () => enqueue(loadStep),
+    act(a) {
+      const next = applyAction(state, a);
+      // Durable BEFORE anything is sent: a tab closed mid-PUT still has it queued.
+      persist(next, [...queue(), { ...a, id: newId() }]);
+      set(next);
+      return backend === 'server' ? enqueue(flush) : chain;
+    },
     update(op) {
       const next = op(state);
       if (next === state) return chain;
       set(next);
-      if (backend === 'pending') {
-        // Keep the local copy's `synced` as it is: the load that is under way
-        // replays this op on the server's state, so it is not lost either way.
-        writeLocal(next, isSynced(deps.readLocal()));
-        early.push(op);
-        return chain;
-      }
-      if (backend === 'local') {
-        writeLocal(next, false);
-        return chain;
-      }
-      writeLocal(next, true); // the optimistic mirror; flush() un-syncs it if the PUT fails
-      pending.push(op);
+      persist(next, queue());
+      if (backend !== 'server') return chain; // pending: re-derived after the load
+      transient.push(op);
       return enqueue(flush);
     },
     fromLocal(raw) {
-      set(parseInbox(raw));
+      set(readLocalValue(raw).state);
     },
   };
 }

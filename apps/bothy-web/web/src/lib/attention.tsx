@@ -29,7 +29,7 @@ import {
   type AttentionItem, type Gates, type RouteProblem,
 } from '../pages/control/home';
 import {
-  dismiss as dismissIn, markRead as markReadIn, markUnread as markUnreadIn, noticesOf, reconcile,
+  noticesOf, reconcile,
   type InboxState, type Notice,
 } from './inbox';
 
@@ -171,9 +171,11 @@ export function AttentionProvider({ children }: { children: ReactNode }) {
     refreshAll: () => setTick((t) => t + 1),
     notices,
     inboxBackend,
-    markRead: (fps) => save((s) => markReadIn(s, fps, Date.now())),
-    markUnread: (fp) => save((s) => markUnreadIn(s, fp)),
-    dismiss: (fps) => save((s) => dismissIn(s, fps, Date.now())),
+    // What a person does is queued durably and replayed on the server's copy;
+    // reconcile above is re-derived every poll and is never queued.
+    markRead: (fps) => { void store.act({ t: 'read', fps, at: Date.now() }); },
+    markUnread: (fp) => { void store.act({ t: 'unread', fp }); },
+    dismiss: (fps) => { void store.act({ t: 'dismiss', fps, at: Date.now() }); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

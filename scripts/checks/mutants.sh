@@ -3207,18 +3207,27 @@ mutant "the user-state cap on people is gone" \
   '                if False and c.execute' \
   -- bash $S/checks/run.sh --only test_store
 
-# The one-time merge, made every-time: a mark another device pruned (its cause
-# cleared) comes back on reload, so a notice that recurs is shown as already read.
-mutant "the inbox merges this browser's marks on every load" \
+# The browser's whole state unioned into the server's on recovery, instead of
+# only what the person did (the reviewer's finding on #520): a notice another
+# device un-dismissed is dismissed again, and a pruned mark comes back, so a
+# notice that recurs is shown as already read.
+mutant "the inbox replays the browser's whole state on recovery" \
   apps/bothy-web/web/src/lib/inbox-store.ts \
-  '    if (!isSynced(local)) {' \
-  '    if (true) {' \
+  '  const display = (q: Queued[] = queue()) => transient.reduce((s, op) => op(s), q.reduce(applyAction, base));' \
+  '  const display = (q: Queued[] = queue()) => transient.reduce((s, op) => op(s), q.reduce(applyAction, { read: { ...state.read, ...base.read }, dismissed: { ...state.dismissed, ...base.dismissed }, seen: base.seen }));' \
+  -- "${WEB_CHECKS[@]}"
+
+# A click written to the queue only after its PUT: a tab closed mid-request loses it.
+mutant "the inbox queues a click only after sending it" \
+  apps/bothy-web/web/src/lib/inbox-store.ts \
+  '      persist(next, [...queue(), { ...a, id: newId() }]);' \
+  '      persist(next, queue());' \
   -- "${WEB_CHECKS[@]}"
 
 # The fallback, removed: on a box without the route every click is lost on reload.
 mutant "the inbox stops falling back to this browser" \
   apps/bothy-web/web/src/lib/inbox-store.ts \
-  "      if (backend !== 'server') { early = []; fallBack(); }" \
+  "      if (backend !== 'server') fallBack();" \
   '      throw new Error("no server");' \
   -- "${WEB_CHECKS[@]}"
 

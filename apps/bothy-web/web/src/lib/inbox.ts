@@ -115,17 +115,6 @@ export function parseInbox(raw: string | null): InboxState {
   }
 }
 
-/** Both sets of marks, the EARLIER time winning where both have one. Used once, to
- *  fold what this browser held into the person's copy on the settings service. */
-export function mergeInbox(a: InboxState, b: InboxState): InboxState {
-  const join = (x: Record<string, number>, y: Record<string, number>) => {
-    const out = { ...x };
-    for (const [k, v] of Object.entries(y)) out[k] = out[k] == null ? v : Math.min(out[k], v);
-    return out;
-  };
-  return { read: join(a.read, b.read), dismissed: join(a.dismissed, b.dismissed), seen: join(a.seen, b.seen) };
-}
-
 /** Same marks at the same times. Key order does not matter. */
 export function sameInbox(a: InboxState, b: InboxState): boolean {
   const same = (x: Record<string, number>, y: Record<string, number>) => {

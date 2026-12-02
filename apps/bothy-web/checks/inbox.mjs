@@ -7,7 +7,7 @@
 //
 // Run from checks/run.sh, which compiles inbox.ts next door.
 import {
-  EMPTY_STATE, dismiss, fingerprint, filterNotices, hashWhat, markRead, markUnread, mergeInbox, noticesOf, parseInbox,
+  EMPTY_STATE, dismiss, fingerprint, filterNotices, hashWhat, markRead, markUnread, noticesOf, parseInbox,
   reconcile, sameInbox, unreadCounts, upgradeFingerprint, worstUnread,
 } from './inbox-mod.mjs';
 
@@ -83,13 +83,11 @@ eq('a dismissal stored before the hash still holds', [n[0].read, n[1].dismissed]
 eq('a dismissal for OLD words does not hide new ones',
   noticesOf([backup9], parseInbox(old), 7)[0].dismissed, false);
 
-console.log('\n── merging two copies ───────────────────────────────────────────');
+console.log('\n── comparing two copies ─────────────────────────────────────────');
 const a = { read: { x: 5, y: 9 }, dismissed: {}, seen: { k: 3 } };
-const b = { read: { x: 2 }, dismissed: { z: 4 }, seen: { k: 7, j: 1 } };
-eq('union, the earlier time wins', mergeInbox(a, b), { read: { x: 2, y: 9 }, dismissed: { z: 4 }, seen: { k: 3, j: 1 } });
-eq('merging is order-free', sameInbox(mergeInbox(a, b), mergeInbox(b, a)), true);
-eq('merging into itself changes nothing', sameInbox(mergeInbox(a, a), a), true);
-eq('sameInbox sees a difference', sameInbox(a, b), false);
+eq('the same marks in another order are the same', sameInbox(a, { read: { y: 9, x: 5 }, dismissed: {}, seen: { k: 3 } }), true);
+eq('a different time is a difference', sameInbox(a, { ...a, read: { x: 5, y: 8 } }), false);
+eq('an extra mark is a difference', sameInbox(a, { ...a, dismissed: { z: 1 } }), false);
 
 console.log('');
 if (fails) { console.log(`${fails} check(s) FAILED`); process.exit(1); }
