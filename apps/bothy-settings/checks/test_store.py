@@ -913,79 +913,79 @@ class UserStateDocs(StoreCase):
     """Per-person UI state: keyed by user, bounded, versioned, and never audited."""
 
     def test_round_trip_and_versions(self) -> None:
-        self.assertEqual(self.s.get_user_state("alice@x.test", "inbox").version, 0)
-        st = self.s.put_user_state("alice@x.test", "inbox", {"read": ["a"]}, if_version=0)
+        self.assertEqual(self.s.get_user_state("alice@example.test", "inbox").version, 0)
+        st = self.s.put_user_state("alice@example.test", "inbox", {"read": ["a"]}, if_version=0)
         self.assertEqual((st.doc, st.version), ({"read": ["a"]}, 1))
-        st = self.s.put_user_state("alice@x.test", "inbox", {"read": ["a", "b"]}, if_version=1)
+        st = self.s.put_user_state("alice@example.test", "inbox", {"read": ["a", "b"]}, if_version=1)
         self.assertEqual(st.version, 2)
-        self.assertEqual(self.reopen().get_user_state("alice@x.test", "inbox").doc, {"read": ["a", "b"]})
+        self.assertEqual(self.reopen().get_user_state("alice@example.test", "inbox").doc, {"read": ["a", "b"]})
 
     def test_a_stale_version_is_a_conflict_and_changes_nothing(self) -> None:
-        self.s.put_user_state("alice@x.test", "inbox", {"v": 1}, if_version=0)
-        self.s.put_user_state("alice@x.test", "inbox", {"v": 2}, if_version=1)
+        self.s.put_user_state("alice@example.test", "inbox", {"v": 1}, if_version=0)
+        self.s.put_user_state("alice@example.test", "inbox", {"v": 2}, if_version=1)
         for stale in (0, 1, 3):
             with self.assertRaises(VersionConflict):
-                self.s.put_user_state("alice@x.test", "inbox", {"v": 9}, if_version=stale)
-        self.assertEqual(self.s.get_user_state("alice@x.test", "inbox").doc, {"v": 2})
+                self.s.put_user_state("alice@example.test", "inbox", {"v": 9}, if_version=stale)
+        self.assertEqual(self.s.get_user_state("alice@example.test", "inbox").doc, {"v": 2})
 
     def test_if_version_is_required_and_an_int(self) -> None:
         for bad in (None, True, "1", -1):
             with self.assertRaises(ValidationError):
-                self.s.put_user_state("alice@x.test", "inbox", {}, if_version=bad)  # type: ignore[arg-type]
+                self.s.put_user_state("alice@example.test", "inbox", {}, if_version=bad)  # type: ignore[arg-type]
 
     def test_people_do_not_see_each_other(self) -> None:
-        self.s.put_user_state("alice@x.test", "inbox", {"who": "alice"}, if_version=0)
-        self.assertEqual(self.s.get_user_state("bob@x.test", "inbox").doc, {})
-        self.s.put_user_state("bob@x.test", "inbox", {"who": "bob"}, if_version=0)
-        self.assertEqual(self.s.get_user_state("alice@x.test", "inbox").doc, {"who": "alice"})
+        self.s.put_user_state("alice@example.test", "inbox", {"who": "alice"}, if_version=0)
+        self.assertEqual(self.s.get_user_state("bob@example.test", "inbox").doc, {})
+        self.s.put_user_state("bob@example.test", "inbox", {"who": "bob"}, if_version=0)
+        self.assertEqual(self.s.get_user_state("alice@example.test", "inbox").doc, {"who": "alice"})
 
     def test_names_are_checked(self) -> None:
-        for user, ns in (("unknown user", "inbox"), ("", "inbox"), ("a@x.test", "Inbox!"), ("a\n", "inbox")):
+        for user, ns in (("unknown user", "inbox"), ("", "inbox"), ("a@example.test", "Inbox!"), ("a\n", "inbox")):
             with self.assertRaises(ValidationError):
                 self.s.put_user_state(user, ns, {}, if_version=0)
         with self.assertRaises(ValidationError):
-            self.s.put_user_state("a@x.test", "inbox", ["not", "an", "object"], if_version=0)  # type: ignore[arg-type]
+            self.s.put_user_state("a@example.test", "inbox", ["not", "an", "object"], if_version=0)  # type: ignore[arg-type]
 
     def test_a_document_over_the_cap_is_refused_not_truncated(self) -> None:
         big = {"x": "y" * names.MAX_USER_STATE_BYTES}
         with self.assertRaises(LimitExceeded):
-            self.s.put_user_state("alice@x.test", "inbox", big, if_version=0)
-        self.assertEqual(self.s.get_user_state("alice@x.test", "inbox").version, 0)
+            self.s.put_user_state("alice@example.test", "inbox", big, if_version=0)
+        self.assertEqual(self.s.get_user_state("alice@example.test", "inbox").version, 0)
         just = {"x": "y" * (names.MAX_USER_STATE_BYTES - 10)}  # {"x":"..."} is 8 bytes of JSON around it
-        self.assertEqual(self.s.put_user_state("alice@x.test", "inbox", just, if_version=0).version, 1)
+        self.assertEqual(self.s.put_user_state("alice@example.test", "inbox", just, if_version=0).version, 1)
 
     def test_namespaces_per_person_are_capped(self) -> None:
         for i in range(names.MAX_USER_STATE_NAMESPACES):
-            self.s.put_user_state("alice@x.test", f"ns{i}", {}, if_version=0)
+            self.s.put_user_state("alice@example.test", f"ns{i}", {}, if_version=0)
         with self.assertRaises(LimitExceeded):
-            self.s.put_user_state("alice@x.test", "one-more", {}, if_version=0)
+            self.s.put_user_state("alice@example.test", "one-more", {}, if_version=0)
         # an existing one can still be rewritten
-        self.assertEqual(self.s.put_user_state("alice@x.test", "ns0", {"a": 1}, if_version=1).version, 2)
+        self.assertEqual(self.s.put_user_state("alice@example.test", "ns0", {"a": 1}, if_version=1).version, 2)
 
     def test_people_are_capped(self) -> None:
         with mock.patch.object(names, "MAX_USER_STATE_USERS", 3):
             for i in range(3):
-                self.s.put_user_state(f"u{i}@x.test", "inbox", {}, if_version=0)
+                self.s.put_user_state(f"u{i}@example.test", "inbox", {}, if_version=0)
             with self.assertRaises(LimitExceeded):
-                self.s.put_user_state("u9@x.test", "inbox", {}, if_version=0)
+                self.s.put_user_state("u9@example.test", "inbox", {}, if_version=0)
             # someone already counted may add a namespace, and rewrite
-            self.s.put_user_state("u0@x.test", "other", {}, if_version=0)
-            self.s.put_user_state("u1@x.test", "inbox", {"a": 1}, if_version=1)
+            self.s.put_user_state("u0@example.test", "other", {}, if_version=0)
+            self.s.put_user_state("u1@example.test", "inbox", {"a": 1}, if_version=1)
 
     def test_no_audit_row_and_the_chain_still_verifies(self) -> None:
         before = len(self.s.read_audit(limit=1000))
         for v in range(5):
-            self.s.put_user_state("alice@x.test", "inbox", {"n": v, "secret-looking": CANARY}, if_version=v)
+            self.s.put_user_state("alice@example.test", "inbox", {"n": v, "secret-looking": CANARY}, if_version=v)
         self.assertEqual(len(self.s.read_audit(limit=1000)), before)
         self.assertTrue(self.s.verify_audit().ok)
 
     def test_content_is_never_logged(self) -> None:
         with self.assertLogs(level=logging.DEBUG) as cm:
             logging.getLogger("probe").debug("start")
-            self.s.put_user_state("alice@x.test", "inbox", {"mark": CANARY}, if_version=0)
-            self.s.get_user_state("alice@x.test", "inbox")
+            self.s.put_user_state("alice@example.test", "inbox", {"mark": CANARY}, if_version=0)
+            self.s.get_user_state("alice@example.test", "inbox")
             with self.assertRaises(VersionConflict) as e:
-                self.s.put_user_state("alice@x.test", "inbox", {"mark": CANARY2}, if_version=0)
+                self.s.put_user_state("alice@example.test", "inbox", {"mark": CANARY2}, if_version=0)
         self.assertFalse([r for r in cm.output if CANARY in r or CANARY2 in r or "alice" in r])
         self.assertNotIn(CANARY2, str(e.exception))
         self.assertNotIn("alice", str(e.exception))
@@ -1014,8 +1014,8 @@ class UserStateMigration(unittest.TestCase):
             self.assertEqual(s._conn.execute("PRAGMA user_version").fetchone()[0], 2)
             self.assertEqual(s.reveal_for_projection("m", "TOKEN", actor="t"), CANARY)
             self.assertEqual(s.get_setting("m", "NAME"), "bothy")
-            self.assertEqual(s.get_user_state("a@x.test", "inbox").version, 0)
-            s.put_user_state("a@x.test", "inbox", {"read": []}, if_version=0)
+            self.assertEqual(s.get_user_state("a@example.test", "inbox").version, 0)
+            s.put_user_state("a@example.test", "inbox", {"read": []}, if_version=0)
             mig = [r for r in s.read_audit(limit=1000) if r["action"] == "migrate"]
             self.assertEqual(mig[-1]["detail"], "schema 1 -> 2")
             self.assertTrue(s.verify_audit().ok)
@@ -1023,7 +1023,7 @@ class UserStateMigration(unittest.TestCase):
             self.assertEqual(strict[0], 1)
         self.assertTrue(os.path.exists(os.path.join(state, "pre-migrate-1-2.db")))
         with Store.open(state, kf) as s:  # and it stays put on the next open
-            self.assertEqual(s.get_user_state("a@x.test", "inbox").doc, {"read": []})
+            self.assertEqual(s.get_user_state("a@example.test", "inbox").doc, {"read": []})
 
 
 if __name__ == "__main__":

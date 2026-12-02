@@ -62,14 +62,14 @@ class Document(StoreCase):
         # Export is the portable CONFIG bundle (format bothy-config-export/1, strict on
         # import). Inbox marks are not configuration and are keyed to people on THIS box;
         # they stay in the backup, not in the bundle (SECURITY.md rule 9).
-        self.s.put_user_state("alice@x.test", "inbox", {"read": ["marker-not-config"]}, if_version=0)
+        self.s.put_user_state("alice@example.test", "inbox", {"read": ["marker-not-config"]}, if_version=0)
         doc = self.s.export_document(actor="ops")
         self.assertNotIn("marker-not-config", json.dumps(doc))
-        self.assertNotIn("alice@x.test", json.dumps(doc))
+        self.assertNotIn("alice@example.test", json.dumps(doc))
         s2 = self.other_store()
-        s2.put_user_state("bob@x.test", "inbox", {}, if_version=0)  # not "a non-empty store"
+        s2.put_user_state("bob@example.test", "inbox", {}, if_version=0)  # not "a non-empty store"
         self.assertEqual(s2.import_document(doc, actor="ops"), 4)
-        self.assertEqual(s2.get_user_state("bob@x.test", "inbox").version, 1)
+        self.assertEqual(s2.get_user_state("bob@example.test", "inbox").version, 1)
 
     def test_round_trip_into_a_store_with_a_different_key(self) -> None:
         doc = self.s.export_document(actor="ops")
