@@ -9,6 +9,13 @@ is touched.
 The audit table's two triggers are the append-only guarantee against anything
 that is not a DB-level attacker with the power to drop them; against that
 attacker the HMAC chain (audit.py) is what is left.
+
+`user_state` (version 2) is NOT settings. It holds one small JSON document per
+(person, namespace) - today only the portal inbox's read and dismissed marks - so
+that state follows the person rather than the browser. It is deliberately outside
+the `fields` registry and the audit chain: a row per click in the chain would
+bury the configuration changes the chain exists to record (SECURITY.md rule 9).
+It never holds a secret, and the store never logs its content.
 """
 
 from __future__ import annotations
@@ -68,6 +75,21 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
            BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END""",
     ),
+    # 1 -> 2: per-person UI state (Store.get_user_state / put_user_state).
+    (
+        """CREATE TABLE user_state (
+             user       TEXT NOT NULL,
+             namespace  TEXT NOT NULL,
+             doc_json   TEXT NOT NULL,
+             version    INTEGER NOT NULL CHECK (version >= 1),
+             updated_at TEXT NOT NULL,
+             PRIMARY KEY (user, namespace)
+           ) STRICT""",
+    ),
 )
 
+# The tables EVERY version has. Checked before migrating (store._integrity), so a
+# table a later migration adds cannot be listed here: a version-1 database, or a
+# version-1 backup being restored, would be refused as "missing tables" before the
+# migration that creates it ever ran.
 TABLES = frozenset({"meta", "fields", "settings", "secrets", "audit"})

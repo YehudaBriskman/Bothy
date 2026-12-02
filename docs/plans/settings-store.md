@@ -163,6 +163,8 @@ path parameters**: module and key travel in the body or query; final names are
 | `POST /-/api/settings/secret/generate` | operator | server-side random value by a schema-declared policy; value never returned |
 | `POST /-/api/settings/secret/delete` | operator | remove; the key falls back to `.env` during transition |
 | `GET /-/api/settings/audit` | operator | audit entries (never a secret value) |
+| `GET /-/api/settings/inbox` | viewer | the CALLER's inbox marks (per-person UI state, `user_state`; added 2026-12-02) |
+| `PUT /-/api/settings/inbox` | viewer | replace the caller's inbox marks; keyed by the identity header only, never audited per change (SECURITY.md rule 9) |
 
 Every write takes an `if_version`; a mismatch is `409` (section 13).
 

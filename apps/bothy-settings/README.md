@@ -21,6 +21,14 @@ Nothing is registered in it yet,
 so it holds nothing and every write is refused; the first keys are the lock
 policy (UX overhaul item 3b).
 
+It also keeps **per-person UI state** (schema version 2, table `user_state`): one
+small JSON document per (person, namespace), today only the portal inbox's read
+and dismissed marks (`GET`/`PUT /settings/inbox`). That is not a setting: it is
+outside the `fields` registry and the audit chain, keyed only by oauth2-proxy's
+identity header, capped (32 KiB a document, 8 per person, 100 people), in the
+backup but not in the export bundle. `Store.get_user_state` / `put_user_state`;
+SECURITY.md rule 9 says why.
+
 ## What it is
 
 SQLite (WAL, `synchronous=FULL`, STRICT tables, forward-only migrations) holding

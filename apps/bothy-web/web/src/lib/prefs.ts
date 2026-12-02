@@ -377,7 +377,9 @@ export const KNOWN_KEYS: readonly KnownKey[] = [
   { key: SETTINGS_GROUPS_KEY, what: 'Groups of the Settings menu you folded open or shut', resettable: true },
   { key: 'bothy-files-panes-v1', what: 'Pane widths in Files', resettable: true },
   { key: 'bothy-read-recent-v1', what: 'Recently opened documents', resettable: true },
-  { key: 'bothy-inbox-v1', what: 'Notifications you read or dismissed', resettable: true },
+  // The marks themselves follow the person on the settings service (lib/inbox-store.ts);
+  // this key is the browser's copy of them, and the ONLY copy on a box without that route.
+  { key: 'bothy-inbox-v1', what: 'Notifications you read or dismissed: a copy of yours on the settings service, or the only copy on a box without it', resettable: true },
   { key: 'bothy-dev-roles', what: 'Development only: roles to draw as held', resettable: true },
   { key: 'bothy-dev-kube-outcome', what: 'Development only: a forced cluster outcome', resettable: true },
   { key: 'bothy-dev-config-outcome', what: 'Development only: a forced config outcome', resettable: true },

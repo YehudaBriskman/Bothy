@@ -383,16 +383,16 @@ mutant "README's router table loses a tier's routers" \
 
 mutant "the guide's router sentence goes stale" \
   docs/guide/roles.md \
-  '57 routers carry a role requirement, across 6 files' \
-  '56 routers carry a role requirement, across 6 files' \
+  '59 routers carry a role requirement, across 6 files' \
+  '58 routers carry a role requirement, across 6 files' \
   -- bash scripts/checks/router-gates.sh
 
 # The prose two lines above a table the check already held. Written out in
 # words, which is why it was never compared to anything until 2026-09-23.
 mutant "SECURITY.md's spelled-out count leaves its own table" \
   SECURITY.md \
-  'Fifty-seven role-gated routers, in six files.' \
-  'Fifty-six role-gated routers, in six files.' \
+  'Fifty-nine role-gated routers, in six files.' \
+  'Fifty-eight role-gated routers, in six files.' \
   -- bash scripts/checks/router-gates.sh
 
 # A role whose gate no router uses YET (`admin`, 2026-12) is still a row, as 0.
@@ -3189,6 +3189,47 @@ mutant "the settings socket answers for a secret field" \
   'if m.is_secret:' \
   'if False:' \
   -- bash $S/checks/run.sh --only test_socket
+
+# Per-person inbox state (SECURITY.md rule 9). Whose document it is comes from the
+# identity header ONLY: actor()'s "unknown" fallback would put every caller the
+# edge failed to identify into one shared document.
+mutant "the inbox keys on actor()'s unknown fallback" \
+  $S/server.py \
+  '        who = (self.headers.get("X-Auth-Request-Email") or self.headers.get("X-Auth-Request-User") or "").strip()' \
+  '        who = self.actor()' \
+  -- bash $S/checks/run.sh --only test_server
+
+# A viewer is the lowest role and these routes admit one: without the cap on
+# people, anyone with a login could grow the store without bound.
+mutant "the user-state cap on people is gone" \
+  $S/bothy_settings/store.py \
+  '                if mine == 0 and c.execute' \
+  '                if False and c.execute' \
+  -- bash $S/checks/run.sh --only test_store
+
+# The browser's whole state unioned into the server's on recovery, instead of
+# only what the person did (the reviewer's finding on #520): a notice another
+# device un-dismissed is dismissed again, and a pruned mark comes back, so a
+# notice that recurs is shown as already read.
+mutant "the inbox replays the browser's whole state on recovery" \
+  apps/bothy-web/web/src/lib/inbox-store.ts \
+  '  const display = (q: Queued[] = queue()) => transient.reduce((s, op) => op(s), q.reduce(applyAction, base));' \
+  '  const display = (q: Queued[] = queue()) => transient.reduce((s, op) => op(s), q.reduce(applyAction, { read: { ...state.read, ...base.read }, dismissed: { ...state.dismissed, ...base.dismissed }, seen: base.seen }));' \
+  -- "${WEB_CHECKS[@]}"
+
+# A click written to the queue only after its PUT: a tab closed mid-request loses it.
+mutant "the inbox queues a click only after sending it" \
+  apps/bothy-web/web/src/lib/inbox-store.ts \
+  '      persist(next, [...queue(), { ...a, id: newId() }]);' \
+  '      persist(next, queue());' \
+  -- "${WEB_CHECKS[@]}"
+
+# The fallback, removed: on a box without the route every click is lost on reload.
+mutant "the inbox stops falling back to this browser" \
+  apps/bothy-web/web/src/lib/inbox-store.ts \
+  "      if (backend !== 'server') fallBack();" \
+  '      throw new Error("no server");' \
+  -- "${WEB_CHECKS[@]}"
 
 echo
 echo "── a backup is only real if it restores ────────────────────────────"

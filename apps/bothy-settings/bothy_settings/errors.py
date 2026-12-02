@@ -90,6 +90,10 @@ class ClassificationError(ValidationError):
     """A secret/plain mismatch against the `fields` registry."""
 
 
+class LimitExceeded(ValidationError):
+    """A per-person UI-state document, or the number of them, is over its cap."""
+
+
 class NotFound(SettingsError):
     pass
 

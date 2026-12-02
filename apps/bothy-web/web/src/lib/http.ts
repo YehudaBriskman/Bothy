@@ -37,8 +37,9 @@ export class ApiRefused extends Error {
 }
 
 export interface ApiFetchOptions {
-  /** GET unless a body is given. */
-  method?: 'GET' | 'POST';
+  /** GET unless a body is given, then POST. PUT only where the route is a PUT
+   *  (the settings service's whole-document writes). */
+  method?: 'GET' | 'POST' | 'PUT';
   /** Sent as JSON. application/json is not decoration: every backend refuses
    *  anything else with a 415, because a text/plain POST is a CORS-simple
    *  request that skips the preflight (bothy_common/http.py). */
@@ -55,9 +56,9 @@ const isJson = (r: Response): boolean => (r.headers.get('content-type') ?? '').i
 /** Fetch a JSON API path on this origin. Resolves with the parsed body, or
  *  rejects with an ApiRefused carrying `.status`. */
 export async function apiFetch<T>(url: string, o: ApiFetchOptions = {}): Promise<T> {
-  const post = o.method === 'POST' || o.body !== undefined;
+  const post = o.method === 'POST' || o.method === 'PUT' || o.body !== undefined;
   const r = await fetch(url, {
-    method: post ? 'POST' : 'GET',
+    method: o.method === 'PUT' ? 'PUT' : post ? 'POST' : 'GET',
     signal: o.signal,
     credentials: 'same-origin',
     headers: post

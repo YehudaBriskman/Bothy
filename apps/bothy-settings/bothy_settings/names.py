@@ -24,6 +24,14 @@ SURFACES = frozenset({"web", "cli", "api-token", "mcp", "bootstrap", "import"})
 INTERNAL_MODULE = "_store"
 MAX_VALUE_BYTES = 16 * 1024
 
+# Per-person UI state (schema version 2, Store.put_user_state). Bounded three ways so
+# a signed-in viewer - the lowest role, and the one these routes admit - cannot grow
+# the store without limit: one document's size, how many documents one person has,
+# and how many people have any. Anything over is refused, never truncated.
+MAX_USER_STATE_BYTES = 32 * 1024
+MAX_USER_STATE_NAMESPACES = 8
+MAX_USER_STATE_USERS = 100
+
 
 def check(value: object, pattern: re.Pattern[str], what: str) -> str:
     if not isinstance(value, str) or pattern.fullmatch(value) is None:

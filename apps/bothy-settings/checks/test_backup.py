@@ -178,6 +178,18 @@ class Restore(StoreCase):
         self.assertEqual(last["actor"], "cli:ops")
         self.assertIn("2 secret(s) differ", last["detail"])
 
+    def test_per_person_ui_state_is_in_the_backup_and_comes_back_with_it(self) -> None:
+        # The backup is the whole SQLite file, so the inbox marks travel with it; a restore
+        # rewinds them with everything else.
+        self.s.put_user_state("alice@example.test", "inbox", {"read": ["k1"]}, if_version=0)
+        bk = self.backup()
+        self.s.put_user_state("alice@example.test", "inbox", {"read": ["k1", "k2"]}, if_version=1)
+        self.s.close()
+        restore(self.state, self.kf, bk, actor="cli:ops")
+        self.s = self.open()
+        st = self.s.get_user_state("alice@example.test", "inbox")
+        self.assertEqual((st.doc, st.version), ({"read": ["k1"]}, 1))
+
     def test_the_current_database_is_kept_aside_and_is_itself_restorable(self) -> None:
         bk = self.backup()
         self.s.put_secret("m", "TOKEN", "newer-value-0123456789", actor="a")
