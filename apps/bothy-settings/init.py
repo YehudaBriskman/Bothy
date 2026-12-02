@@ -18,7 +18,7 @@ import os
 import sys
 
 from bothy_settings import bootstrap
-from bothy_settings.errors import SettingsError
+from bothy_settings.errors import SettingsError, StoreBusyError
 
 
 def main() -> int:
@@ -26,6 +26,15 @@ def main() -> int:
     key = os.environ.get("SETTINGS_KEY_FILE", "/key/master.key")
     try:
         r = bootstrap(state, key)
+    except StoreBusyError:
+        # The running bothy-settings holds the state-dir lock, so the key and the
+        # database are both present and were valid when it opened them: there is
+        # nothing to create. Every `up` after the first lands here - compose
+        # re-runs this one-shot while the service is still up - and failing would
+        # stop `just up-apps` half way. (KeyMissingError is raised BEFORE the lock
+        # is tried, so a missing key still refuses below.)
+        print("bothy-settings-init: the service has the store open; nothing to do")
+        return 0
     except SettingsError as e:
         print(f"bothy-settings-init: refused: {type(e).__name__}: {e}", file=sys.stderr)
         return 1

@@ -30,8 +30,8 @@ rather than of a setting:
     parameters, rule 3), and a value never appears in a query string, where the
     edge's access log would keep it.
 
-Every write takes `if_version` (0 = must not exist yet, n = must still be n); a
-stale one is a 409, so two people saving the same field lose exactly one save,
+Every write MUST carry `if_version` (0 = must not exist yet, n = must still be n);
+without one it is a 400, and a stale one is a 409, so two people saving the same field lose exactly one save,
 and know it (record s13.1).
 
 Store calls are serialised by one lock. The store is a single SQLite file with a
@@ -95,12 +95,19 @@ class Handler(JsonHandler):
     cache_control = "no-store"
 
     # ── plumbing ────────────────────────────────────────────────────────────
-    def _run(self, fn) -> None:
+    def _run(self, fn, method: str) -> None:
+        """CSRF and the request body are dealt with BEFORE the store lock is taken,
+        so a client that sends its body slowly holds up nobody but itself."""
         try:
             if _store is None:
                 raise Refused("the settings store is not open", status=503)
+            if method == "GET":
+                self.check_csrf("GET")
+                req = None
+            else:
+                req = self._body(method)
             with _lock:
-                body = fn(_store)
+                body = fn(_store, req)
         except Refused as e:
             return self._send(e.status, {"error": str(e)})
         except E.SettingsError as e:
@@ -125,12 +132,15 @@ class Handler(JsonHandler):
         return self.read_json_object(MAX_BODY)
 
     @staticmethod
-    def _target(body: dict) -> tuple[str, str, int | None]:
+    def _target(body: dict) -> tuple[str, str, int]:
         module, key, ver = body.get("module"), body.get("key"), body.get("if_version")
         if not isinstance(module, str) or not isinstance(key, str):
             raise Refused("module and key are required strings", status=400)
-        if ver is not None and (isinstance(ver, bool) or not isinstance(ver, int)):
-            raise Refused("if_version must be an integer", status=400)
+        # REQUIRED, not optional (record s5: "every write takes an if_version"). The
+        # library reads None as "unconditional", and a client that left it out
+        # would overwrite someone else's save with no 409. 0 = must not exist yet.
+        if isinstance(ver, bool) or not isinstance(ver, int):
+            raise Refused("if_version is required: an integer, 0 for a key that is not set yet", status=400)
         return module, key, ver
 
     # ── GET ─────────────────────────────────────────────────────────────────
@@ -140,22 +150,19 @@ class Handler(JsonHandler):
             # Reached by the container's HEALTHCHECK on 127.0.0.1 only; no router.
             return self._send(200 if _store is not None else 503, {"ok": _store is not None})
         if route == "/settings/modules":
-            def modules(s: Store) -> dict:
-                self.check_csrf("GET")
+            def modules(s: Store, _req: None) -> dict:
                 out: dict[str, list] = {}
                 for m in s.list_meta():
                     if not m.is_secret:
                         out.setdefault(m.module, []).append(_meta_doc(m, with_value=True))
                 return {"modules": out}
-            return self._run(modules)
+            return self._run(modules, "GET")
         if route == "/settings/secrets":
-            def secrets(s: Store) -> dict:
-                self.check_csrf("GET")
+            def secrets(s: Store, _req: None) -> dict:
                 return {"secrets": [_meta_doc(m, with_value=False) for m in s.list_meta() if m.is_secret]}
-            return self._run(secrets)
+            return self._run(secrets, "GET")
         if route == "/settings/audit":
-            def audit(s: Store) -> dict:
-                self.check_csrf("GET")
+            def audit(s: Store, _req: None) -> dict:
                 q = parse_qs(urlparse(self.path).query)
                 try:
                     after = int((q.get("after") or ["0"])[0])
@@ -163,7 +170,7 @@ class Handler(JsonHandler):
                 except ValueError:
                     raise Refused("after and limit are integers", status=400) from None
                 return {"entries": s.read_audit(after_id=max(after, 0), limit=limit)}
-            return self._run(audit)
+            return self._run(audit, "GET")
         return self._send(404, {"error": "no such endpoint"})
 
     # ── writes ──────────────────────────────────────────────────────────────
@@ -172,8 +179,7 @@ class Handler(JsonHandler):
         if route not in ("/settings/value", "/settings/secret"):
             return self._send(404, {"error": "no such endpoint"})
 
-        def put(s: Store) -> dict:
-            body = self._body("PUT")
+        def put(s: Store, body: dict) -> dict:
             module, key, ver = self._target(body)
             if "value" not in body:
                 raise Refused("value is required", status=400)
@@ -184,22 +190,22 @@ class Handler(JsonHandler):
                 m = s.put_secret(module, key, body["value"], actor=self.actor(), surface=SURFACE,
                                  if_version=ver)
             return {"field": _meta_doc(m, with_value=route == "/settings/value")}
-        return self._run(put)
+        return self._run(put, "PUT")
 
     def do_POST(self) -> None:  # noqa: N802
         route = self.route
         if route == "/settings/secret/generate":
-            def generate(s: Store) -> dict:
-                module, key, ver = self._target(self._body("POST"))
+            def generate(s: Store, body: dict) -> dict:
+                module, key, ver = self._target(body)
                 m = s.generate_secret(module, key, actor=self.actor(), surface=SURFACE, if_version=ver)
                 return {"field": _meta_doc(m, with_value=False)}
-            return self._run(generate)
+            return self._run(generate, "POST")
         if route == "/settings/secret/delete":
-            def delete(s: Store) -> dict:
-                module, key, ver = self._target(self._body("POST"))
+            def delete(s: Store, body: dict) -> dict:
+                module, key, ver = self._target(body)
                 s.delete(module, key, actor=self.actor(), surface=SURFACE, if_version=ver)
                 return {"deleted": {"module": module, "key": key}}
-            return self._run(delete)
+            return self._run(delete, "POST")
         return self._send(404, {"error": "no such endpoint"})
 
     def _other(self) -> None:

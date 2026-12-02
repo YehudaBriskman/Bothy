@@ -60,19 +60,19 @@ class NoRouteReturnsASecret(ServerCase):
     """Record s16.7, the HTTP half: put two secrets, read every GET route, grep every byte."""
 
     def test_no_get_answer_carries_a_secret(self) -> None:
-        self.assertEqual(self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY})[0], 200)
-        self.assertEqual(self.call("PUT", "/settings/secret", {"module": "m", "key": "OTHER", "value": CANARY2})[0], 200)
-        self.assertEqual(self.call("POST", "/settings/secret/generate", {"module": "m", "key": "THIRD"})[0], 200)
+        self.assertEqual(self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY, "if_version": 0})[0], 200)
+        self.assertEqual(self.call("PUT", "/settings/secret", {"module": "m", "key": "OTHER", "value": CANARY2, "if_version": 0})[0], 200)
+        self.assertEqual(self.call("POST", "/settings/secret/generate", {"module": "m", "key": "THIRD", "if_version": 0})[0], 200)
         answers = [self.call("GET", p)[1] for p in GETS]
         # the write answers too: a PUT must not echo what it was given
-        answers.append(self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY})[1])
+        answers.append(self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY, "if_version": 1})[1])
         for raw in answers:
             for canary in (CANARY, CANARY2):
                 for how, needle in variants(canary):
                     self.assertNotIn(needle, raw, f"a {how} spelling of a secret left the process")
 
     def test_secrets_route_is_metadata_only(self) -> None:
-        self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY})
+        self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY, "if_version": 0})
         code, doc = self.jcall("GET", "/settings/secrets")
         self.assertEqual(code, 200)
         row = next(r for r in doc["secrets"] if r["key"] == "TOKEN")
@@ -81,7 +81,7 @@ class NoRouteReturnsASecret(ServerCase):
         self.assertEqual(row["updated_by"], "alice@example.test")
 
     def test_modules_route_holds_no_secret_field(self) -> None:
-        self.call("PUT", "/settings/value", {"module": "m", "key": "NAME", "value": "bothy"})
+        self.call("PUT", "/settings/value", {"module": "m", "key": "NAME", "value": "bothy", "if_version": 0})
         code, doc = self.jcall("GET", "/settings/modules")
         self.assertEqual(code, 200)
         keys = {r["key"]: r for r in doc["modules"]["m"]}
@@ -89,7 +89,7 @@ class NoRouteReturnsASecret(ServerCase):
         self.assertFalse({"TOKEN", "OTHER", "THIRD"} & set(keys))
 
     def test_a_secret_cannot_be_written_as_a_value_or_read_back_as_one(self) -> None:
-        code, doc = self.jcall("PUT", "/settings/value", {"module": "m", "key": "TOKEN", "value": CANARY})
+        code, doc = self.jcall("PUT", "/settings/value", {"module": "m", "key": "TOKEN", "value": CANARY, "if_version": 0})
         self.assertEqual(code, 400)
         self.assertNotIn(CANARY, json.dumps(doc))
 
@@ -97,7 +97,7 @@ class NoRouteReturnsASecret(ServerCase):
 class Writes(ServerCase):
     def test_unregistered_key_is_refused(self) -> None:
         # Why shipping the service changes nothing: nothing outside the test module is registered.
-        code, _ = self.jcall("PUT", "/settings/value", {"module": "bothy", "key": "ANY", "value": "x"})
+        code, _ = self.jcall("PUT", "/settings/value", {"module": "bothy", "key": "ANY", "value": "x", "if_version": 0})
         self.assertEqual(code, 400)
 
     def test_if_version_conflict_is_409_and_loses_exactly_one(self) -> None:
@@ -110,16 +110,38 @@ class Writes(ServerCase):
         self.assertEqual(self.s.get_setting("m", "NAME"), "b")
 
     def test_delete(self) -> None:
-        self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY})
-        self.assertEqual(self.call("POST", "/settings/secret/delete", {"module": "m", "key": "TOKEN"})[0], 200)
-        self.assertEqual(self.call("POST", "/settings/secret/delete", {"module": "m", "key": "TOKEN"})[0], 404)
+        self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY, "if_version": 0})
+        self.assertEqual(self.call("POST", "/settings/secret/delete", {"module": "m", "key": "TOKEN", "if_version": 1})[0], 200)
+        self.assertEqual(self.call("POST", "/settings/secret/delete", {"module": "m", "key": "TOKEN", "if_version": 1})[0], 404)
+
+    def test_a_write_without_if_version_is_refused_not_unconditional(self) -> None:
+        ok, _ = self.jcall("PUT", "/settings/value", {"module": "m", "key": "NAME", "value": "a", "if_version": 0})
+        self.assertEqual(ok, 200)
+        for method, path, body in (("PUT", "/settings/value", {"module": "m", "key": "NAME", "value": "b"}),
+                                   ("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY}),
+                                   ("POST", "/settings/secret/generate", {"module": "m", "key": "THIRD"}),
+                                   ("POST", "/settings/secret/delete", {"module": "m", "key": "NAME"})):
+            self.assertEqual(self.call(method, path, body)[0], 400, path)
+        self.assertEqual(self.s.get_setting("m", "NAME"), "a")
 
     def test_audit_names_the_actor_and_never_the_value(self) -> None:
-        self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY})
+        self.call("PUT", "/settings/secret", {"module": "m", "key": "TOKEN", "value": CANARY, "if_version": 0})
         code, raw = self.call("GET", "/settings/audit")
         self.assertEqual(code, 200)
         self.assertIn(b"alice@example.test", raw)
         self.assertNotIn(CANARY.encode(), raw)
+
+
+class Init(StoreCase):
+    def test_init_is_a_no_op_while_the_service_holds_the_store(self) -> None:
+        # Every `up` after the first re-runs the one-shot while the service is up.
+        import init
+        os.environ["SETTINGS_STATE_DIR"], os.environ["SETTINGS_KEY_FILE"] = self.state, self.kf
+        self.addCleanup(os.environ.pop, "SETTINGS_STATE_DIR")
+        self.addCleanup(os.environ.pop, "SETTINGS_KEY_FILE")
+        self.assertEqual(init.main(), 0)            # self.s holds the lock, as the service does
+        os.rename(self.kf, self.kf + ".aside")
+        self.assertEqual(init.main(), 1)            # but a missing key still refuses
 
 
 class Refusals(ServerCase):

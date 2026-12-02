@@ -44,7 +44,8 @@ network:
     -docker network create controlsocknet 2>/dev/null || true
     # settingsnet: traefik + bothy-settings, nothing else. The store authenticates
     # nobody (the edge decides the tier), so the network IS the boundary.
-    -docker network create settingsnet 2>/dev/null || true
+    # --internal: no route OUT either - the store reaches nothing, by design.
+    -docker network create --internal settingsnet 2>/dev/null || true
     # socketnet: traefik + bothy-socket-read. docker-socket-proxy has NO auth, so
     # network reachability IS authorisation - on devnet, any of ~20 containers
     # could read the docker socket through it. That proxy is POST=0, so nothing on

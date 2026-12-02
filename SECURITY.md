@@ -982,15 +982,15 @@ behind `sso-viewer`; `PUT /-/api/settings/value` and `/secret`,
   key outside its fields registry, and nothing is registered until a later slice
   registers its own keys, so shipping this service writes nothing anywhere else.
 - **Its own network, holding exactly two.** `settingsnet` is traefik and
-  `bothy-settings`; the service has no route out. It authenticates nobody, so
+  `bothy-settings`, created `--internal`, so the service has no route out. It authenticates nobody, so
   reachability is authorisation (the `opsnet` precedent).
 - **The master key is outside the state root and outside every backup**
   (`~/.config/bothy/key/master.key`, 0600). Only the one-shot
   `bothy-settings-init` mounts its directory read-write; the service mounts it
   read-only. A database without its key is refused, never re-keyed: a new key
   would orphan every secret in it. **Back the key up separately.**
-- **Every write takes `if_version`**: a stale save is a 409, never a silent
-  overwrite. Every write is one HMAC-chained audit row naming oauth2-proxy's
+- **Every write must carry `if_version`**: without one it is a 400, and a stale
+  one is a 409, so a save is never a silent overwrite. Every write is one HMAC-chained audit row naming oauth2-proxy's
   user (`settings-deidentify` deletes any client-supplied identity header first).
 
 ---
