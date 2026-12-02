@@ -20,7 +20,7 @@ Pure local: stdlib only, no network, no docker.
 import argparse, json, os, re, sys
 
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
-VERSION = re.compile(r"^\d{4}\.\d+\.\d+$")
+VERSION = re.compile(r"^(0|[1-9]\d{0,2})\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 IMAGE_LINE = re.compile(r"^\s*image:\s*(?P<ref>[^\s#]+)")
 SKIP_DIRS = {"node_modules", ".git", ".claude", "dist", "vendor"}
@@ -84,7 +84,7 @@ def third_party(root):
 
 def build(version, commit, own, root, platforms):
     if not VERSION.match(version):
-        raise Fail(f"version {version!r} is not YYYY.M.N")
+        raise Fail(f"version {version!r} is not MAJOR.MINOR.PATCH")
     if not SHA.match(commit):
         raise Fail(f"commit {commit!r} is not 40 hex")
     if not own:

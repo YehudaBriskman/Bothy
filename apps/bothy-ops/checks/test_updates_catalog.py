@@ -123,6 +123,11 @@ ok(C(V("1.2.9"), V("1.2.10")) == "patch", "numbers compare as numbers (10 > 9)")
 ok(C(V("26.7.4-0"), V("26.7.4-1")) == "patch" and C(V("26.7.4-1"), V("26.8.0-0")) == "minor",
    "a build revision is a patch step")
 ok(C(V("v3.7"), V("v3.8")) == "minor" and C(V("17"), V("18")) == "major", "a float moves by its own shape")
+# BothyBox's own releases: dated tags (up to v2026.12.2) are older than every semver (2026-12-02).
+ok(updates.classify_release(V("v2026.12.2"), V("v0.1.0")) == "major", "dated -> semver is offered, as a major")
+ok(updates.classify_release(V("v0.1.0"), V("v2026.12.2")) is None, "a dated release is never newer than a semver one")
+ok(updates.classify_release(V("v0.1.0"), V("v0.1.1")) == "patch" and updates.classify_release(V("v0.1.1"), V("v0.2.0")) == "minor", "semver to semver keeps its levels")
+ok(updates.classify_release(V("v2026.12.1"), V("v2026.12.2")) == "patch", "dated to dated keeps its levels")
 cands = du.candidates(V("1.2.3"), ["1.2.2", "1.2.3", "1.2.4", "1.2.10", "1.3.0", "1.3.0-rc1", "2.0.0", "latest", "v9.9.9"])
 ok({k: v["tag"] for k, v in cands.items()} == {"patch": "1.2.10", "minor": "1.3.0", "major": "2.0.0"},
    f"the newest at each level, pre-releases and other shapes ignored: {cands}")

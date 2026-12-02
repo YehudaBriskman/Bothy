@@ -210,8 +210,8 @@ def choose_target(cfg: Config, head: str, from_v: updates.Version) -> tuple[str,
     newer = []
     for t in out.split():
         v = updates.parse_version(t)
-        if v and len(v.parts) == 3 and v.shape == from_v.shape and updates.classify(from_v, v):
-            newer.append((v.parts, t, v))
+        if v and len(v.parts) == 3 and updates.classify_release(from_v, v):
+            newer.append((updates.release_key(v), t, v))
     if not newer:
         raise PlanRefused(f"nothing to deploy: no release tag is newer than v{from_v.text}")
     _, tag, v = max(newer)
@@ -339,8 +339,8 @@ def unreleased(cfg: Config, checks=None) -> dict | None:
     best = None
     for t in (out.split() if rc == 0 else []):
         v = updates.parse_version(t)
-        if v and len(v.parts) == 3 and not v.has_rev and (best is None or v.parts > best[0]):
-            best = (v.parts, t)
+        if v and len(v.parts) == 3 and not v.has_rev and (best is None or updates.release_key(v) > best[0]):
+            best = (updates.release_key(v), t)
     fact = {"commits_ahead": None, "since_tag": None, "latest_main": tip[:7], "release_blocked_by": "unknown",
             "last_tag_attempt": None}
     if best is None:
@@ -462,7 +462,7 @@ def plan(comp: updates.Component, cfg: Config, catalog: updates.Catalog, availab
         raise PlanRefused(f"not every BothyBox container runs HEAD {head[:12]}: {', '.join(stale)} - run `just up-apps` "
                           "so the box runs its checkout, then look again")
     upd = install.changed_paths(cfg, sha, head)
-    level = updates.classify(from_v, to_v) or "patch"
+    level = updates.classify_release(from_v, to_v) or "patch"
     rc, commits = git(cfg.repo, "rev-list", "--count", f"{head}..{sha}")
     rc2, stat = git(cfg.repo, "diff", "--shortstat", f"{head}..{sha}")
     web = cfg.own_containers["bothy-web"]

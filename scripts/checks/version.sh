@@ -22,16 +22,14 @@
 #
 # ── the scheme, and why ─────────────────────────────────────────────────────
 #
-# YYYY.M.PATCH, e.g. 2026.8.1. It is a date, which is what actually matters for
-# something you install and run - "how old is this box" is the question people
-# ask, and `v0.4.2` cannot answer it.
+# Semantic versioning, MAJOR.MINOR.PATCH, from v0.1.0 (owner decision,
+# 2026-12-02). No leading zeros, no prerelease suffix. 0.x while the product is
+# young: MINOR for anything a user notices, PATCH for fixes only.
 #
-# It is ALSO valid semver (2026.8.1 parses), which keeps dependabot, GitHub and
-# every tag-sorting tool happy without anyone having to care. Zero-padding the
-# month would break that, which is why it is `8` and not `08`.
-#
-# BothyBox has no API, so strict semver would be theatre: there is no consumer to
-# break, and a major bump would communicate nothing.
+# Releases up to v2026.12.2 were numbered by date (YEAR.MONTH.N). Their tags
+# stay, and every one of them counts as OLDER than every semantic version: the
+# updater, the CLI and the checks below all follow that rule, because a plain
+# version sort puts 2026.12.2 above 0.1.0.
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
@@ -44,17 +42,11 @@ v=$(tr -d '[:space:]' < VERSION)
 
 # The shape, checked before anything is compared - a malformed version makes
 # every later message confusing.
-case "$v" in
-  [0-9][0-9][0-9][0-9].[0-9]*.[0-9]*) check "VERSION is YYYY.M.PATCH" ok ;;
-  *) check "VERSION is YYYY.M.PATCH" no "got '$v'"; echo; echo "$fails problem(s)"; exit 1 ;;
-esac
-
-# A leading zero in the month is valid CalVer and INVALID semver, and the whole
-# point of this scheme is being both.
-case "$v" in
-  [0-9][0-9][0-9][0-9].0*) check "the month has no leading zero (semver would reject it)" no "got '$v'" ;;
-  *) check "the month has no leading zero (semver would reject it)" ok ;;
-esac
+if printf '%s' "$v" | grep -Eq '^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+  check "VERSION is MAJOR.MINOR.PATCH (semver, no leading zeros)" ok
+else
+  check "VERSION is MAJOR.MINOR.PATCH (semver, no leading zeros)" no "got '$v'"; echo; echo "$fails problem(s)"; exit 1
+fi
 
 # The README badge. `shields.io/badge/release-v<version>-<colour>` - the version
 # is the middle field, and a badge URL is not something anybody re-reads when
@@ -78,8 +70,14 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 # The newest tag by version order, not by date: a patch tagged late must not
-# outrank a later release.
-newest=$(git tag --sort=-v:refname | head -1)
+# outrank a later release. Dated tags (v2026.12.2 and before) are older than
+# every semantic one, so they count only while no semantic tag exists.
+semver_tags=$(git tag --list 'v*' | grep -E '^v(0|[1-9][0-9]{0,2})\.[0-9]+\.[0-9]+$')
+if [ -n "$semver_tags" ]; then
+  newest=$(printf '%s\n' "$semver_tags" | sort -V | tail -1)
+else
+  newest=$(git tag --sort=-v:refname | head -1)
+fi
 
 if [ -z "$newest" ]; then
   # NOT A FAILURE. A repo that has never released is a legitimate state, and
@@ -93,6 +91,7 @@ else
   # BEHIND is the real fault: a tag exists for a version the tree does not claim,
   # so a checkout at that tag reports something older than itself.
   top=$(printf '%s\nv%s\n' "$newest" "$v" | sort -V | tail -1)
+  case "$newest" in v[0-9][0-9][0-9][0-9].*) top="v$v" ;; esac  # a dated tag is older than any semver
   if [ "$top" = "v$v" ]; then
     if [ "$newest" = "v$v" ]; then
       check "VERSION matches the newest tag ($newest)" ok

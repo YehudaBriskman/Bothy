@@ -18,21 +18,29 @@ import (
 	"testing"
 )
 
-func TestCalVer(t *testing.T) {
-	for _, s := range []string{"2026.11.1", "v2026.1.10", "2027.12.0"} {
-		if _, err := ParseCalVer(s); err != nil {
+func TestReleaseVersion(t *testing.T) {
+	for _, s := range []string{"0.1.0", "v0.1.0", "1.20.3", "2026.11.1", "v2026.1.10"} {
+		if _, err := ParseReleaseVersion(s); err != nil {
 			t.Errorf("%s: %v", s, err)
 		}
 	}
-	for _, s := range []string{"", "dev", "2026.13.0", "2026.0.1", "2026.11", "2026.11.1-rc1", "2026.11.1+x", "26.11.1", "v2026.11.1.2", "2026.11.-1"} {
-		if _, err := ParseCalVer(s); err == nil {
+	for _, s := range []string{"", "dev", "0.1", "01.1.0", "0.01.0", "0.1.0-rc1", "0.1.0+x", "v0.1.0.2", "0.1.-1", "2026.13.0", "2026.0.1"} {
+		if _, err := ParseReleaseVersion(s); err == nil {
 			t.Errorf("%q must not parse", s)
 		}
 	}
-	cmp := func(a, b string) int { x, _ := ParseCalVer(a); y, _ := ParseCalVer(b); return x.Compare(y) }
-	if cmp("2026.11.1", "2026.11.0") != 1 || cmp("2026.12.0", "2026.11.9") != 1 || cmp("2027.1.0", "2026.12.9") != 1 ||
-		cmp("2026.11.9", "2026.11.10") != -1 || cmp("v2026.11.1", "2026.11.1") != 0 {
-		t.Error("CalVer ordering is wrong (numeric, not lexical)")
+	cmp := func(a, b string) int {
+		x, _ := ParseReleaseVersion(a)
+		y, _ := ParseReleaseVersion(b)
+		return x.Compare(y)
+	}
+	if cmp("0.1.1", "0.1.0") != 1 || cmp("0.2.0", "0.1.9") != 1 || cmp("1.0.0", "0.99.9") != 1 ||
+		cmp("0.1.9", "0.1.10") != -1 || cmp("v0.1.0", "0.1.0") != 0 {
+		t.Error("ordering is wrong (numeric, not lexical)")
+	}
+	// Every dated release (up to v2026.12.2) is older than every semantic one.
+	if cmp("0.1.0", "2026.12.2") != 1 || cmp("2026.12.2", "0.0.1") != -1 || cmp("2026.12.2", "2026.11.9") != 1 {
+		t.Error("dated releases must sort below semantic versions, and among themselves by date")
 	}
 }
 
@@ -359,7 +367,7 @@ func TestLatestIgnoresDraftsPrereleasesAndJunkAndPicksHighest(t *testing.T) {
 	if err != nil || v.String() != "2026.12.0" {
 		t.Fatalf("latest = %v, %v", v, err)
 	}
-	if err := r.source().ByTag(context.Background(), CalVer{2027, 1, 0}); err == nil || !strings.Contains(err.Error(), "prerelease") {
+	if err := r.source().ByTag(context.Background(), ReleaseVersion{2027, 1, 0}); err == nil || !strings.Contains(err.Error(), "prerelease") {
 		t.Errorf("--to a prerelease must be refused: %v", err)
 	}
 }

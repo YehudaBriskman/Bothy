@@ -48,10 +48,8 @@ tar --version 2>/dev/null | grep -q 'GNU tar' || die "GNU tar is needed (--sort,
 
 [ -f VERSION ] || die "no VERSION file"
 VERSION=$(tr -d '[:space:]' < VERSION)
-case "$VERSION" in
-  [0-9][0-9][0-9][0-9].[0-9]*.[0-9]*) ;;
-  *) die "VERSION '$VERSION' is not YYYY.M.PATCH" ;;
-esac
+printf '%s' "$VERSION" | grep -Eq '^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
+  || die "VERSION '$VERSION' is not MAJOR.MINOR.PATCH"
 
 COMMIT=${BOTHY_COMMIT:-$(git rev-parse HEAD 2>/dev/null || true)}
 [ -n "$COMMIT" ] || die "no commit: not a git checkout and BOTHY_COMMIT is unset"

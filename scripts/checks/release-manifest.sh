@@ -95,9 +95,9 @@ ok = tree({
     "sub/compose.extra.yml": f"services:\n  x:\n    image: postgres:17.12@sha256:{A}\n",
     "node_modules/compose.yml": "services:\n  y:\n    image: floating:latest\n",
 })
-m = gen.build("2026.11.1", SHA, OWN, ok, ["linux/amd64", "linux/arm64"])
+m = gen.build("1.11.1", SHA, OWN, ok, ["linux/amd64", "linux/arm64"])
 want = {
-    "schema": 1, "version": "2026.11.1", "commit": SHA,
+    "schema": 1, "version": "1.11.1", "commit": SHA,
     "images": {"bothy-ops": {"ref": f"ghcr.io/o/bothy-ops@sha256:{B}", "platforms": ["linux/amd64", "linux/arm64"]},
                "bothy-web": {"ref": f"ghcr.io/o/bothy-web@sha256:{A}", "platforms": ["linux/amd64", "linux/arm64"]}},
     "assets": {"cli": "checksums.txt"},
@@ -109,13 +109,13 @@ if sorted(tp) != ["oauth2-proxy", "postgres"]:
     fail(f"generator: third_party keys {sorted(tp)} (own image or node_modules leaked, or one missing)")
 elif tp["postgres"]["ref"] != f"postgres@sha256:{A}" or tp["postgres"]["pinned_in"] != ["compose.yml", "sub/compose.extra.yml"]:
     fail(f"generator: postgres entry wrong: {tp['postgres']}")
-if gen.main(["--version", "2026.11.1", "--commit", SHA, "--root", ok, "--own", OWN[0],
+if gen.main(["--version", "1.11.1", "--commit", SHA, "--root", ok, "--own", OWN[0],
              "--out", os.path.join(ok, "out.json")]) != 0 or \
    json.load(open(os.path.join(ok, "out.json")))["schema"] != 1:
     fail("generator: CLI did not write a manifest")
 
 def must_fail(why, **kw):
-    args = dict(version="2026.11.1", commit=SHA, own=OWN, root=ok, platforms=["linux/amd64"]); args.update(kw)
+    args = dict(version="1.11.1", commit=SHA, own=OWN, root=ok, platforms=["linux/amd64"]); args.update(kw)
     try: gen.build(**args)
     except gen.Fail: return
     fail(f"generator accepted {why}")
@@ -124,11 +124,11 @@ must_fail("a floating third-party tag", root=tree({"compose.yml": "services:\n  
 must_fail("a tag-only image beside a pinned one", root=tree({"compose.yml": f"services:\n  g:\n    image: x/y:1@sha256:{A}\n  h:\n    image: x/y:2\n"}))
 must_fail("one image pinned to two digests", root=tree({"compose.yml": f"services:\n  g:\n    image: x/y:1@sha256:{A}\n  h:\n    image: x/y:1@sha256:{B}\n"}))
 must_fail("a short digest", root=tree({"compose.yml": "services:\n  g:\n    image: x/y:1@sha256:abc\n"}))
-must_fail("an own image given by tag", own=["bothy-web=ghcr.io/o/bothy-web:2026.11.1"])
+must_fail("an own image given by tag", own=["bothy-web=ghcr.io/o/bothy-web:1.11.1"])
 must_fail("no own images", own=[])
 must_fail("a duplicate own image", own=[OWN[0], OWN[0]])
 must_fail("a bad commit", commit="abc")
-must_fail("a bad version", version="v2026.11.1")
+must_fail("a bad version", version="v1.11.1")
 
 # ---- 3. the repo's real compose files -----------------------------------
 try:

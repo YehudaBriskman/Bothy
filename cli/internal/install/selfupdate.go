@@ -35,7 +35,7 @@ var Packager = ""
 // WHAT THE GITHUB API IS TRUSTED FOR: ONE STRING, the tag. Every URL that is
 // fetched afterwards is BUILT here from that tag (DownloadBase/<tag>/<asset>),
 // never taken from the API response, so a hostile response cannot send the
-// download to another host. The tag is validated as a strict stable CalVer,
+// download to another host. The tag is validated as a strict stable ReleaseVersion,
 // so it cannot carry a path or a query. Everything else comes from the release
 // itself and is verified by the same path install uses (VerifyManifest, the
 // hash line in checksums.txt, checkAttestation), plus the sha256 of the archive
@@ -79,29 +79,44 @@ func (e *OfflineError) Error() string {
 }
 func (e *OfflineError) Unwrap() error { return e.Err }
 
-// CalVer is the project's version, YYYY.M.N (scripts/checks/version.sh holds
-// the same rule): year, month 1-12, patch counter. No prerelease suffix exists
-// in the scheme, so "2026.11.1-rc1" is NOT a version.
-type CalVer struct{ Y, M, N int }
+// ReleaseVersion is the project's version (scripts/checks/version.sh holds the
+// same rule). From v0.1.0 it is a semantic version, MAJOR.MINOR.PATCH, with no
+// leading zeros and no prerelease suffix, so "0.2.0-rc1" is NOT a version.
+//
+// Releases up to v2026.12.2 were numbered by date, YEAR.MONTH.N. They still
+// parse, so an old receipt or `--to v2026.12.2` is understood, and they all
+// sort BELOW every semantic version: 2026.12.2 < 0.1.0. Without that rule the
+// updater would see 0.1.0 as a downgrade and never offer it.
+type ReleaseVersion struct{ Major, Minor, Patch int }
 
-var calverRe = regexp.MustCompile(`^v?([0-9]{4})\.([0-9]{1,2})\.([0-9]{1,6})$`)
+var releaseVersionRe = regexp.MustCompile(`^v?(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
 
-func ParseCalVer(s string) (CalVer, error) {
-	m := calverRe.FindStringSubmatch(s)
+// dated marks a release from before v0.1.0, numbered YEAR.MONTH.N.
+func (a ReleaseVersion) dated() bool { return a.Major >= 2000 }
+
+func ParseReleaseVersion(s string) (ReleaseVersion, error) {
+	m := releaseVersionRe.FindStringSubmatch(s)
 	if m == nil {
-		return CalVer{}, fmt.Errorf("%q is not a release version (want YYYY.M.N, e.g. 2026.11.1; prerelease suffixes are not versions)", s)
+		return ReleaseVersion{}, fmt.Errorf("%q is not a release version (want MAJOR.MINOR.PATCH, e.g. 0.1.0; prerelease suffixes are not versions)", s)
 	}
-	y, _ := strconv.Atoi(m[1])
-	mo, _ := strconv.Atoi(m[2])
-	n, _ := strconv.Atoi(m[3])
-	if mo < 1 || mo > 12 {
-		return CalVer{}, fmt.Errorf("%q: month %d is not 1-12", s, mo)
+	ma, _ := strconv.Atoi(m[1])
+	mi, _ := strconv.Atoi(m[2])
+	pa, _ := strconv.Atoi(m[3])
+	v := ReleaseVersion{ma, mi, pa}
+	if v.dated() && (mi < 1 || mi > 12) {
+		return ReleaseVersion{}, fmt.Errorf("%q: a dated release's month %d is not 1-12", s, mi)
 	}
-	return CalVer{y, mo, n}, nil
+	return v, nil
 }
 
-func (a CalVer) Compare(b CalVer) int {
-	for _, p := range [][2]int{{a.Y, b.Y}, {a.M, b.M}, {a.N, b.N}} {
+func (a ReleaseVersion) Compare(b ReleaseVersion) int {
+	if a.dated() != b.dated() {
+		if a.dated() {
+			return -1
+		}
+		return 1
+	}
+	for _, p := range [][2]int{{a.Major, b.Major}, {a.Minor, b.Minor}, {a.Patch, b.Patch}} {
 		if p[0] != p[1] {
 			if p[0] < p[1] {
 				return -1
@@ -112,10 +127,10 @@ func (a CalVer) Compare(b CalVer) int {
 	return 0
 }
 
-func (a CalVer) String() string { return fmt.Sprintf("%d.%d.%d", a.Y, a.M, a.N) }
+func (a ReleaseVersion) String() string { return fmt.Sprintf("%d.%d.%d", a.Major, a.Minor, a.Patch) }
 
 // Tag is "v" + the canonical version: the tag a release of that version carries.
-func (a CalVer) Tag() string { return "v" + a.String() }
+func (a ReleaseVersion) Tag() string { return "v" + a.String() }
 
 type apiRelease struct {
 	Tag        string `json:"tag_name"`
@@ -158,25 +173,25 @@ func (s Source) getAPI(ctx context.Context, path string) ([]byte, error) {
 }
 
 // Latest is the highest stable release: not a draft, not marked prerelease, and
-// a tag that is a strict CalVer. "Highest version", not "most recently
+// a tag that is a strict release version. "Highest version", not "most recently
 // created": a patch release of an older line must not win over the newest line.
-func (s Source) Latest(ctx context.Context) (CalVer, error) {
+func (s Source) Latest(ctx context.Context) (ReleaseVersion, error) {
 	b, err := s.getAPI(ctx, "/repos/"+AttestRepo+"/releases?per_page=30")
 	if err != nil {
-		return CalVer{}, err
+		return ReleaseVersion{}, err
 	}
 	var rs []apiRelease
 	if err := json.Unmarshal(b, &rs); err != nil {
-		return CalVer{}, fmt.Errorf("GitHub's release list is not the JSON this bothy understands: %w", err)
+		return ReleaseVersion{}, fmt.Errorf("GitHub's release list is not the JSON this bothy understands: %w", err)
 	}
-	var best CalVer
+	var best ReleaseVersion
 	found := false
 	for _, r := range rs {
 		if r.Draft || r.Prerelease || !strings.HasPrefix(r.Tag, "v") {
 			continue
 		}
-		v, err := ParseCalVer(r.Tag)
-		if err != nil || v.Tag() != r.Tag { // "v2026.11.01" is not the tag we would build a URL for
+		v, err := ParseReleaseVersion(r.Tag)
+		if err != nil || v.Tag() != r.Tag { // "v0.1.01" is not the tag we would build a URL for
 			continue
 		}
 		if !found || v.Compare(best) > 0 {
@@ -184,13 +199,13 @@ func (s Source) Latest(ctx context.Context) (CalVer, error) {
 		}
 	}
 	if !found {
-		return CalVer{}, errors.New("GitHub lists no stable release of BothyBox (drafts, prereleases and non-CalVer tags are ignored)")
+		return ReleaseVersion{}, errors.New("GitHub lists no stable release of BothyBox (drafts, prereleases and tags that are not versions are ignored)")
 	}
 	return best, nil
 }
 
 // ByTag checks that a specific release exists and is a stable one.
-func (s Source) ByTag(ctx context.Context, v CalVer) error {
+func (s Source) ByTag(ctx context.Context, v ReleaseVersion) error {
 	b, err := s.getAPI(ctx, "/repos/"+AttestRepo+"/releases/tags/"+v.Tag())
 	if err != nil {
 		return err
@@ -208,7 +223,7 @@ func (s Source) ByTag(ctx context.Context, v CalVer) error {
 	return nil
 }
 
-func (s Source) assetURL(v CalVer, name string) string {
+func (s Source) assetURL(v ReleaseVersion, name string) string {
 	return strings.TrimRight(s.Download, "/") + "/" + v.Tag() + "/" + name
 }
 
@@ -245,7 +260,7 @@ func (s Source) open(ctx context.Context, url string) (io.ReadCloser, error) {
 }
 
 // archiveName is what scripts/build-cli.sh produces for a target.
-func archiveName(v CalVer, goos, goarch string) string {
+func archiveName(v ReleaseVersion, goos, goarch string) string {
 	ext := ".tar.gz"
 	if goos == "windows" {
 		ext = ".zip"
@@ -284,7 +299,7 @@ func SelfUpdate(ctx context.Context, h Host, o Options, so SelfOptions, out io.W
 		return false, err
 	}
 	p := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
-	cur, err := ParseCalVer(o.BinaryVersion)
+	cur, err := ParseReleaseVersion(o.BinaryVersion)
 	if err != nil {
 		return false, fmt.Errorf("this binary is %q: only a release build can move to a newer release (download a release binary)", o.BinaryVersion)
 	}
@@ -296,9 +311,9 @@ func SelfUpdate(ctx context.Context, h Host, o Options, so SelfOptions, out io.W
 		return false, fmt.Errorf("nothing is installed here (no receipt at %s): run `bothy install`", o.receiptPath())
 	}
 
-	var target CalVer
+	var target ReleaseVersion
 	if so.To != "" {
-		if target, err = ParseCalVer(so.To); err != nil {
+		if target, err = ParseReleaseVersion(so.To); err != nil {
 			return false, err
 		}
 		if err := so.Source.ByTag(ctx, target); err != nil {

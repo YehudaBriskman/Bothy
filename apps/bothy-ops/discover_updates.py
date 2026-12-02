@@ -605,15 +605,18 @@ def helm_release_version(release: str, chart: str) -> str | None:
 
 # ══ classification ════════════════════════════════════════════════════════════
 
-def candidates(current: updates.Version, tags: list[str]) -> dict[str, dict]:
-    """The newest tag at each level above `current`, of the pin's shape."""
+def candidates(current: updates.Version, tags: list[str], own: bool = False) -> dict[str, dict]:
+    """The newest tag at each level above `current`, of the pin's shape. `own`: BothyBox's
+    own releases, where every dated release (up to v2026.12.2) is older than every semver."""
+    cls = updates.classify_release if own else updates.classify
+    key = updates.release_key if own else (lambda v: (v.parts, v.rev))
     best: dict[str, tuple[updates.Version, str]] = {}
     for t in tags:
         v = updates.parse_version(t)
         if not v:
             continue
-        lv = updates.classify(current, v)
-        if lv and (lv not in best or (v.parts, v.rev) > (best[lv][0].parts, best[lv][0].rev)):
+        lv = cls(current, v)
+        if lv and (lv not in best or key(v) > key(best[lv][0])):
             best[lv] = (v, t)
     return {lv: {"tag": t, "version": v.text, "level": lv} for lv, (v, t) in best.items()}
 
@@ -921,7 +924,7 @@ class Discoverer:
         e["current"] = {"tag": f"v{pin}", "version": cur.text, "digest": None, "float": False}
         rels = self.net.releases(c.repo or "")
         when = {r["tag"]: r.get("publishedAt") for r in rels}
-        cands = candidates(cur, [r["tag"] for r in rels])
+        cands = candidates(cur, [r["tag"] for r in rels], own=True)
         for cand in cands.values():
             cand["digest"] = None
             cand["publishedAt"] = when.get(cand["tag"])

@@ -125,7 +125,7 @@ type ReleaseCheck struct {
 // result so the caller can print the document either way.
 func CheckRelease(ctx context.Context, src Source, binaryVersion string, kind KindReport) ReleaseCheck {
 	res := ReleaseCheck{Schema: 1, Kind: kind.Kind, UpdatePath: kind.Kind.UpdatePath(), Packager: Packager}
-	cur, cerr := ParseCalVer(binaryVersion)
+	cur, cerr := ParseReleaseVersion(binaryVersion)
 	if cerr == nil {
 		res.Current = cur.String()
 	}
