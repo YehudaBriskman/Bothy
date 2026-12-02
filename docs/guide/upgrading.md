@@ -9,6 +9,16 @@ bothy upgrade        the BOX - moves the checkout to a newer release and applies
 bothy self-update    the SCRIPT - replaces the bothy on your PATH
 ```
 
+## Version numbers
+
+From v0.1.0 releases use semantic versioning, `MAJOR.MINOR.PATCH`: PATCH for fixes,
+MINOR for anything you would notice, MAJOR for a change you must act on. Releases up
+to v2026.12.2 were numbered by date. Those are all **older** than v0.1.0, and the
+updater and `bothy update` treat them that way. A box or CLI still on a dated
+release does not know the new numbers. Move it once by hand with `git pull --ff-only`,
+then `just install-updater` and `just up-apps`, or reinstall with the installer from
+bothybox.com.
+
 ## Two paths: with the host updater, and without
 
 `bothy upgrade` does one of two things, depending on whether the host updater is

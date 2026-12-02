@@ -60,10 +60,14 @@ fi
 
 # Shape first. A malformed pin makes every comparison below confusing, and a
 # truncated SHA would compare unequal for a reason nobody would guess.
-case "$pin_version" in
-  v[0-9][0-9][0-9][0-9].[0-9]*.[0-9]*) check "the pinned version is vYYYY.M.PATCH" ok ;;
-  *) check "the pinned version is vYYYY.M.PATCH" no "got '$pin_version'" ;;
-esac
+if printf '%s' "$pin_version" | grep -Eq '^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+  check "the pinned version is vMAJOR.MINOR.PATCH" ok
+elif printf '%s' "$pin_version" | grep -Eq '^v20[0-9][0-9]\.[1-9][0-9]?\.[0-9]+$'; then
+  # The last dated release, v2026.12.2, stays pinned until v0.1.0 is out.
+  check "the pinned version is a release (dated, from before v0.1.0)" ok
+else
+  check "the pinned version is vMAJOR.MINOR.PATCH" no "got '$pin_version'"
+fi
 case "$pin_sha" in
   # 40 hex, lower case: `git rev-parse` prints it that way, so an upper-case or
   # abbreviated value would never match at run time however correct it looks.
@@ -94,6 +98,8 @@ fi
 # starts a release. AHEAD is the fault - a pin naming a release newer than the
 # tree claims to be means somebody edited this pin without bumping VERSION.
 top=$(printf '%s\n%s\n' "$pin_version" "v$v" | sort -V | tail -1)
+# A dated pin (v2026.12.2 and before) is older than any semantic VERSION.
+case "$pin_version" in v[0-9][0-9][0-9][0-9].*) case "$v" in [0-9][0-9][0-9][0-9].*) ;; *) top="v$v" ;; esac ;; esac
 if [ "$top" = "v$v" ]; then
   check "the pin is not ahead of VERSION ($v)" ok
 else

@@ -22,7 +22,7 @@ const installHelp = `bothy install - install BothyBox on this machine from the r
   bothy install [--mode mini] [--bind 127.0.0.1] [--port 80] [--dry-run]
                 [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
                 [--allow-downgrade]
-  bothy update [--check] [--to vYYYY.M.N] [--this-release] [--dry-run] [--allow-downgrade]
+  bothy update [--check] [--to vX.Y.Z] [--this-release] [--dry-run] [--allow-downgrade]
                [--require-attestation] [--wait-timeout SECONDS] [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
   bothy uninstall [--purge] [--dry-run] [--root DIR] [--config-dir DIR]
 
@@ -39,7 +39,7 @@ plugin) and a user who can use it. Everything it would do is printed first;
              cases are skipped with a printed command; a verdict of "not attested"
              from gh is always fatal. The sha256 checks are never skipped.
 
-update asks GitHub for the latest stable release (CalVer YYYY.M.N; drafts and
+update asks GitHub for the latest stable release (MAJOR.MINOR.PATCH; drafts and
 prereleases are ignored). When it is newer than this binary it downloads that
 release's archive, checksums.txt and release-manifest.json, verifies them as
 install does, replaces this binary (the old one is kept as bothy.prev next to it)

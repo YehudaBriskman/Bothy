@@ -623,6 +623,23 @@ def classify(current: Version, new: Version) -> str | None:
     return "patch"
 
 
+def release_key(v: Version) -> tuple[int, tuple[int, ...], int]:
+    """BothyBox's own release order. Releases up to v2026.12.2 were numbered by date
+    (YEAR.MONTH.N); from v0.1.0 they are semantic versions. Every dated release is older
+    than every semantic one, so 2026.12.2 < 0.1.0 - without that, 0.1.0 reads as a
+    downgrade and is never offered."""
+    return (0 if v.parts and v.parts[0] >= 2000 else 1, v.parts, v.rev)
+
+
+def classify_release(current: Version, new: Version) -> str | None:
+    """classify() for BothyBox's own releases: crossing from dates to semver is a major."""
+    if new.shape != current.shape or release_key(new) <= release_key(current):
+        return None
+    if release_key(new)[0] != release_key(current)[0]:
+        return "major"
+    return classify(current, new)
+
+
 def effective_channel(channel: str, level: str | None) -> str | None:
     """What an update at `level` of a component on `channel` gets. None: no update."""
     if level is None:

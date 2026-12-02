@@ -103,7 +103,7 @@ print("── ENVELOPE: shape, headers, ids ────────────
 st, hdr, body = call("/-/api/v1/status")
 ok(st == 200 and body["ok"] is True and set(body) == {"ok", "request_id", "data", "warnings"} and body["warnings"] == [],
    "success: exactly {ok, request_id, data, warnings}")
-ok(re.fullmatch(r"\d{4}\.\d+\.\d+ api=1 min-client=\d+\.\d+\.\d+", hdr.get("Bothy-Server", "")) is not None,
+ok(re.fullmatch(r"\d+\.\d+\.\d+ api=1 min-client=\d+\.\d+\.\d+", hdr.get("Bothy-Server", "")) is not None,
    f"Bothy-Server: {hdr.get('Bothy-Server')}")
 ok(hdr.get("X-Request-Id") == body["request_id"], "X-Request-Id equals the body's request_id")
 ok(hdr.get("Cache-Control") == "no-store" and hdr.get("X-Content-Type-Options") == "nosniff", "no-store, nosniff")

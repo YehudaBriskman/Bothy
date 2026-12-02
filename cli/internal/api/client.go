@@ -374,6 +374,11 @@ func versionLess(a, b string) bool {
 	if !ok1 || !ok2 {
 		return false
 	}
+	// Releases up to v2026.12.2 were numbered by date (YEAR.MONTH.N); every one
+	// of them is older than every semantic version from v0.1.0 on.
+	if da, db := pa[0] >= 2000, pb[0] >= 2000; da != db {
+		return da
+	}
 	for i := range pa {
 		if pa[i] != pb[i] {
 			return pa[i] < pb[i]
