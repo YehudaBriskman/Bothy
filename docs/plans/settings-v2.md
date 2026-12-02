@@ -45,7 +45,7 @@ Both routes must keep working.
 ### Roles in the UI
 
 `lib/me.ts` fetches `/oauth2/userinfo` (oauth2-proxy, from the session cookie)
-and narrows `groups` to `viewer | editor | operator | shell`. `lib/session.ts`
+and narrows `groups` to `viewer | editor | operator | admin | shell`. `lib/session.ts`
 shares one promise per tab. Roles in the UI are a courtesy; the edge gates
 (`edge/dynamic/bothy-gates.yml`) are the boundary. In `vite dev`,
 `localStorage['bothy-dev-roles']` overrides what is drawn.

@@ -282,7 +282,7 @@ cannot be skipped, then write the test that proves it was not.**
 | Path | What lives there |
 |---|---|
 | `edge/` | **Traefik v3.7** on `:80`, plus the `:8100` sandbox entrypoint that serves raw file bytes from a different origin. No Host-name routing and no dashboard (`--api=true`, never `--api.dashboard=true` - it served the merged config, credentials included). Exports Prometheus metrics on an internal entrypoint with no host port. Traefik must be **≥ v3.6**: older builds hardcode Docker API v1.24 and silently load zero routes against a modern daemon. |
-| `edge/dynamic/` | 11 committed files, all watched, plus the generated `bothy-prom.yml`. `bothy-api.yml` is the security boundary and is worth reading in full; `bothy-files.yml`, `bothy-config.yml`, `bothy-admin.yml`, `bothy-ops.yml` and `bothy-updates.yml` carry the role-gated routers (`bothy-ops.yml` is itself generated, from `apps/bothy-ops/catalog.toml`), and `bothy-gates.yml` is the only definition of the gates they use; `bothy-v1-client.yml` holds the header-scrubbing middleware for the token-exposed `/v1` routers (no router yet); `auth.yml` holds `sso` / `sso-errors` and the host-less `` PathPrefix(`/oauth2/`) `` router; `project.example.yml` and `bothy-prom.example.yml` are annotated templates. |
+| `edge/dynamic/` | 12 committed files, all watched, plus the generated `bothy-prom.yml`. `bothy-api.yml` is the security boundary and is worth reading in full; `bothy-files.yml`, `bothy-config.yml`, `bothy-admin.yml`, `bothy-ops.yml`, `bothy-updates.yml` and `bothy-settings.yml` carry the role-gated routers (`bothy-ops.yml` is itself generated, from `apps/bothy-ops/catalog.toml`), and `bothy-gates.yml` is the only definition of the gates they use; `bothy-v1-client.yml` holds the header-scrubbing middleware for the token-exposed `/v1` routers (no router yet); `auth.yml` holds `sso` / `sso-errors` and the host-less `` PathPrefix(`/oauth2/`) `` router; `project.example.yml` and `bothy-prom.example.yml` are annotated templates. |
 | `auth/` | **Keycloak 26.7.1 + oauth2-proxy 7.15.3** - the local identity layer. Keycloak publishes `:8090` and stores its data in the shared Postgres under its own `keycloak` role; oauth2-proxy runs `--provider=oidc` and publishes no port. This compose file also carries the OIDC reasoning that could not live inside `auth/realm-devbox.json`. |
 | `monitoring/` | VictoriaMetrics, Grafana, Loki + Alloy, cAdvisor, node-exporter. `provisioning/` wires datasources, dashboards and email alert rules; `dashboards/` holds the provisioned dashboards. |
 | `data/postgres/` | Postgres 17 plus `postgres-exporter`. Binds **loopback only**. The dev database and Keycloak both live here. |
@@ -324,7 +324,7 @@ the one that counts them. So the enumeration is gone and the counts are checked.
 Numbers on this page that no check holds are still prose, and prose goes stale
 silently; this README has twice described services that had already been deleted.
 
-**50 routers require a role**, across 5 files:
+**57 routers require a role**, across 6 files:
 
 | File | Gated routers | Requires |
 |---|---|---|
@@ -333,12 +333,13 @@ silently; this README has twice described services that had already been deleted
 | `edge/dynamic/bothy-admin.yml` | 4 | `operator` on the audit log, backups, credentials and users |
 | `edge/dynamic/bothy-ops.yml` | 33 | `operator` on the three container verbs and every cluster change, `viewer` on every cluster read |
 | `edge/dynamic/bothy-updates.yml` | 7 | `operator` to request or pause an update, to check for updates or to run the night job; `viewer` to read its state |
+| `edge/dynamic/bothy-settings.yml` | 7 | `viewer` to see which settings are set (never a secret's value), `operator` to write, replace, generate or delete one and to read the store's audit trail |
 
 | Role | Routers require it |
 |---|---|
-| `viewer` | 24 |
+| `viewer` | 26 |
 | `editor` | 3 |
-| `operator` | 23 |
+| `operator` | 28 |
 | `admin` | 0 |
 
 `admin` is gated by nothing yet: it is the role above `operator` that will gate

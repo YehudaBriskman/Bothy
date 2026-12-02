@@ -31,7 +31,7 @@ will say so rather than keep insisting.
 
 ## Where each role is enforced
 
-50 routers carry a role requirement, across 5 files in `edge/dynamic/`.
+57 routers carry a role requirement, across 6 files in `edge/dynamic/`.
 The requirement lives in the **middleware**, not in the service, and the
 middlewares are identical but for one word in a query string - which is the
 property that makes the design worth having: adding a tier is four lines of
@@ -44,12 +44,13 @@ YAML, not another container.
 | `edge/dynamic/bothy-admin.yml` | 4 | `operator` on the audit log, backups, credentials and users |
 | `edge/dynamic/bothy-ops.yml` | 33 | `operator` on the three container verbs and every cluster change, `viewer` on every cluster read |
 | `edge/dynamic/bothy-updates.yml` | 7 | `operator` to request or pause an update, to check for updates or to run the night job; `viewer` to read its state |
+| `edge/dynamic/bothy-settings.yml` | 7 | `viewer` to see which settings are set (never a secret's value), `operator` to write, replace, generate or delete one and to read the store's audit trail |
 
 | Role | Routers require it |
 |---|---|
-| `viewer` | 24 |
+| `viewer` | 26 |
 | `editor` | 3 |
-| `operator` | 23 |
+| `operator` | 28 |
 | `admin` | 0 |
 
 **This page used to list all fourteen routers by name.** That table was written
@@ -192,6 +193,16 @@ do everything an operator can, but the realm keeps every role flat: a composite
 by which `shell` could one day be reached by accident. So `admin` is granted
 *alongside* `operator` rather than containing it, by the same seeding step. If
 you grant `admin` by hand to a second account, grant `operator` too.
+`just up-auth` re-checks this on every run: if `admin` has been made composite
+in the console, it **refuses to grant it** and says so, instead of handing over
+whatever the role now contains.
+
+**`admin` is only as strong as `OAUTH2_COOKIE_SECRET`.** Anyone who can read
+`.env` can mint a session cookie for any role ([Files](files.md) says the same
+for `viewer`), and that now includes `admin`. So the cookie alone must never be
+enough to unlock the two locks that equal root (`socket-acl` and `boundary`).
+The lock-policy slice must require a second proof from the host for those two,
+not just a typed confirmation in the browser.
 
 ### Granting it on a box that already exists
 

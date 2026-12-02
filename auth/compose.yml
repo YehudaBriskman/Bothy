@@ -388,7 +388,7 @@ services:
         # ── the first user ────────────────────────────────────────────────
         #
         # WITHOUT THIS A FRESH INSTALL REFUSES EVERYONE. realm-devbox.json
-        # declares four roles and ZERO users, and there is no defaultRole
+        # declares five roles and ZERO users, and there is no defaultRole
         # block, so every gated route - the whole file tier, the config tier,
         # every action - answers 403 to the only person who has just installed
         # it. The product looks broken rather than unconfigured.
@@ -409,10 +409,16 @@ services:
         # uniqueness, and `set -e` aborted the script before any role was
         # granted. A seeding step that breaks re-running on a configured box is
         # worse than one that does nothing there.
-        WHO=$$(/opt/keycloak/bin/kcadm.sh get users -r devbox \
+        #
+        # EXACT MATCH (2026-12). Keycloak's `email=` / `username=` queries are
+        # SUBSTRING searches unless `exact=true`, and `head -1` takes the first
+        # hit in username order: with seed dev@example.com, a user whose email
+        # is olddev@example.com could be found first and handed every role this
+        # step grants - which since the admin role means the lock policy.
+        WHO=$$(/opt/keycloak/bin/kcadm.sh get users -r devbox -q exact=true \
                  -q email="$$SEED" --fields username --format csv --noquotes | head -1)
         if [ -z "$$WHO" ]; then
-          WHO=$$(/opt/keycloak/bin/kcadm.sh get users -r devbox \
+          WHO=$$(/opt/keycloak/bin/kcadm.sh get users -r devbox -q exact=true \
                    -q username="$$SEED" --fields username --format csv --noquotes | head -1)
         fi
         if [ -z "$$WHO" ]; then
@@ -455,9 +461,21 @@ services:
             -s 'description=Above operator: will gate the lock policy for config editing, where turning off the socket-acl or boundary lock is equivalent to root on the host. Flat - the seed grants operator alongside it.'
           echo "devbox realm: role admin created"
         fi
-        /opt/keycloak/bin/kcadm.sh add-roles -r devbox --uusername "$$WHO" \
-          --rolename viewer --rolename editor --rolename operator --rolename admin
-        echo "devbox realm: $$WHO holds viewer, editor, operator, admin (never shell)"
+        # FLATNESS IS RE-CHECKED, not assumed (2026-12): a role that already
+        # exists may have been made composite in the console since, and granting
+        # it would then hand over whatever it contains - `shell` included. A
+        # composite admin is not repaired silently; it is refused loudly, and the
+        # other roles are still granted so the box stays usable.
+        if [ "$$(/opt/keycloak/bin/kcadm.sh get roles/admin -r devbox --fields composite --format csv --noquotes)" = "false" ]; then
+          /opt/keycloak/bin/kcadm.sh add-roles -r devbox --uusername "$$WHO" \
+            --rolename viewer --rolename editor --rolename operator --rolename admin
+          echo "devbox realm: $$WHO holds viewer, editor, operator, admin (never shell)"
+        else
+          /opt/keycloak/bin/kcadm.sh add-roles -r devbox --uusername "$$WHO" \
+            --rolename viewer --rolename editor --rolename operator
+          echo "devbox realm: REFUSED to grant admin - the admin role is COMPOSITE in Keycloak, and roles here must be flat. Remove its composites (Realm roles > admin), then run just up-auth again." >&2
+          echo "devbox realm: $$WHO holds viewer, editor, operator (admin withheld, never shell)"
+        fi
     deploy:
       resources:
         limits:
@@ -572,7 +590,7 @@ services:
       # middleware, not the provider, so it applies unchanged to Keycloak.)
 
       # --- authorisation, deliberately not enabled yet ---
-      # The realm's four roles arrive as a flat `groups` claim (see the
+      # The realm's five roles arrive as a flat `groups` claim (see the
       # protocol mapper in realm-devbox.json), so gating a route on a role is:
       #   - --allowed-group=operator
       # Left off: with no --allowed-group, any user in the devbox realm passes.

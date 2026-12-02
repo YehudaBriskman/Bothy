@@ -383,16 +383,16 @@ mutant "README's router table loses a tier's routers" \
 
 mutant "the guide's router sentence goes stale" \
   docs/guide/roles.md \
-  '50 routers carry a role requirement, across 5 files' \
-  '49 routers carry a role requirement, across 5 files' \
+  '57 routers carry a role requirement, across 6 files' \
+  '56 routers carry a role requirement, across 6 files' \
   -- bash scripts/checks/router-gates.sh
 
 # The prose two lines above a table the check already held. Written out in
 # words, which is why it was never compared to anything until 2026-09-23.
 mutant "SECURITY.md's spelled-out count leaves its own table" \
   SECURITY.md \
-  'Fifty role-gated routers, in five files.' \
-  'Forty-nine role-gated routers, in five files.' \
+  'Fifty-seven role-gated routers, in six files.' \
+  'Fifty-six role-gated routers, in six files.' \
   -- bash scripts/checks/router-gates.sh
 
 # A role whose gate no router uses YET (`admin`, 2026-12) is still a row, as 0.
@@ -410,7 +410,7 @@ mutant "SECURITY.md forgets the role nothing is gated by yet" \
 # being true.
 mutant "the guide undercounts the tiers behind SSO" \
   docs/guide/index.md \
-  'Only 5 tiers are behind single sign-on' \
+  'Only 6 tiers are behind single sign-on' \
   'Only 3 tiers are behind single sign-on' \
   -- bash scripts/checks/router-gates.sh
 

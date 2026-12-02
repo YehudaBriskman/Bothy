@@ -57,3 +57,8 @@
 # The /v1 client-address middleware (s1.9a): ONE middleware, deletions only, no router, no credential.
 # Inert until a /v1 token router names it. Allow-listed in the same commit as the file.
 !bothy-v1-client.yml
+# The settings and secrets store (apps/bothy-settings, docs/plans/settings-store.md
+# s5): seven exact Path() && Method() routers, reads behind sso-viewer, writes and
+# the audit trail behind sso-operator. HAND-WRITTEN. No credential, and no route
+# can return a secret value. Allow-listed in the same commit as the file.
+!bothy-settings.yml

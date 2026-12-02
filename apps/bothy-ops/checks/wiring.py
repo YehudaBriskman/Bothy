@@ -358,8 +358,9 @@ for gone in ("controlnet", "kubenet", "confignet"):
 bothy = yaml.safe_load(open(os.path.join(REPO, "apps/bothy/compose.yml")))
 inc = sorted(i["path"] if isinstance(i, dict) else i for i in bothy.get("include", []))
 ok(inc == sorted(["../bothy-web/compose.yml", "../bothy-files/compose.yml",
-                  "../bothy-ops/compose.yml", "./compose.socket-proxy.yml"]),
-   f"apps/bothy/compose.yml includes exactly web, files, ops and the proxies: {inc}")
+                  "../bothy-ops/compose.yml", "../bothy-settings/compose.yml",
+                  "./compose.socket-proxy.yml"]),
+   f"apps/bothy/compose.yml includes exactly web, files, ops, settings and the proxies: {inc}")
 
 just = open(os.path.join(REPO, "justfile"), encoding="utf-8").read()
 ok("docker network create opsnet" in just, "`just network` creates opsnet")
