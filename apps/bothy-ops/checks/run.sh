@@ -158,6 +158,8 @@
 # install.yml builds its matrix from --list-e2e-groups, so a suite added below
 # is in CI the moment it is added here - there is no second list to forget.
 set -uo pipefail
+# Never read this box's real lock policy from a test (updater/lockpolicy.py).
+export BOTHY_LOCKS_SOCKET=/nonexistent/bothy-locks.sock
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../bothy-common/checks/lib.sh
 . "$HERE/../../bothy-common/checks/lib.sh"

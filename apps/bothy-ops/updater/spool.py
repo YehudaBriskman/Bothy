@@ -263,7 +263,8 @@ def validate_against_group(doc: dict, catalog: updates.Catalog, group_doc: dict 
     return p
 
 
-def validate_against_config(doc: dict, catalog: updates.Catalog, config_doc: dict | None) -> dict:
+def validate_against_config(doc: dict, catalog: updates.Catalog, config_doc: dict | None,
+                            unlocked: frozenset = frozenset()) -> dict:
     """A config request against the catalog and the host's own configs/<id>.json.
 
     The same "never trusts bothy-ops" half as validate_against(), and the four
@@ -290,7 +291,18 @@ def validate_against_config(doc: dict, catalog: updates.Catalog, config_doc: dic
         raise Invalid(f"{cid!r} is not in updates.toml")
     ck = catalog.config_keys.get(f"{cid}.{key}")
     if ck is None:
-        raise Invalid(f"{cid}.{key} is not an editable config value on this host")
+        # Not allowlisted: editable only through a category the lock policy has
+        # unlocked - read on THIS host just now (`unlocked`, updater/lockpolicy.py),
+        # not when the row was written, so a relock holds from the next claim. The
+        # service and file come from the host's own row, the category from this
+        # catalog, and both must agree.
+        cands = [r for r in ((config_doc or {}).get("rows") or [])
+                 if isinstance(r, dict) and r.get("key") == key and r.get("policy")]
+        if len(cands) == 1 and isinstance(cands[0].get("service"), str) and isinstance(cands[0].get("file"), str):
+            ck = updates.policy_key(catalog, cid, key, cands[0]["service"], cands[0]["file"], unlocked)
+        if ck is None:
+            raise Invalid(f"{cid}.{key} is not an editable config value on this host"
+                          + (" (its category is locked in Settings > Locks)" if cands else ""))
     if comp.cls not in updates.CONFIG_CLASSES:
         raise Invalid(f"{cid} is class {comp.cls}, which has no editable config value")
     if doc.get("requestedBy") == updates.AUTO_ACTOR:

@@ -285,6 +285,67 @@ class Catalog:
         return [k for k in self.config_keys.values() if k.component == component]
 
 
+# ── keys unlocked by the lock policy (Settings > Locks, slice 3c) ─────────────
+#
+# [config_keys] is the reviewed list, and stays the only source of a per-key
+# pattern. The lock policy in the settings store (apps/bothy-settings/
+# bothy_settings/locks.py) adds a second way in: an admin may unlock a whole
+# [config_reasons] CATEGORY, and every key in it becomes editable under ONE
+# generic pattern - the four bounds _bounded_pattern states, plus a character set
+# with no `$` (compose would interpolate it), no quote, no `#` and no space.
+#
+# THE HOST DECIDES. The policy is read on the host, over the store's unix socket
+# (updater/lockpolicy.py), when discovery writes the rows AND again when the
+# executor claims a request. bothy-ops never reads the policy: it only accepts a
+# host row that names a category, re-derives that category from its own catalog,
+# and checks the value against POLICY_PATTERN. A relock therefore takes effect at
+# the next claim, whatever any page or row still says.
+#
+# Three kinds of category never unlock here, whatever the switch says:
+#   POLICY_NEVER       the socket allowlist and the way in - the store refuses to
+#                      unlock them over HTTP, and this refuses them again;
+#   POLICY_NEEDS_STORE a credential or a value written in .env. Their compose
+#                      line is a `${...}` pointer, and replacing it with a literal
+#                      is the fault env-indirection describes. They become
+#                      editable when values are written to the store and rendered
+#                      into .env (#318), not as a splice.
+POLICY_NEVER = frozenset({"socket-acl", "boundary"})
+POLICY_NEEDS_STORE = frozenset({"secret", "env-indirection"})
+POLICY_PATTERN = r"(?![0-9]{12})[A-Za-z0-9._:/@,+=%-]{1,64}"
+
+
+def policy_key(catalog: "Catalog", component: str, key: str, service: str, file: str,
+               unlocked: "frozenset[str] | set[str]") -> "ConfigKey | None":
+    """The ConfigKey an unlocked category makes of `key`, or None.
+
+    None for an allowlisted key (that entry wins, with its own pattern), for a
+    file this tier may never write, and for every category that is locked or can
+    never be unlocked here.
+    """
+    if f"{component}.{key}" in catalog.config_keys:
+        return None
+    if file in CONFIG_DENY_FILES or any(file.startswith(p) for p in CONFIG_DENY_PREFIXES):
+        return None
+    if not _SHELLVAR.fullmatch(key) or not _NAME.fullmatch(service):
+        return None
+    r = catalog.config_reason(key, file)
+    if r.name not in unlocked or r.name in POLICY_NEVER or r.name in POLICY_NEEDS_STORE:
+        return None
+    return ConfigKey(component, key, service, file, POLICY_PATTERN,
+                     f"Unlocked in Settings > Locks ({r.label}). Any one-line value of up to "
+                     f"{CONFIG_MAX_VALUE} letters, digits and . _ : / @ , + = % -.")
+
+
+def policy_category(catalog: "Catalog", key: str, file: str) -> str | None:
+    """The category a host row may name for `key`, or None if none could unlock it."""
+    r = catalog.config_reason(key, file)
+    if r.name in POLICY_NEVER or r.name in POLICY_NEEDS_STORE:
+        return None
+    if file in CONFIG_DENY_FILES or any(file.startswith(p) for p in CONFIG_DENY_PREFIXES):
+        return None
+    return r.name
+
+
 def _strs(where: str, v: object, *, empty_ok: bool) -> tuple[str, ...]:
     if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
         raise CatalogError(f"{where} must be a list of non-empty strings")
@@ -915,6 +976,16 @@ def _config_row(r: object, catalog: Catalog) -> dict | None:
         # would be served as editable under this one's pattern.
         if ck is not None and ck.service != r["service"]:
             ck = None
+        # …or the host says the lock policy unlocked the key's category. This
+        # process cannot read the policy (the host can, and re-checks it when the
+        # request is claimed), so it checks what it CAN: the category the row
+        # names is the one this catalog derives, it is one that may ever unlock,
+        # and the key is held to the generic pattern, never one from the row.
+        if ck is None and f"{(r.get('component') or '')}.{r['key']}" not in catalog.config_keys:
+            cat_name = policy_category(catalog, r["key"], r["file"])
+            if cat_name is not None and r.get("policy") == cat_name:
+                ck = policy_key(catalog, r.get("component") or "", r["key"], r["service"], r["file"],
+                                {cat_name})
     if ck is None:
         reason = r.get("reason") if isinstance(r.get("reason"), dict) else {}
         cat = catalog.config_reason(r["key"], r["file"])
@@ -925,6 +996,7 @@ def _config_row(r: object, catalog: Catalog) -> dict | None:
                 # the checkout are not the same commit.
                 "hostReason": _s(reason.get("name"), 40)}
     return {**out, "editable": True, "pattern": ck.pattern, "meaning": ck.meaning,
+            "policy": r.get("policy") if ck.pattern == POLICY_PATTERN else None,
             "value": _s(r.get("value"), CONFIG_MAX_VALUE),
             "line": r["line"] if isinstance(r.get("line"), int) and 0 < r["line"] < 100000 else None,
             "planId": r["planId"] if isinstance(r.get("planId"), str) and _PLAN.fullmatch(r["planId"] or "")
@@ -991,6 +1063,18 @@ def request_config(h, who: str, body: dict) -> tuple[dict, str]:
         # typo in the component read as the second was the more confusing one.
         raise Refused(f"{cid} is not in updates.toml", status=404)
     ck = CATALOG.config_keys.get(f"{cid}.{key}")
+    doc = _read_configs(cid)
+    if ck is None:
+        # Not allowlisted: the host may have unlocked it through the lock policy.
+        # Exactly one host row for the key may say so, naming the category this
+        # catalog derives; the host checks the policy itself when it claims.
+        cands = [r for r in ((doc or {}).get("rows") or [])
+                 if isinstance(r, dict) and r.get("key") == key and r.get("policy")
+                 and isinstance(r.get("service"), str) and isinstance(r.get("file"), str)]
+        if len(cands) == 1 and _NAME.fullmatch(cands[0]["service"]) and _REL.fullmatch(cands[0]["file"]):
+            cat_name = policy_category(CATALOG, key, cands[0]["file"])
+            if cat_name is not None and cands[0]["policy"] == cat_name:
+                ck = policy_key(CATALOG, cid, key, cands[0]["service"], cands[0]["file"], {cat_name})
     if ck is None:
         # 403, not 404: the key may well exist in the file. What does not exist is
         # permission to change it, and the reason is on the row.
@@ -1006,7 +1090,6 @@ def request_config(h, who: str, body: dict) -> tuple[dict, str]:
     if not re.fullmatch(ck.pattern, value):
         raise Refused(f"{value!r} is not a value {key} may take. {ck.meaning} The allowed shape is "
                       f"/{ck.pattern}/", status=400)
-    doc = _read_configs(cid)
     # By (service, key). A component may pin two services that set the same key
     # (Keycloak pins `keycloak` and `keycloak-init`, which share four), so a
     # lookup by key alone can return the other service's - locked - row and

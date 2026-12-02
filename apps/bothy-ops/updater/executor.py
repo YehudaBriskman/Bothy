@@ -243,11 +243,13 @@ def run_one(cfg: Config, name: str) -> str:
             # here. The requested value is the one field that is not in that id,
             # and value_ok() has already fullmatched it against the host's
             # pattern inside validate_against_config.
-            from . import configvalue
+            from . import configvalue, lockpolicy
             cid, key = doc["component"], doc["key"]
-            cp = spool.validate_against_config(doc, catalog, configvalue.read_config(cfg, cid))
+            unlocked = lockpolicy.unlocked(cfg)
+            cp = spool.validate_against_config(doc, catalog, configvalue.read_config(cfg, cid), unlocked)
             try:
-                fresh_c = configvalue.plan(cid, key, cfg=cfg, catalog=catalog)
+                fresh_c = configvalue.plan(cid, key, cfg=cfg, catalog=catalog,
+                                           service=cp.get("service"), unlocked=unlocked)
             except plans.PlanRefused as e:
                 raise spool.Invalid(f"the config plan no longer holds: {e}") from None
             if fresh_c["id"] != cp.get("id"):

@@ -248,6 +248,20 @@ const CONFIG_ROWS: Record<string, ConfigRow[]> = {
         + 'executor holds the old value and does the putting back. No data is restored: the image never '
         + 'changed, so nothing was migrated, and a restore is the only step that loses data.',
     },
+    // Unlocked in Settings > Locks (the `address` category): the generic pattern,
+    // no per-key sentence beyond the one updates.policy_key writes.
+    {
+      key: 'GF_SERVER_ROOT_URL', service: 'grafana', file: GF_FILE, editable: true, policy: 'address',
+      value: 'http://localhost:3000', line: 201,
+      pattern: '(?![0-9]{12})[A-Za-z0-9._:/@,+=%-]{1,64}',
+      planId: 'cd34ef56ab78cd90ef12ab12',
+      meaning: 'Unlocked in Settings > Locks (An address). Any one-line value of up to 64 letters, digits and '
+        + '. _ : / @ , + = % -.',
+      pinnedIn: ['alloy', 'cadvisor', 'grafana', 'loki', 'node-exporter', 'victoriametrics'],
+      restarts: ['grafana'],
+      downtime: '~20 s while the container is recreated; dashboards and users are untouched',
+      revert: 'AUTOMATIC, and it is the host\'s.',
+    },
     ...(['GF_SECURITY_ADMIN_USER', 'GF_SECURITY_ADMIN_EMAIL', 'GF_SECURITY_ADMIN_PASSWORD',
       'GF_SMTP_PASSWORD', 'DEV_LOGIN_USER', 'DEV_LOGIN_PASSWORD'] as const).map((key): ConfigRow => ({
       key, service: 'grafana', file: GF_FILE, editable: false,

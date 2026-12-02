@@ -591,6 +591,90 @@ refused(lambda: spool.validate_shape(r, "a" * 32 + ".json"),
         "not ['component'", "a request with no value", exc=spool.Invalid)
 
 print()
+print("── THE LOCK POLICY: an unlocked category, decided on the host ────")
+from updater import lockpolicy  # noqa: E402
+
+ok(lockpolicy.from_values({"lock_env_address": {"locked": False}, "lock_env_env_indirection": {"locked": False},
+                           "lock_env_security": {"locked": True}, "lock_env_rest": {"locked": "false"},
+                           "lock_configmap_address": {"locked": False}, "other": {"locked": False}})
+   == frozenset({"address", "env-indirection"}),
+   "from_values: only an explicit {locked: false} on an env switch unlocks, dashes restored")
+ok(lockpolicy.from_values(None) == frozenset() and lockpolicy.from_values([1]) == frozenset(),
+   "…and a garbled answer unlocks nothing")
+ok(lockpolicy.unlocked(Config(repo=RP, catalog=cfg.catalog, unlocked=None)) == frozenset(),
+   "no settings socket (BOTHY_LOCKS_SOCKET points nowhere in this suite) is NOTHING unlocked")
+
+locked_rows = {(r["service"], r["key"]): r for r in
+               configvalue.rows("web", cfg=cfg, catalog=tcat, available=A, unlocked=frozenset())}
+ok(locked_rows[("web", "PORT")]["editable"] is False and "value" not in locked_rows[("web", "PORT")],
+   "with every category locked, PORT is a locked row with no value - the box as before the policy")
+pol = {(r["service"], r["key"]): r for r in
+       configvalue.rows("web", cfg=cfg, catalog=tcat, available=A, unlocked=frozenset({"address", "rest"}))}
+port = pol[("web", "PORT")]
+ok(port["editable"] and port.get("policy") == "address" and port["pattern"] == updates.POLICY_PATTERN
+   and port["value"] == "8080" and port["planId"],
+   f"unlocking `address` makes PORT editable under the GENERIC pattern, with its value and a plan: {port.get('planId')}")
+ok(pol[("web", "MODE")].get("policy") is None and pol[("web", "MODE")]["pattern"] == "fast|slow",
+   "an allowlisted key keeps its own pattern; the policy never replaces a reviewed entry")
+ok(pol[("side", "MODE")]["editable"] is False,
+   "side's MODE stays locked: the key is allowlisted for `web`, and that entry is the whole answer for it")
+for k, why in (("QUOTED", "a quoted scalar"), ("FROM_ENV", "a ${...} pointer"), ("EMPTY", "an empty value")):
+    ok(pol[("web", k)]["editable"] and pol[("web", k)]["planId"] is None and pol[("web", k)].get("reason"),
+       f"unlocked `rest`: {k} ({why}) is editable in principle and has NO plan - the splice refuses it, "
+       f"and the row says why: {str(pol[('web', k)].get('reason'))[:80]}")
+pp = configvalue.plan("web", "PORT", cfg=cfg, catalog=tcat, available=A, unlocked=frozenset({"address"}))
+ok(pp["policy"] == "address" and pp["id"] == port["planId"],
+   "the plan names the category, and the row's plan id is the plan's")
+refused(lambda: configvalue.plan("web", "PORT", cfg=cfg, catalog=tcat, available=A, unlocked=frozenset()),
+        "not an editable config value", "relocked: no plan")
+refused(lambda: configvalue.plan("web", "PORT", cfg=cfg, catalog=tcat, available=A,
+                                 unlocked=frozenset({"address"}), service="side"),
+        "not an editable config value", "a service that does not set the key: no plan")
+for cat in ("socket-acl", "boundary", "secret", "env-indirection"):
+    ok(cat in updates.POLICY_NEVER | updates.POLICY_NEEDS_STORE, f"{cat} can never be unlocked as a splice")
+ok(updates.policy_key(tcat, "acl", "X", "socket-write", "apps/bothy/compose.socket-proxy.yml",
+                      frozenset({"rest"})) is None
+   and updates.policy_key(tcat, "web", "X", "web", "edge/dynamic/x.yml", frozenset({"rest"})) is None,
+   "a denied file is never editable, whatever is unlocked")
+for v, good in (("8081", True), ("http://h:1/a", True), ("1" * 12, False), ("$HOME", False), ("a b", False),
+                ("x" * 65, False), ("a'b", False), ("a#b", False)):
+    ok(bool(re.fullmatch(updates.POLICY_PATTERN, v)) is good, f"POLICY_PATTERN {'accepts' if good else 'refuses'} {v[:20]!r}")
+
+pdoc = {"version": 1, "component": "web", "ok": True, "discoveredAt": A["generatedAt"],
+        "rows": [{"key": "PORT", "service": "web", "file": "compose.yml", "editable": True, "policy": "address",
+                  "value": "8080", "line": 15, "planId": pp["id"], "plan": pp,
+                  "pattern": updates.POLICY_PATTERN, "meaning": "x"}]}
+preq = req(key="PORT", value="8081", planId=pp["id"])
+ok(spool.validate_against_config(preq, tcat, pdoc, frozenset({"address"})).get("id") == pp["id"],
+   "the spool accepts a policy key while the HOST's policy says unlocked")
+refused(lambda: spool.validate_against_config(preq, tcat, pdoc, frozenset()), "locked in settings > locks",
+        "RELOCKED between the row and the claim: the host refuses, whatever the row said", exc=spool.Invalid)
+refused(lambda: spool.validate_against_config(req(key="PORT", value="$HOME", planId=pp["id"]), tcat, pdoc,
+                                              frozenset({"address"})),
+        "not one", "a `$` value is refused by the generic pattern on the host", exc=spool.Invalid)
+bad = {**pdoc, "rows": [{**pdoc["rows"][0], "file": "apps/bothy/compose.socket-proxy.yml"}]}
+refused(lambda: spool.validate_against_config(preq, tcat, bad, frozenset({"address"})),
+        "not an editable", "a row naming a denied file is refused, whatever it claims", exc=spool.Invalid)
+
+_ts = open(os.path.join(REPO_ROOT, "apps/bothy-web/web/src/lib/updates.ts"), encoding="utf-8").read()
+_fate = _ts[_ts.index("export function lockFate"):][:500]
+_line = {w: next((ln for ln in _fate.splitlines() if f"return '{w}'" in ln), "") for w in ("never", "store")}
+ok(all(f"'{c}'" in _line["never"] for c in updates.POLICY_NEVER)
+   and all(f"'{c}'" in _line["store"] for c in updates.POLICY_NEEDS_STORE),
+   "the console's lockFate() names the same never / needs-the-store categories as updates.py")
+
+print()
+print("── bothy-ops: a host row that names a category is re-checked ─────")
+row_in = {"component": "web", **pdoc["rows"][0]}
+served = updates._config_row(row_in, tcat)
+ok(served["editable"] and served["pattern"] == updates.POLICY_PATTERN and served["policy"] == "address",
+   "a row whose category this catalog derives too is served editable, under the generic pattern")
+ok(updates._config_row({**row_in, "policy": "rest"}, tcat)["editable"] is False,
+   "a row naming a category this catalog does NOT derive for the key is served locked")
+ok(updates._config_row({**row_in, "pattern": ".*"}, tcat)["pattern"] == updates.POLICY_PATTERN,
+   "the pattern comes from this process, never from the row")
+
+print()
 print("── THE EXECUTOR: it recomputes the plan, and the WRITE re-locates ─")
 
 

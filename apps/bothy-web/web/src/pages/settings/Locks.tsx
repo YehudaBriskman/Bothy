@@ -67,7 +67,9 @@ function LocksBody() {
     <>
       <p className="set-note">
         A locked category is never offered for editing, whatever role you hold. Unlocking one lets an
-        operator change those values from the console; every change is recorded in the settings audit trail.
+        operator change those values from Settings › Updates, under a strict one-line pattern; every change
+        is recorded in the settings audit trail. A change here reaches the Updates page at the host's next
+        check (Updates › Check now), and the host re-reads it before it writes anything.
         {!roleLoading && !isAdmin && ' Your session does not hold admin, so the switches are read-only.'}
       </p>
       {(Object.keys(SCOPE_TITLE) as LockScope[]).map((scope) => (
