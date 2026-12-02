@@ -13,6 +13,8 @@ import { ThemeMenu } from './ThemeMenu';
 import { Brand } from './Brand';
 import { CommandPalette } from './CommandPalette';
 import { UserMenu } from './UserMenu';
+import { NotificationBell } from './notices/NotificationBell';
+import { AttentionProvider } from '../lib/attention';
 import { UpdateBanner } from './UpdateBanner';
 import { UpdateActivityDock } from './UpdateActivity';
 import { Icon as SizedIcon } from './ui/Icon';
@@ -103,6 +105,7 @@ export function AppShell() {
   const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 
   return (
+    <AttentionProvider>
     <div className="shell">
       <div className="bg" aria-hidden="true">
         <span className="grid-lines" />
@@ -198,6 +201,8 @@ export function AppShell() {
             about to arrive - a control whose honest label is "wait less". The
             keyboard `r` is kept for the one case the poll cannot cover: you just
             changed something outside the browser and want to see it now. */}
+        {/* Every notice on the box, on every page (lib/attention.tsx). */}
+        <NotificationBell />
         <ThemeMenu />
         {/* Last in the right cluster, and the only entry point to /settings -
             which is why it is not a nav slot. */}
@@ -234,5 +239,6 @@ export function AppShell() {
           behind it makes no request until something tells it to follow one. */}
       <UpdateActivityDock />
     </div>
+    </AttentionProvider>
   );
 }

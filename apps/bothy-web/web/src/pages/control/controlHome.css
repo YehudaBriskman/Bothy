@@ -269,3 +269,6 @@
   .ch-group-head .tail { display: none; }
   .ch-head-aside { width: 100%; justify-content: space-between; }
 }
+
+/* "All notifications" - the same findings, with read and dismiss, in the Inbox. */
+.ch-att-inbox { margin: 0 0 var(--sp-2); font-size: var(--fs-2xs); line-height: var(--lh-2xs); text-align: end; }

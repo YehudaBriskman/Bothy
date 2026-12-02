@@ -399,6 +399,16 @@ cp "$HERE/control-home.mjs" "$OUT/"
 node "$OUT/control-home.mjs"
 
 echo
+echo "── the inbox: read, dismissed, and what counts as new ──"
+# lib/inbox.ts imports nothing. A dismissal that outlived a change, or a prune
+# on a partial poll, shows nothing wrong on the page - see inbox.mjs.
+(cd "$WEB" && npx tsc src/lib/inbox.ts --ignoreConfig \
+  --module esnext --target es2022 --moduleResolution bundler --outDir "$OUT" >/dev/null)
+mv "$OUT/inbox.js" "$OUT/inbox-mod.mjs"
+cp "$HERE/inbox.mjs" "$OUT/"
+node "$OUT/inbox.mjs"
+
+echo
 echo "── a brand asset is small, vector, and follows the theme ─"
 # Reads web/public directly, so it needs no build. The logo that prompted this
 # was 1467 KB of baked bitmap in an SVG wrapper, and half of it was hard white -
