@@ -57,8 +57,8 @@ export interface InboxDeps {
 export interface InboxStore {
   state(): InboxState;
   backend(): InboxBackend;
-  /** Called with every new state. Returns the unsubscribe. */
-  subscribe(fn: (s: InboxState) => void): () => void;
+  /** Called with every new state, and when the backend changes. Returns the unsubscribe. */
+  subscribe(fn: (s: InboxState, backend: InboxBackend) => void): () => void;
   /** Reach the server, merging local state into it once. Never rejects. */
   load(): Promise<void>;
   /** Apply an operation. Local at once; to the server in order, retried on 409. */
@@ -92,9 +92,10 @@ export function createInboxStore(deps: InboxDeps): InboxStore {
   /** Operations made before the first load answered; replayed on whatever it finds. */
   let early: Op[] = [];
   let chain: Promise<void> = Promise.resolve();
-  const subs = new Set<(s: InboxState) => void>();
+  const subs = new Set<(s: InboxState, b: InboxBackend) => void>();
 
-  const emit = () => { for (const fn of subs) fn(state); };
+  const emit = () => { for (const fn of subs) fn(state, backend); };
+  const setBackend = (b: InboxBackend) => { if (b !== backend) { backend = b; emit(); } };
   const writeLocal = (s: InboxState, synced: boolean) => deps.writeLocal({ ...plain(s), synced });
   /** Adopt `next` - unless it says what the current state already says, which would
    *  re-render every reader for nothing. */
@@ -112,7 +113,7 @@ export function createInboxStore(deps: InboxDeps): InboxStore {
   };
 
   const fallBack = () => {
-    backend = 'local';
+    setBackend('local');
     pending = [];
     writeLocal(state, false);
   };
@@ -158,7 +159,7 @@ export function createInboxStore(deps: InboxDeps): InboxStore {
       if (backend !== 'server') { early = []; fallBack(); }
       return;
     }
-    backend = 'server';
+    setBackend('server');
     const ops: Op[] = [];
     if (!isSynced(local)) {
       // The one-time merge: what this browser held, folded into the person's copy.

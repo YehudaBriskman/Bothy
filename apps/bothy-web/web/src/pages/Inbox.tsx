@@ -22,7 +22,7 @@ const SHOWS: { id: InboxFilter['show']; label: string }[] = [
 ];
 
 export function Inbox() {
-  const { notices, markRead, dismiss, degraded, pending } = useAttention();
+  const { notices, markRead, dismiss, degraded, pending, inboxBackend } = useAttention();
   const [params, setParams] = useSearchParams();
   const show = (SHOWS.find((s) => s.id === params.get('show'))?.id ?? 'unread') as InboxFilter['show'];
   const sevParam = params.get('sev');
@@ -108,7 +108,12 @@ export function Inbox() {
         <NoticeList notices={shown} />
       )}
       <p className="nt-foot dim">
-        Read and dismissed marks are kept in this browser. A dismissed notice comes back if it gets worse or changes.
+        {inboxBackend === 'server'
+          ? 'Read and dismissed marks follow your sign-in, on any device.'
+          : inboxBackend === 'local'
+            ? 'Read and dismissed marks are kept in this browser: the settings service did not answer.'
+            : 'Read and dismissed marks follow your sign-in where the box can keep them.'}
+        {' '}A dismissed notice comes back if it gets worse or changes.
       </p>
     </div>
   );

@@ -21,7 +21,7 @@ import { fetchBackups } from './admin';
 import { KUBE_NAMESPACES } from './kube-actions';
 import { readRaw, writeJson } from './prefs';
 import { apiFetch } from './http';
-import { createInboxStore, INBOX_URL, type InboxStore } from './inbox-store';
+import { createInboxStore, INBOX_URL, type InboxBackend, type InboxStore } from './inbox-store';
 import { usePolled, type Source } from '../components/control-home/usePolled';
 import { loadCluster, loadEdge } from '../components/control-home/sources';
 import {
@@ -74,6 +74,8 @@ export interface Attention {
   refreshAll: () => void;
   // ── the inbox ──
   notices: Notice<AttentionItem>[];
+  /** Where the marks are kept: the settings service, this browser, or not known yet. */
+  inboxBackend: InboxBackend;
   markRead: (fps: string[]) => void;
   markUnread: (fp: string) => void;
   dismiss: (fps: string[]) => void;
@@ -139,9 +141,10 @@ export function AttentionProvider({ children }: { children: ReactNode }) {
   // ── the inbox ────────────────────────────────────────────────────────────
   const [store] = useState(inboxStore);
   const [inbox, setInbox] = useState<InboxState>(() => store.state());
+  const [inboxBackend, setInboxBackend] = useState<InboxBackend>(() => store.backend());
   const save = useCallback((op: (s: InboxState) => InboxState) => { void store.update(op); }, [store]);
   useEffect(() => {
-    const off = store.subscribe(setInbox);
+    const off = store.subscribe((s, b) => { setInbox(s); setInboxBackend(b); });
     void store.load();
     // Another device may have read something since: re-read when this tab comes back.
     const onVisible = () => { if (document.visibilityState === 'visible') void store.load(); };
@@ -167,6 +170,7 @@ export function AttentionProvider({ children }: { children: ReactNode }) {
     updatesSummary: us, backupSummary: bs, items, degraded, pending, now, tick,
     refreshAll: () => setTick((t) => t + 1),
     notices,
+    inboxBackend,
     markRead: (fps) => save((s) => markReadIn(s, fps, Date.now())),
     markUnread: (fp) => save((s) => markUnreadIn(s, fp)),
     dismiss: (fps) => save((s) => dismissIn(s, fps, Date.now())),

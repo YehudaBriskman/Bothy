@@ -73,8 +73,11 @@ for (const [label, set] of [
   const srv = server();
   set(srv);
   const b = browser(srv, LOCAL);
+  const told = [];
+  b.store.subscribe((_s, backend) => told.push(backend));
   await b.store.load();
   eq(`${label}: backend is local`, b.store.backend(), 'local');
+  eq(`${label}: …and a subscriber is told (the page says so)`, told.at(-1), 'local');
   eq(`${label}: the local marks are kept`, b.store.state().read, { a: 1 });
   await b.store.update(markRead('b', 9));
   eq(`${label}: a click is kept locally`, b.local().read, { a: 1, b: 9 });
