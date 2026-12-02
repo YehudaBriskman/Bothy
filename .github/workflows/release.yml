@@ -297,6 +297,11 @@ jobs:
             dockerfile: apps/bothy-ops/Dockerfile
             context: apps
             build_contexts: jobtemplates=k8s/job-templates
+          # The settings store; apps/ context, like files and ops.
+          - image: bothy-settings
+            dockerfile: apps/bothy-settings/Dockerfile
+            context: apps
+            build_contexts: ''
     steps:
       - uses: actions/checkout@v7
         with:

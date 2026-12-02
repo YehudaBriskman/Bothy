@@ -42,6 +42,10 @@ network:
     # by hand once nothing is attached (`docker network rm ...`).
     -docker network create opsnet 2>/dev/null || true
     -docker network create controlsocknet 2>/dev/null || true
+    # settingsnet: traefik + bothy-settings, nothing else. The store authenticates
+    # nobody (the edge decides the tier), so the network IS the boundary.
+    # --internal: no route OUT either - the store reaches nothing, by design.
+    -docker network create --internal settingsnet 2>/dev/null || true
     # socketnet: traefik + bothy-socket-read. docker-socket-proxy has NO auth, so
     # network reachability IS authorisation - on devnet, any of ~20 containers
     # could read the docker socket through it. That proxy is POST=0, so nothing on
@@ -299,6 +303,11 @@ up-apps *services: network
     # Bearer tokens (D43): the host's `bothy token create` writes here, bothy-ops reads it READ-ONLY.
     # 700 and owned by you: the service refuses a looser or foreign directory (and then no bearer works).
     mkdir -p -m 700 "$state/bothy/tokens"
+    # The settings store (apps/bothy-settings): its database here, its master key
+    # OUTSIDE the state root so a state backup never carries it. Both 700 and
+    # yours BEFORE compose runs - Docker would create them as root, and the store
+    # refuses a key it does not own. bothy-settings-init creates the key once.
+    mkdir -p -m 700 "$state/bothy/settings" "${XDG_CONFIG_HOME:-$HOME/.config}/bothy/key"
     files=({{BOTHY}})
     # The Users & roles page: only once `just admin-client` has written a secret.
     if [ -f apps/bothy-ops/secrets/keycloak-admin-client-secret ]; then

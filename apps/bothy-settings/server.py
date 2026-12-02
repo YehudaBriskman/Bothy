@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""bothy-settings - the settings and secrets store, as a service (record s5).
+
+    GET  /settings/modules           viewer    registered NON-secret fields, with values
+    GET  /settings/secrets           viewer    secret fields: set, version, who, when, fingerprint
+    PUT  /settings/value             operator  write a non-secret            {module,key,value,if_version?}
+    PUT  /settings/secret            operator  replace a secret              {module,key,value,if_version?}
+    POST /settings/secret/generate   operator  a server-side random secret   {module,key,if_version?}
+    POST /settings/secret/delete     operator  remove a value or a secret    {module,key,if_version?}
+    GET  /settings/audit             operator  audit rows (?after=&limit=), never a value
+    GET  /healthz                    local only, no edge route
+
+The tiers are decided at the edge (edge/dynamic/bothy-settings.yml, one exact
+Path() && Method() per row above, SECURITY.md rule 3). This process authenticates
+nobody: `settingsnet` holds traefik and this container and nothing else, so
+reachability IS authorisation - the opsnet / filesnet precedent.
+
+What this process will never do, and the reason each is a property of the code
+rather than of a setting:
+
+  * **Return a secret.** There is no route that calls a decrypt function. The
+    library's one decrypt path, Store.reveal_for_projection, is for the renderer
+    (#318) and is not imported here. checks/test_server.py puts a secret, calls
+    every GET route, and searches every byte of every answer for it (record s16.7).
+  * **Write a key nobody registered.** The store refuses a put to a key that is not
+    in its fields registry, so with nothing registered every write is a 400. That
+    is why shipping this service changes nothing on a live box: the first keys are
+    registered by the slice that uses them (item 3b, the lock policy).
+  * **Accept a value in a URL.** Module and key travel in the body (no path
+    parameters, rule 3), and a value never appears in a query string, where the
+    edge's access log would keep it.
+
+Every write MUST carry `if_version` (0 = must not exist yet, n = must still be n);
+without one it is a 400, and a stale one is a 409, so two people saving the same field lose exactly one save,
+and know it (record s13.1).
+
+Store calls are serialised by one lock. The store is a single SQLite file with a
+single writer by design (the state-dir lock), the traffic is a person clicking
+Save, and a lock is cheaper to reason about than SQLite's own busy handling
+under threads.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import sys
+import threading
+from urllib.parse import parse_qs, urlparse
+
+try:
+    import bothy_common  # noqa: F401  (in the image it sits beside this file)
+except ImportError:  # a checkout: apps/bothy-common is the package's parent
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                    os.pardir, "bothy-common"))
+
+from bothy_common.http import JsonHandler, Refused, serve  # noqa: E402
+
+from bothy_settings import Store  # noqa: E402
+from bothy_settings import errors as E  # noqa: E402
+from bothy_settings.auditlog import configure_audit_logging  # noqa: E402
+
+PORT = int(os.environ.get("PORT", "8100"))
+# A setting is at most names.MAX_VALUE_BYTES; this is that plus the JSON around it.
+MAX_BODY = 16 * 1024
+SURFACE = "web"
+
+_store: Store | None = None
+_lock = threading.Lock()
+
+
+def _meta_doc(m, *, with_value: bool) -> dict:
+    d = dataclasses.asdict(m)
+    # Belt and braces: Meta.value is only ever filled for a non-secret, but this
+    # is the line that decides what leaves the process, so it decides again.
+    if m.is_secret or not with_value:
+        d.pop("value", None)
+    return d
+
+
+def _status_of(e: Exception) -> int:
+    if isinstance(e, E.VersionConflict):
+        return 409
+    if isinstance(e, E.NotFound):
+        return 404
+    if isinstance(e, E.ValidationError):  # ClassificationError is one too
+        return 400
+    if isinstance(e, E.StoreBusyError):
+        return 503
+    return 500
+
+
+class Handler(JsonHandler):
+    server_version = "bothy-settings"
+    cache_control = "no-store"
+
+    # ── plumbing ────────────────────────────────────────────────────────────
+    def _run(self, fn, method: str) -> None:
+        """CSRF and the request body are dealt with BEFORE the store lock is taken,
+        so a client that sends its body slowly holds up nobody but itself."""
+        try:
+            if _store is None:
+                raise Refused("the settings store is not open", status=503)
+            if method == "GET":
+                self.check_csrf("GET")
+                req = None
+            else:
+                req = self._body(method)
+            with _lock:
+                body = fn(_store, req)
+        except Refused as e:
+            return self._send(e.status, {"error": str(e)})
+        except E.SettingsError as e:
+            code = _status_of(e)
+            # A refusal the caller can act on is named; anything else is not
+            # described to the browser at all. The library's messages are
+            # leak-tested (checks/test_leaks.py), but a 500 has no reason to
+            # say more than "look at the log".
+            msg = str(e) if code in (400, 404, 409) else "the store refused this; see the service log"
+            if code >= 500:
+                sys.stderr.write(f"bothy-settings: {type(e).__name__}\n")
+            return self._send(code, {"error": msg, **({"conflict": True} if code == 409 else {})})
+        return self._send(200, body)
+
+    def _body(self, method: str) -> dict:
+        # csrf_refusal checks Content-Type only for POST; a PUT gets the same rule
+        # here, so a cross-site form can reach neither.
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if method == "PUT" and ctype != "application/json":
+            raise Refused("Content-Type must be application/json", status=415)
+        self.check_csrf("POST" if method == "PUT" else method)
+        return self.read_json_object(MAX_BODY)
+
+    @staticmethod
+    def _target(body: dict) -> tuple[str, str, int]:
+        module, key, ver = body.get("module"), body.get("key"), body.get("if_version")
+        if not isinstance(module, str) or not isinstance(key, str):
+            raise Refused("module and key are required strings", status=400)
+        # REQUIRED, not optional (record s5: "every write takes an if_version"). The
+        # library reads None as "unconditional", and a client that left it out
+        # would overwrite someone else's save with no 409. 0 = must not exist yet.
+        if isinstance(ver, bool) or not isinstance(ver, int):
+            raise Refused("if_version is required: an integer, 0 for a key that is not set yet", status=400)
+        return module, key, ver
+
+    # ── GET ─────────────────────────────────────────────────────────────────
+    def do_GET(self) -> None:  # noqa: N802
+        route = self.route
+        if route == "/healthz":
+            # Reached by the container's HEALTHCHECK on 127.0.0.1 only; no router.
+            return self._send(200 if _store is not None else 503, {"ok": _store is not None})
+        if route == "/settings/modules":
+            def modules(s: Store, _req: None) -> dict:
+                out: dict[str, list] = {}
+                for m in s.list_meta():
+                    if not m.is_secret:
+                        out.setdefault(m.module, []).append(_meta_doc(m, with_value=True))
+                return {"modules": out}
+            return self._run(modules, "GET")
+        if route == "/settings/secrets":
+            def secrets(s: Store, _req: None) -> dict:
+                return {"secrets": [_meta_doc(m, with_value=False) for m in s.list_meta() if m.is_secret]}
+            return self._run(secrets, "GET")
+        if route == "/settings/audit":
+            def audit(s: Store, _req: None) -> dict:
+                q = parse_qs(urlparse(self.path).query)
+                try:
+                    after = int((q.get("after") or ["0"])[0])
+                    limit = min(max(int((q.get("limit") or ["100"])[0]), 1), 500)
+                except ValueError:
+                    raise Refused("after and limit are integers", status=400) from None
+                return {"entries": s.read_audit(after_id=max(after, 0), limit=limit)}
+            return self._run(audit, "GET")
+        return self._send(404, {"error": "no such endpoint"})
+
+    # ── writes ──────────────────────────────────────────────────────────────
+    def do_PUT(self) -> None:  # noqa: N802
+        route = self.route
+        if route not in ("/settings/value", "/settings/secret"):
+            return self._send(404, {"error": "no such endpoint"})
+
+        def put(s: Store, body: dict) -> dict:
+            module, key, ver = self._target(body)
+            if "value" not in body:
+                raise Refused("value is required", status=400)
+            if route == "/settings/value":
+                m = s.put_value(module, key, body["value"], actor=self.actor(), surface=SURFACE,
+                                if_version=ver)
+            else:
+                m = s.put_secret(module, key, body["value"], actor=self.actor(), surface=SURFACE,
+                                 if_version=ver)
+            return {"field": _meta_doc(m, with_value=route == "/settings/value")}
+        return self._run(put, "PUT")
+
+    def do_POST(self) -> None:  # noqa: N802
+        route = self.route
+        if route == "/settings/secret/generate":
+            def generate(s: Store, body: dict) -> dict:
+                module, key, ver = self._target(body)
+                m = s.generate_secret(module, key, actor=self.actor(), surface=SURFACE, if_version=ver)
+                return {"field": _meta_doc(m, with_value=False)}
+            return self._run(generate, "POST")
+        if route == "/settings/secret/delete":
+            def delete(s: Store, body: dict) -> dict:
+                module, key, ver = self._target(body)
+                s.delete(module, key, actor=self.actor(), surface=SURFACE, if_version=ver)
+                return {"deleted": {"module": module, "key": key}}
+            return self._run(delete, "POST")
+        return self._send(404, {"error": "no such endpoint"})
+
+    def _other(self) -> None:
+        return self._send(405, {"error": "method not allowed"})
+
+    do_PATCH = do_DELETE = _other
+
+
+def open_store() -> Store:
+    """Open, never bootstrap. The key and the database are created by the one-shot
+    `bothy-settings-init` (compose.yml), which is the only container that mounts
+    the key directory read-write."""
+    return Store.open(os.environ.get("SETTINGS_STATE_DIR", "/state"),
+                      os.environ.get("SETTINGS_KEY_FILE", "/key/master.key"))
+
+
+def main() -> None:
+    global _store
+    configure_audit_logging()
+    _store = open_store()
+    serve(PORT, Handler, f"bothy-settings on :{PORT} (key {_store.key_id})")
+
+
+if __name__ == "__main__":
+    main()

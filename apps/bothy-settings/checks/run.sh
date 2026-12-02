@@ -87,6 +87,7 @@ want test_export     && run_one "export: the document, and the age bundle" test_
 want test_leaks      && run_one "leaks: no value or key byte in logs, errors, audit or files" test_leaks
 want test_hardening  && run_one "hardening: restore dry-decrypt and crash safety, audit head, versions, export, odd paths" test_hardening
 want test_logging    && run_one "logging: the audit line reaches stdout with no logging configured" test_logging
+want test_server     && run_one "server: no route returns a secret; writes refused by version, registry and CSRF" test_server
 
 if [ -n "$ONLY" ] && [ ! -f "checks/$ONLY.py" ]; then
   echo "unknown test: $ONLY" >&2

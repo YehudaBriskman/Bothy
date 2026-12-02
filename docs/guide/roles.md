@@ -26,7 +26,7 @@ will say so rather than keep insisting.
 
 ## Where each role is enforced
 
-50 routers carry a role requirement, across 5 files in `edge/dynamic/`.
+57 routers carry a role requirement, across 6 files in `edge/dynamic/`.
 The requirement lives in the **middleware**, not in the service, and the three
 middlewares are identical but for one word in a query string - which is the
 property that makes the design worth having: adding a tier is four lines of
@@ -39,12 +39,13 @@ YAML, not another container.
 | `edge/dynamic/bothy-admin.yml` | 4 | `operator` on the audit log, backups, credentials and users |
 | `edge/dynamic/bothy-ops.yml` | 33 | `operator` on the three container verbs and every cluster change, `viewer` on every cluster read |
 | `edge/dynamic/bothy-updates.yml` | 7 | `operator` to request or pause an update, to check for updates or to run the night job; `viewer` to read its state |
+| `edge/dynamic/bothy-settings.yml` | 7 | `viewer` to see which settings are set (never a secret's value), `operator` to write, replace, generate or delete one and to read the store's audit trail |
 
 | Role | Routers require it |
 |---|---|
-| `viewer` | 24 |
+| `viewer` | 26 |
 | `editor` | 3 |
-| `operator` | 23 |
+| `operator` | 28 |
 
 **This page used to list all fourteen routers by name.** That table was written
 when fourteen was the whole truth, and it was still at fourteen on 2026-09-23,

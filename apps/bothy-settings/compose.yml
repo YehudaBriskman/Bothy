@@ -1,0 +1,118 @@
+# bothy-settings: the settings and secrets store (docs/plans/settings-store.md).
+#
+# Included by apps/bothy/compose.yml - `just up-apps` brings it up. Until a later
+# slice registers fields, the store holds nothing and every write is refused
+# (server.py header), so running it changes nothing else on the box.
+#
+# ── two services, one image, built once by bothy-settings ──────────────────────
+#
+#   bothy-settings-init  runs record s14.2 steps 1-2 and EXITS. The only container
+#                        that mounts the key directory read-write: it creates the
+#                        master key and the database if neither exists, and
+#                        refuses (non-zero, so the service never starts) if the
+#                        database exists without its key.
+#   bothy-settings       the service. Key directory READ-ONLY.
+#
+# ── where things are (record s4, s6.1) ───────────────────────────────────────
+#
+#   key   ${XDG_CONFIG_HOME:-~/.config}/bothy/key/master.key   OUTSIDE the state
+#         root, so `just backup` of state never sweeps it up. Back it up
+#         separately. In its own directory (the record says bothy/master.key) so
+#         the init container's one read-write mount holds the key and nothing else.
+#   db    ${STATE_ROOT:-~/.local/state}/bothy/settings/     on the distro's ext4.
+#         The store refuses a network or Windows-drive mount (WAL needs a local one).
+#
+# Both directories are created 700 by `just up-apps` BEFORE compose runs, and
+# create_host_path is false: a directory Docker creates is owned by root, and
+# the store refuses a key it does not own.
+#
+# ── networks ─────────────────────────────────────────────────────────────────
+#
+#   settingsnet  traefik + bothy-settings, nothing else. The ONLY way in. This
+#                service authenticates nobody, so the network IS the
+#                authorisation (the opsnet / filesnet precedent). No way out:
+#                it reaches nothing.
+
+services:
+  bothy-settings-init:
+    # The image is BUILT by bothy-settings below; this service only runs it.
+    image: bothy-settings:${BOTHY_IMAGE_TAG:-latest}
+    pull_policy: never
+    user: "${PUID:-1000}:${PGID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SETTINGS_STATE_DIR: /state
+      SETTINGS_KEY_FILE: /key/master.key
+    labels:
+      - traefik.enable=false
+    container_name: bothy-settings-init
+    command: ["python3", "-u", "init.py"]
+    restart: "no"
+    network_mode: none
+    healthcheck:
+      disable: true
+    volumes:
+      - type: bind
+        source: ${STATE_ROOT:-${HOME}/.local/state}/bothy/settings
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${XDG_CONFIG_HOME:-${HOME}/.config}/bothy/key
+        target: /key
+        bind:
+          create_host_path: false
+
+  bothy-settings:
+    build:
+      context: ..
+      dockerfile: bothy-settings/Dockerfile
+      args:
+        REVISION: ${BOTHY_REVISION:-unknown}
+    image: bothy-settings:${BOTHY_IMAGE_TAG:-latest}
+    pull_policy: never
+    user: "${PUID:-1000}:${PGID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SETTINGS_STATE_DIR: /state
+      SETTINGS_KEY_FILE: /key/master.key
+    labels:
+      - traefik.enable=false
+    container_name: bothy-settings
+    restart: unless-stopped
+    depends_on:
+      bothy-settings-init:
+        condition: service_completed_successfully
+    volumes:
+      - type: bind
+        source: ${STATE_ROOT:-${HOME}/.local/state}/bothy/settings
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${XDG_CONFIG_HOME:-${HOME}/.config}/bothy/key
+        target: /key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - settingsnet        # in, from traefik. Nothing out.
+    deploy:
+      resources:
+        limits:
+          memory: 96m
+
+networks:
+  settingsnet:
+    name: settingsnet
+    external: true

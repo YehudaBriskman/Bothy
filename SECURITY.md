@@ -28,7 +28,7 @@ Traefik on `:80` serves the portal and its read-only data plane.
 was removed, and its configuration was **deleted on 2026-08-12**: Traefik holds
 zero `Host()` rules, and the Traefik dashboard router was deleted with them.
 Identity was rebuilt on Keycloak + oauth2-proxy and **now enforces on the tiers
-that can change things**: fifty routers across five files carry a role
+that can change things**: fifty-seven routers across six files carry a role
 requirement - `viewer` to read a file, a config field or anything in the
 cluster, `editor` to write one, `operator` to restart, stop or start a service,
 change a cluster workload, run an update or read the admin tier.
@@ -127,7 +127,7 @@ security change, and should be reviewed as one.
 
 ### 1. SSO enforces on the tiers that change things, and nowhere else yet
 
-> **Status: ENFORCED, narrowly.** Fifty role-gated routers, in five files.
+> **Status: ENFORCED, narrowly.** Fifty-seven role-gated routers, in six files.
 > **`scripts/checks/router-gates.sh` holds these two tables against
 > `edge/dynamic/*.yml`** - the count went stale twice before it existed, always
 > in the direction that makes this section understate the boundary.
@@ -139,12 +139,13 @@ security change, and should be reviewed as one.
 > | `edge/dynamic/bothy-admin.yml` | 4 | `operator` on the audit log, backups, credentials and users |
 > | `edge/dynamic/bothy-ops.yml` | 33 | `operator` on the three container verbs and every cluster change, `viewer` on every cluster read |
 > | `edge/dynamic/bothy-updates.yml` | 7 | `operator` to request or pause an update, to check for updates or to run the night job; `viewer` to read its state |
+> | `edge/dynamic/bothy-settings.yml` | 7 | `viewer` to see which settings are set (never a secret's value), `operator` to write, replace, generate or delete one and to read the store's audit trail |
 >
 > | role | routers | |
 > |---|---|---|
-> | `viewer` | 24 | read a file, a config field, or anything in the cluster |
+> | `viewer` | 26 | read a file, a config field, anything in the cluster, or which settings are set |
 > | `editor` | 3 | write a file, delete one, patch a config field |
-> | `operator` | 23 | change a container, a workload, an update, or read the admin tier |
+> | `operator` | 28 | change a container, a workload, an update or a setting, or read the admin tier |
 >
 > The gates themselves - `sso-viewer`, `sso-editor`, `sso-operator` - are defined
 > once, in `edge/dynamic/bothy-gates.yml`, and in no router file. The fourth role,
@@ -170,7 +171,7 @@ host port `8090`) so the callback is an IP:port URL and depends on no name.
 
 **Defining a middleware does not enforce it** - that takes a router referencing
 it, which is the distinction this section existed to make while nothing did.
-Fifty routers do now, across the five files tabled above, using
+Fifty-seven routers do now, across the six files tabled above, using
 `sso-viewer`, `sso-editor` and `sso-operator`: the same `forwardAuth`, differing
 only in `?allowed_groups=`.
 
@@ -960,6 +961,37 @@ and `/job` behind `sso-viewer`, and `POST /-/api/updates/request`,
   and a tier that could add its own keys would have no allowlist. Adding one is a
   commit - a bounded pattern, a sentence, and the checks in
   `checks/test_config_values.py`.
+
+### 9. The settings store (`bothy-settings`) has no route that returns a secret
+
+Added 2026-12-02, the service half of #317 (`docs/plans/settings-store.md` s4, s5).
+Seven exact `Path() && Method()` routers in the hand-written
+`edge/dynamic/bothy-settings.yml`: `GET /-/api/settings/modules` and `/secrets`
+behind `sso-viewer`; `PUT /-/api/settings/value` and `/secret`,
+`POST /-/api/settings/secret/generate` and `/secret/delete`, and
+`GET /-/api/settings/audit` behind **`sso-operator`**.
+
+- **No route returns a secret's value, and none can.** The service imports no
+  decrypt function: the library's one decrypt path,
+  `Store.reveal_for_projection`, belongs to the host-side renderer (#318).
+  `apps/bothy-settings/checks/test_server.py` writes secrets over HTTP, calls
+  every GET route, and searches every answer for six spellings of each value.
+  The `/secrets` route returns metadata only: set, version, who, when and a keyed
+  fingerprint.
+- **A key nobody registered cannot be written.** The store refuses a put to a
+  key outside its fields registry, and nothing is registered until a later slice
+  registers its own keys, so shipping this service writes nothing anywhere else.
+- **Its own network, holding exactly two.** `settingsnet` is traefik and
+  `bothy-settings`, created `--internal`, so the service has no route out. It authenticates nobody, so
+  reachability is authorisation (the `opsnet` precedent).
+- **The master key is outside the state root and outside every backup**
+  (`~/.config/bothy/key/master.key`, 0600). Only the one-shot
+  `bothy-settings-init` mounts its directory read-write; the service mounts it
+  read-only. A database without its key is refused, never re-keyed: a new key
+  would orphan every secret in it. **Back the key up separately.**
+- **Every write must carry `if_version`**: without one it is a 400, and a stale
+  one is a 409, so a save is never a silent overwrite. Every write is one HMAC-chained audit row naming oauth2-proxy's
+  user (`settings-deidentify` deletes any client-supplied identity header first).
 
 ---
 

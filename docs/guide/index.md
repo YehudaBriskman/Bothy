@@ -79,8 +79,8 @@ the four reasons somebody opens this directory.
   root on the machine, so the Control tier has no `exec` verb and the `shell`
   role is granted to nobody. See [Operating it from the console](the-console.md)
   and [Roles](roles.md).
-- **Only 5 tiers are behind single sign-on** - files, config, admin, ops and
-  updates. Everything else - Grafana, VictoriaMetrics, Keycloak's own console -
+- **Only 6 tiers are behind single sign-on** - files, config, admin, ops,
+  updates and settings. Everything else - Grafana, VictoriaMetrics, Keycloak's own console -
   carries its own login on one shared dev credential, and the tailnet is the rest
   of the control. "SSO is running" does not mean "this is behind SSO".
   (`scripts/checks/router-gates.sh` holds that number; this line said *three*
