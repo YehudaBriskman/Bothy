@@ -29,7 +29,11 @@ func TestReleaseVersion(t *testing.T) {
 			t.Errorf("%q must not parse", s)
 		}
 	}
-	cmp := func(a, b string) int { x, _ := ParseReleaseVersion(a); y, _ := ParseReleaseVersion(b); return x.Compare(y) }
+	cmp := func(a, b string) int {
+		x, _ := ParseReleaseVersion(a)
+		y, _ := ParseReleaseVersion(b)
+		return x.Compare(y)
+	}
 	if cmp("0.1.1", "0.1.0") != 1 || cmp("0.2.0", "0.1.9") != 1 || cmp("1.0.0", "0.99.9") != 1 ||
 		cmp("0.1.9", "0.1.10") != -1 || cmp("v0.1.0", "0.1.0") != 0 {
 		t.Error("ordering is wrong (numeric, not lexical)")
