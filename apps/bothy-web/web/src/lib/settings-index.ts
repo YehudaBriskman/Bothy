@@ -29,7 +29,7 @@ export interface SettingsSection {
   lede: string;
   /** The role a page's DATA needs, for the nav's quiet hint. Never a gate - the
    *  edge decides; this only says in advance why a block will say no. */
-  needs?: 'viewer' | 'operator';
+  needs?: 'viewer' | 'operator' | 'admin';
 }
 
 export const SECTIONS: readonly SettingsSection[] = [
@@ -47,6 +47,8 @@ export const SECTIONS: readonly SettingsSection[] = [
     lede: 'Every account in the devbox realm, and which of the five roles it holds.' },
   { id: 'credentials', title: 'Credentials', group: 'access', icon: 'key', needs: 'operator',
     lede: 'Every credential on the box: what it is for, where it lives, how old it is, how to rotate it. Never a value.' },
+  { id: 'locks', title: 'Locks', group: 'access', icon: 'lock', needs: 'admin',
+    lede: 'Which kinds of configuration no one may change from a browser. One switch per kind; an admin turns it.' },
   { id: 'cluster', title: 'Cluster', group: 'operations', icon: 'ship',
     lede: 'What BothyBox may do to the Kubernetes cluster, and the identity it does it with.' },
   { id: 'monitoring', title: 'Monitoring & alerts', group: 'operations', icon: 'activity',
@@ -117,6 +119,8 @@ export const BLOCKS: readonly SettingsBlockDef[] = [
   { id: 'delivery-path', section: 'notifications', title: 'Where an alert goes', description: 'The contact point a firing alert is written to, and the routing that decides how often.', keywords: 'contact point email recipient receiver route policy repeat interval grouping smtp who gets told' },
   { id: 'delivery-state', section: 'notifications', title: 'Whether it arrives', description: 'The last attempt Grafana made to send an alert, and what the mail server said back.', keywords: 'smtp failed delivery 535 credentials bounced not sending email broken test proof last attempt' },
   { id: 'notification-changes', section: 'notifications', title: 'Changing where alerts go', description: 'The files and keys that decide all of this, and why none of it is editable from here yet.', keywords: 'edit change recipient add slack webhook configure contact point env GF_SMTP ALERT_EMAIL_TO' },
+  // locks
+  { id: 'lock-policy', section: 'locks', title: 'Lock policy', description: 'Each category of compose value and ConfigMap key, whether it is locked, and who changed it last.', keywords: 'lock unlock policy editable config env environment configmap secret address security boundary socket admin' },
   // audit
   { id: 'audit-log', section: 'audit', title: 'Audit log', description: 'Filter by log, person, outcome and action.', keywords: 'history who did what actions writes patches' },
   // backups

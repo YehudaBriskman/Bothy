@@ -19,6 +19,7 @@ import { DataSettings } from './Data';
 import { PlacementSettings } from './Placement';
 import { UsersSettings } from './Users';
 import { CredentialsSettings } from './Credentials';
+import { LocksSettings } from './Locks';
 import { ClusterSettings } from './Cluster';
 import { MonitoringSettings } from './Monitoring';
 import { NotificationsSettings } from './Notifications';
@@ -36,6 +37,7 @@ export const SETTINGS_PAGES: Record<string, () => React.ReactElement> = {
   placement: PlacementSettings,
   users: UsersSettings,
   credentials: CredentialsSettings,
+  locks: LocksSettings,
   cluster: ClusterSettings,
   monitoring: MonitoringSettings,
   notifications: NotificationsSettings,

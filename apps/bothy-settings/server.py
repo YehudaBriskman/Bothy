@@ -8,6 +8,8 @@
     POST /settings/secret/generate   operator  a server-side random secret   {module,key,if_version?}
     POST /settings/secret/delete     operator  remove a value or a secret    {module,key,if_version?}
     GET  /settings/audit             operator  audit rows (?after=&limit=), never a value
+    GET  /settings/locks             viewer    the lock policy, one switch per category
+    PUT  /settings/lock              admin     set one switch {scope,category,locked,if_version}
     GET  /settings/inbox             viewer    the CALLER's inbox marks         {doc,version,updated_at}
     PUT  /settings/inbox             viewer    replace the caller's inbox marks {doc,if_version}
     GET  /healthz                    local only, no edge route
@@ -70,6 +72,7 @@ from bothy_common.http import JsonHandler, Refused, serve  # noqa: E402
 
 from bothy_settings import Store  # noqa: E402
 from bothy_settings import errors as E  # noqa: E402
+from bothy_settings import locks  # noqa: E402
 from bothy_settings import names  # noqa: E402
 from bothy_settings.auditlog import configure_audit_logging  # noqa: E402
 
@@ -176,6 +179,11 @@ class Handler(JsonHandler):
         # would overwrite someone else's save with no 409. 0 = must not exist yet.
         if isinstance(ver, bool) or not isinstance(ver, int):
             raise Refused("if_version is required: an integer, 0 for a key that is not set yet", status=400)
+        # The lock switches have their own route, behind the admin gate. Written here,
+        # an operator could unlock a category the admin route exists to guard.
+        if locks.is_lock_key(module, key):
+            raise Refused("a lock switch is changed only in Settings > Locks (PUT /settings/lock, admin)",
+                          status=403)
         return module, key, ver
 
     # ── GET ─────────────────────────────────────────────────────────────────
@@ -206,6 +214,10 @@ class Handler(JsonHandler):
                     raise Refused("after and limit are integers", status=400) from None
                 return {"entries": s.read_audit(after_id=max(after, 0), limit=limit)}
             return self._run(audit, "GET")
+        if route == "/settings/locks":
+            def get_locks(s: Store, _req: None) -> dict:
+                return {"locks": locks.read_all(s)}
+            return self._run(get_locks, "GET")
         if route == "/settings/inbox":
             def inbox(s: Store, _req: None) -> dict:
                 return self._state_doc(s.get_user_state(self._person(), INBOX_NAMESPACE))
@@ -225,6 +237,19 @@ class Handler(JsonHandler):
                     raise Refused("if_version is required: an integer, 0 when there is none yet", status=400)
                 return self._state_doc(s.put_user_state(who, INBOX_NAMESPACE, doc, if_version=ver))
             return self._run(put_inbox, "PUT", MAX_INBOX_BODY)
+        if route == "/settings/lock":
+            def put_lock(s: Store, body: dict) -> dict:
+                scope, cat, locked, ver = (body.get("scope"), body.get("category"), body.get("locked"),
+                                           body.get("if_version"))
+                if isinstance(ver, bool) or not isinstance(ver, int):
+                    raise Refused("if_version is required: an integer, 0 when the switch was never set",
+                                  status=400)
+                c = locks.find(scope, cat)
+                if c.host_only and locked is False:
+                    raise Refused(f"'{c.label}' cannot be unlocked from a browser; it stays locked", status=403)
+                locks.set_lock(s, scope, cat, locked, actor=self.actor(), surface=SURFACE, if_version=ver)
+                return {"locks": locks.read_all(s)}
+            return self._run(put_lock, "PUT")
         if route not in ("/settings/value", "/settings/secret"):
             return self._send(404, {"error": "no such endpoint"})
 
@@ -281,6 +306,8 @@ def main() -> None:
     global _store, _internal
     configure_audit_logging()
     _store = open_store()
+    with _lock:
+        locks.register(_store)
     # Each side starts without the other: start() never raises (a socket that cannot
     # start is logged, and the guard finding no socket fails closed), and an HTTP
     # side that cannot bind keeps the socket serving rather than taking it down.

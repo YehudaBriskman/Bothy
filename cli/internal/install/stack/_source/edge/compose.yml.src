@@ -49,6 +49,7 @@ services:
       - socketnet
       - filesnet
       - opsnet
+      - settingsnet
     ports:
       - 80:80
       - 8100:8100

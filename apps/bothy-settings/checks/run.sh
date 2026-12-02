@@ -20,6 +20,8 @@
 #                    SKIPPED loudly if not; a stub proves what we pass it).
 #   test_leaks       no value and no key byte in logs, exception texts, audit rows,
 #                    reprs, or any file under the state directory.
+#   test_locks       the lock policy: one switch per [config_reasons]/[configmap_reasons]
+#                    category, locked by default, the host-only two never over HTTP.
 #   test_socket      the host-only unix socket (record s9.3) and hostclient.py: round
 #                    trip, no secret, a foreign peer uid refused, modes, stale socket.
 #
@@ -90,6 +92,7 @@ want test_leaks      && run_one "leaks: no value or key byte in logs, errors, au
 want test_hardening  && run_one "hardening: restore dry-decrypt and crash safety, audit head, versions, export, odd paths" test_hardening
 want test_logging    && run_one "logging: the audit line reaches stdout with no logging configured" test_logging
 want test_server     && run_one "server: no route returns a secret; writes refused by version, registry and CSRF" test_server
+want test_locks      && run_one "locks: one switch per category, locked by default, host-only never over HTTP" test_locks
 want test_socket     && run_one "socket: the host-only read path, its peer uid check, and the stdlib host client" test_socket
 
 if [ -n "$ONLY" ] && [ ! -f "checks/$ONLY.py" ]; then
