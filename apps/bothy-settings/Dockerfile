@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requireme
 
 COPY bothy-common/bothy_common ./bothy_common
 COPY bothy-settings/bothy_settings/*.py ./bothy_settings/
-COPY bothy-settings/server.py bothy-settings/init.py ./
+COPY bothy-settings/server.py bothy-settings/sockserve.py bothy-settings/init.py ./
 
 # Non-root and never able to become root (compose adds no-new-privileges and
 # drops every capability). compose sets the uid to ${PUID}, so the key file and
