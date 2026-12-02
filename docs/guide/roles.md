@@ -1,11 +1,15 @@
 # Roles
 
-BothyBox has four roles: `viewer`, `editor`, `operator` and `shell`. They are flat
-and deliberately **non-composite** - holding one never implies another - because
-`shell` grants an arbitrary terminal and must never be reachable by holding one
-of the other three. Composites are how that happens by accident.
+BothyBox has five roles: `viewer`, `editor`, `operator`, `admin` and `shell`.
+They are flat and deliberately **non-composite** - holding one never implies
+another - because `shell` grants an arbitrary terminal and must never be
+reachable by holding one of the others. Composites are how that happens by
+accident.
 
-They gate five tiers - files, config, admin, ops and updates. Everything else on
+They gate five tiers - files, config, admin, ops and updates. (The *admin tier*
+is `edge/dynamic/bothy-admin.yml` - audit log, backups, credentials, users - and
+it is gated by `operator`. The `admin` *role* is newer and gates nothing yet;
+see below.) Everything else on
 the box is protected by the tailnet plus, where a service has one, its own login
 on the shared `DEV_LOGIN_*` credential. **"SSO is running" does not mean "this is
 behind SSO".**
@@ -17,6 +21,7 @@ behind SSO".**
 | `viewer` | read through BothyBox Files - browse, search, follow links, see history and diffs, download raw bytes and archives. Read which compose fields are patchable in Settings. Read anything in the cluster - deployments, pods, jobs, events, logs - and read what an update is doing |
 | `editor` | write and delete a file through BothyBox Files, and patch a declared field through a Settings form |
 | `operator` | restart, stop and start a container; **change a cluster workload** - the 29 actions in `apps/bothy-ops/catalog.toml`, including scale, rollback, set-image, delete a pod or job and patch a ConfigMap key; request or pause an update; and read the admin tier (audit log, backups, credentials, users) |
+| `admin` | nothing yet. It is defined, seeded to the box owner, and its gate `sso-admin` is referenced by no router. It will gate the **lock policy for config editing** - see [The `admin` role](#the-admin-role) |
 | `shell` | nothing. It is defined, granted to nobody, and referenced by no router |
 
 The Settings page renders `shell` as **"Granted to nobody"** rather than as an
@@ -27,7 +32,7 @@ will say so rather than keep insisting.
 ## Where each role is enforced
 
 57 routers carry a role requirement, across 6 files in `edge/dynamic/`.
-The requirement lives in the **middleware**, not in the service, and the three
+The requirement lives in the **middleware**, not in the service, and the
 middlewares are identical but for one word in a query string - which is the
 property that makes the design worth having: adding a tier is four lines of
 YAML, not another container.
@@ -46,6 +51,7 @@ YAML, not another container.
 | `viewer` | 26 |
 | `editor` | 3 |
 | `operator` | 28 |
+| `admin` | 0 |
 
 **This page used to list all fourteen routers by name.** That table was written
 when fourteen was the whole truth, and it was still at fourteen on 2026-09-23,
@@ -74,7 +80,7 @@ under pressure.
 The middlewares themselves live in one place, and that placement is itself an
 argument:
 
-- `sso-viewer`, `sso-editor` and `sso-operator` are defined in
+- `sso-viewer`, `sso-editor`, `sso-operator` and `sso-admin` are defined in
   `edge/dynamic/bothy-gates.yml`, and in no router file;
 - `sso-errors` - which turns a bare 401 into a sign-in page - lives in
   `edge/dynamic/auth.yml` and is borrowed by everything.
@@ -98,11 +104,14 @@ with no trigger - it looks like protection while protecting nothing, and the
 next router to want a gate might pick it up believing it is already proven in
 use.* It came back with the control tier. A gate in `bothy-gates.yml` that no
 router references would be exactly that gun again - `apps/bothy-ops/checks/wiring.py`
-asserts all three gates are defined there; keep each one in use.
+asserts all four gates are defined there; keep each one in use. `sso-admin` is
+the one deliberate exception, and a temporary one: it was added in 2026-12 one
+slice ahead of the lock-policy routers it exists for. Do not borrow it for
+anything else in the meantime.
 
 One more, for completeness: the plain `sso` middleware in `auth.yml` - the one
 that checks for *any* session rather than a role - is attached to **no router at
-all**. Only the three role-scoped variants are in use.
+all**. Only the role-scoped variants are in use.
 
 ## It fails closed, and that was verified before it was trusted
 
@@ -122,7 +131,7 @@ direction to be wrong in, and it is how the control tier was released.
 
 ## Where the roles come from
 
-Keycloak, in a container on `:8090`, in a realm called `devbox`. The four roles
+Keycloak, in a container on `:8090`, in a realm called `devbox`. The five roles
 are declared in [`auth/realm-devbox.json`](../../auth/realm-devbox.json).
 Keycloak puts realm roles at a nested claim while oauth2-proxy reads a flat one,
 so a protocol mapper flattens them into `groups` - without it,
@@ -132,9 +141,9 @@ There is deliberately **no default-role block**, so a new user lands with zero
 capability and is granted roles explicitly.
 
 Who holds what is seeded by the `keycloak-init` one-shot in
-`auth/compose.yml`, which grants your `DEV_LOGIN_USER` **`viewer`, `editor` and
-`operator`, and never `shell`**. Without that step a fresh install refuses
-everyone: the realm file declares four roles and zero users, so every gated
+`auth/compose.yml`, which grants your `DEV_LOGIN_USER` **`viewer`, `editor`,
+`operator` and `admin`, and never `shell`**. Without that step a fresh install
+refuses everyone: the realm file declares five roles and zero users, so every gated
 route would answer 403 to the only person who has just installed it, and the
 product would look broken rather than unconfigured.
 
@@ -153,7 +162,64 @@ Two properties of that step you will meet eventually:
 To grant or revoke by hand, use the admin console at
 `http://<node-ip>:8090/admin`, as `KEYCLOAK_ADMIN_USER` (`admin` by default)
 with `DEV_LOGIN_PASSWORD`. Remember that the next `just up-auth` re-grants the
-three seeded roles.
+four seeded roles. (`KEYCLOAK_ADMIN_USER` is a user of Keycloak's own `master`
+realm; it has nothing to do with the `admin` role in `devbox`.)
+
+## The `admin` role
+
+`admin` sits above `operator` and exists for one job: **it will gate the lock
+policy for config editing.** The Settings forms refuse to patch whole classes of
+compose field, and each refusal is a category under `[config_reasons]` in
+`apps/bothy-ops/updates.toml`. A later change makes those locks switchable, and
+the switches go behind `admin` - not `operator` - because two of them are not
+ordinary settings:
+
+- **Turning off the `socket-acl` lock is equivalent to root on the host.** It
+  holds the Docker socket proxies' allowlist; one edit (`CONTAINERS=1` on the
+  write proxy) turns a restart button into container-create.
+- **Turning off the `boundary` lock is equivalent to root on the host.** It
+  holds the edge, the sign-in chain and BothyBox's own services - the gates on
+  this page, and the services that hold socket handles.
+
+Today the role is defined in the realm, seeded to the box owner, and its gate
+`sso-admin` is defined in `edge/dynamic/bothy-gates.yml` - and **no router uses
+it**, so holding `admin` grants nothing yet. `useIsAdmin()` in
+`apps/bothy-web/web/src/lib/me.ts` lets a page ask the question; like every
+role check in the interface, it is a courtesy, not the boundary.
+
+**`admin` implies nothing, and that is deliberate.** An admin should be able to
+do everything an operator can, but the realm keeps every role flat: a composite
+`admin` would be the first role that implies another, and that is the mechanism
+by which `shell` could one day be reached by accident. So `admin` is granted
+*alongside* `operator` rather than containing it, by the same seeding step. If
+you grant `admin` by hand to a second account, grant `operator` too.
+`just up-auth` re-checks this on every run: if `admin` has been made composite
+in the console, it **refuses to grant it** and says so, instead of handing over
+whatever the role now contains.
+
+**`admin` is only as strong as `OAUTH2_COOKIE_SECRET`.** Anyone who can read
+`.env` can mint a session cookie for any role ([Files](files.md) says the same
+for `viewer`), and that now includes `admin`. So the cookie alone must never be
+enough to unlock the two locks that equal root (`socket-acl` and `boundary`).
+The lock-policy slice must require a second proof from the host for those two,
+not just a typed confirmation in the browser.
+
+### Granting it on a box that already exists
+
+Adding `admin` to `auth/realm-devbox.json` creates it on a **new** install only -
+the realm import is first-boot only. On an existing box the `keycloak-init`
+one-shot does it: it creates the role if it is missing (idempotent - an existing
+role is left alone) and grants it to `DEV_LOGIN_USER` with the others. So, on
+the box, after pulling this change:
+
+```
+just up-auth
+```
+
+and look for `devbox realm: role admin created` (first run) or `role admin
+already exists`, then `holds viewer, editor, operator, admin (never shell)` in
+`docker logs keycloak-init`. Sign out and back in - the role arrives with the
+next token, not the current session.
 
 ## Three things that are not true, however they read
 

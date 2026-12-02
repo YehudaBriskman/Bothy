@@ -30,7 +30,7 @@
 # stated in prose somewhere a new router does not touch.
 #   · Zero Host() rules. A Host rule registers happily and then matches nothing,
 #     forever, because the name layer was deleted in 2026-08-12.
-#   · The three gates are DEFINED once, in bothy-gates.yml, and nowhere else. A
+#   · The gates are DEFINED once, in bothy-gates.yml, and nowhere else. A
 #     second definition of `sso-editor` in one provider is a collision whose
 #     winner no single file can decide, and both routers would still answer -
 #     one of them against the wrong role.
@@ -65,7 +65,7 @@ import re
 import subprocess
 import sys
 
-GATES = ('sso-viewer', 'sso-editor', 'sso-operator')
+GATES = ('sso-viewer', 'sso-editor', 'sso-operator', 'sso-admin')
 DYNAMIC = pathlib.Path('edge/dynamic')
 
 
@@ -172,7 +172,9 @@ def fail(msg):
 
 # ── what the router files actually say ──────────────────────────────────────
 # A router is a key two levels under `http.routers`; its gate is whichever of
-# the three appears in its body. Comments are stripped first, because every one
+# the gates appears in its body. A gate with no router yet (sso-admin, 2026-12)
+# must still be stated in every table, as 0 - a role a document forgets to list
+# is one the next router can be added under without anyone recounting. Comments are stripped first, because every one
 # of these files discusses the gates at length in prose above the rules.
 def routers_of(text):
     parts = re.split(r'^\s{2}routers:\s*$', text, flags=re.M)

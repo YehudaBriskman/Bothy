@@ -49,7 +49,7 @@ device and the box, and edge auth covers only the last of them:
 |---|---|
 | The tailnet itself | Everything. It is the outer perimeter and, today, very nearly the only one |
 | Each service's own login, using the shared `DEV_LOGIN_*` credential | Grafana, Prometheus |
-| Keycloak roles at the edge (`forwardAuth`) | The tiers that change things: `viewer`/`editor` on the file and config routes (`edge/dynamic/bothy-files.yml`, `bothy-config.yml`), `operator`/`viewer` on container and cluster actions (`bothy-ops.yml`); the gates are defined in `bothy-gates.yml`. The only places a role is enforced today. `shell` is defined and gated on nothing |
+| Keycloak roles at the edge (`forwardAuth`) | The tiers that change things: `viewer`/`editor` on the file and config routes (`edge/dynamic/bothy-files.yml`, `bothy-config.yml`), `operator`/`viewer` on container and cluster actions (`bothy-ops.yml`); the gates are defined in `bothy-gates.yml`. The only places a role is enforced today. `admin` (above `operator`, for the coming config lock policy) and `shell` are defined and gate nothing yet |
 | A dedicated `oauth2-proxy-headlamp` (Keycloak client `headlamp`, `--allowed-group=viewer`), in front of a ServiceAccount bound to the built-in `view` ClusterRole | Headlamp, the read-only cluster console on `:8110` (`apps/headlamp/compose.yml`). The proxy is the only published port; Headlamp itself has none. Every viewer is the same cluster identity, `bothy/bothy-browse`, which cannot read Secrets, exec, attach, port-forward or write anything (`k8s/rbac/bothy-browse.yaml`; `just headlamp-token` prints the can-i table). Verified live 2026-09-17: through a real login, Secrets, a dry-run ConfigMap create, `pods/exec` and `pods/portforward` all answered 403 from the apiserver |
 | The exact `Path()` rules in `edge/dynamic/bothy-api.yml` and `bothy-prom.yml` | The portal's data plane - the only reachable slice of the Docker socket, Loki, Prometheus and the Traefik API |
 
@@ -146,10 +146,26 @@ security change, and should be reviewed as one.
 > | `viewer` | 26 | read a file, a config field, anything in the cluster, or which settings are set |
 > | `editor` | 3 | write a file, delete one, patch a config field |
 > | `operator` | 28 | change a container, a workload, an update or a setting, or read the admin tier |
+> | `admin` | 0 | nothing yet - it will gate the lock policy for config editing |
 >
-> The gates themselves - `sso-viewer`, `sso-editor`, `sso-operator` - are defined
-> once, in `edge/dynamic/bothy-gates.yml`, and in no router file. The fourth role,
-> `shell`, is defined in the realm and referenced by no router at all - see
+> The gates themselves - `sso-viewer`, `sso-editor`, `sso-operator`, `sso-admin` -
+> are defined once, in `edge/dynamic/bothy-gates.yml`, and in no router file.
+>
+> **`admin` sits above `operator`, and exists for one job.** It will gate the
+> lock policy for config editing: the switches over the `[config_reasons]` locks
+> in `apps/bothy-ops/updates.toml`, which decide what a Settings form may never
+> patch. **Turning off the `socket-acl` or `boundary` lock is equivalent to root
+> on the host**: `socket-acl` holds the Docker socket proxies' allowlist (rule 2 -
+> one edit turns a restart button into container-create), and `boundary` holds
+> the edge, the sign-in chain and BothyBox's own services, i.e. the gates this
+> section describes. That is why it is a role of its own rather than one more
+> `operator` action. Today `sso-admin` is
+> defined and referenced by no router, which is safe only because oauth2-proxy
+> fails closed. Like the others, `admin` is flat: it implies nothing, so the
+> seed grants it *alongside* `viewer`, `editor` and `operator` (see
+> [`docs/guide/roles.md`](docs/guide/roles.md)).
+>
+> The role `shell` is defined in the realm and referenced by no router at all - see
 > [A shell in the browser](#a-shell-in-the-browser-90-before-it-exists).
 > Every *other* service is still reachable from the tailnet without passing an
 > auth boundary; their control is each dashboard's native login with the shared
@@ -181,7 +197,8 @@ then said "fourteen across three" while the truth grew to forty-eight across
 five. Both times the drift was invisible, because adding a gated router is the
 correct thing to do and is done in a different file from the one that counts
 them - so `scripts/checks/router-gates.sh` now counts them in CI instead of a
-reader taking this paragraph's word for it. Since 2026-09 all three gates live in
+reader taking this paragraph's word for it. Since 2026-09 every gate (four since
+2026-12, with `sso-admin`) lives in
 `edge/dynamic/bothy-gates.yml`: before that each was defined inside the first
 tier file that needed it and borrowed by the others, so deleting one tier file
 would have errored another tier's routers. The auth stack also owns `oauth2-endpoints`

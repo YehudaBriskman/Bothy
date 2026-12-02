@@ -20,7 +20,7 @@
 
 import { apiFetch } from './http';
 
-export const ROLES = ['viewer', 'editor', 'operator', 'shell'] as const;
+export const ROLES = ['viewer', 'editor', 'operator', 'admin', 'shell'] as const;
 
 export interface AdminUser {
   id: string;
@@ -30,7 +30,7 @@ export interface AdminUser {
   emailVerified: boolean;
   createdAt: string | null;
   requiredActions: string[];
-  /** Of the four BothyBox roles, the ones held - in ladder order. */
+  /** Of the five BothyBox roles, the ones held - in ladder order. */
   roles: string[];
   /** Keycloak's own bookkeeping (`default-roles-devbox`, ...). Grants nothing here. */
   otherRoles: string[];

@@ -19,13 +19,16 @@
 // cookie and never trusts anything the browser says. If this file is ever the
 // only thing standing between a user and an action, that action is unprotected.
 
-/** Roles the realm defines. `shell` is deliberately granted to nobody. */
-export type Role = 'viewer' | 'editor' | 'operator' | 'shell';
+/** Roles the realm defines. `shell` is deliberately granted to nobody. `admin`
+ *  (2026-12) sits above `operator` and is flat like the rest: it implies nothing,
+ *  so an admin is granted `operator` alongside it, never through it. */
+export type Role = 'viewer' | 'editor' | 'operator' | 'admin' | 'shell';
 
 export const ROLE_MEANING: Record<Role, string> = {
   viewer: 'Read the box: browse files, search their contents, download bytes.',
   editor: 'Change a file on disk. Saves write straight to the working tree.',
   operator: 'Act on what is running - restart, stop and start a service.',
+  admin: 'Change the lock policy for config editing - some locks guard root on the host. Gates nothing yet.',
   shell: 'An arbitrary terminal. Granted to nobody, on purpose.',
 };
 
@@ -35,16 +38,21 @@ export interface Me {
   preferredUsername: string;
   /** Every group the token carries, Keycloak's own bookkeeping included. */
   groups: string[];
-  /** Just the four the realm defines - what the interface actually reasons about. */
+  /** Just the five the realm defines - what the interface actually reasons about. */
   roles: Role[];
 }
 
-/** The four, in the order they are always shown - least privilege first, so the
+/** The five, in the order they are always shown - least privilege first, so the
  *  Settings page reads as a ladder rather than as an unordered set. Exported
- *  because the page enumerates all four and this narrows the token to them: two
+ *  because the page enumerates all five and this narrows the token to them: two
  *  copies of "which roles exist" is exactly how a UI comes to disagree with the
  *  realm about what a role is. */
-export const ROLES: readonly Role[] = ['viewer', 'editor', 'operator', 'shell'];
+export const ROLES: readonly Role[] = ['viewer', 'editor', 'operator', 'admin', 'shell'];
+
+/** Narrow a token's `groups` to the realm's roles, in ladder order. Keycloak's own
+ *  bookkeeping (`default-roles-devbox`, `offline_access`, ...) is dropped, and so
+ *  is anything that merely CONTAINS a role name - membership is exact. */
+export const rolesOf = (groups: readonly string[]): Role[] => ROLES.filter((k) => groups.includes(k));
 
 /** Null when signed out. Never throws for a 401 - being signed out is ordinary. */
 export async function fetchMe(signal?: AbortSignal): Promise<Me | null> {
@@ -59,7 +67,7 @@ export async function fetchMe(signal?: AbortSignal): Promise<Me | null> {
       const groups = [...raw.split(',').map((r) => r.trim()).filter(Boolean), 'default-roles-devbox'];
       return {
         user: '00000000-0000-4000-8000-000000000000', email: 'dev@example.com',
-        preferredUsername: 'dev', groups, roles: ROLES.filter((k) => groups.includes(k)),
+        preferredUsername: 'dev', groups, roles: rolesOf(groups),
       };
     }
   }
@@ -77,11 +85,17 @@ export async function fetchMe(signal?: AbortSignal): Promise<Me | null> {
     email: raw.email ?? '',
     preferredUsername: raw.preferredUsername ?? raw.email ?? 'unknown',
     groups,
-    roles: ROLES.filter((k) => groups.includes(k)),
+    roles: rolesOf(groups),
   };
 }
 
 export const hasRole = (me: Me | null, role: Role): boolean => !!me?.roles.includes(role);
+
+/** Whether to draw the lock-policy controls. Exactly `admin`: holding `operator`
+ *  does not make you one, and - the realm being flat - being one does not make
+ *  you an operator either. A courtesy for the interface; `sso-admin` at the edge
+ *  is the decision. */
+export const isAdmin = (me: Me | null): boolean => hasRole(me, 'admin');
 
 /** Where to send someone who needs a session, returning them to this page. */
 export const signInHref = (): string =>

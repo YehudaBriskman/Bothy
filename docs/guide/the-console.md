@@ -172,7 +172,7 @@ container that produced them.
 
 Three groups, and only one of them changes anything:
 
-- **You** - who the session says you are, which of the four roles you hold, and
+- **You** - who the session says you are, which of the five roles you hold, and
   where the session came from. Read-only on purpose: all of it arrives with the
   token and is changed in the realm, not here.
 - **Appearance** - the theme picker and the two ways to make one. This writes

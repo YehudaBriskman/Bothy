@@ -34,6 +34,11 @@
         "composite": false
       },
       {
+        "name": "admin",
+        "description": "Above operator: will gate the lock policy for config editing (turning off socket-acl or boundary equals root on the host). Gates 0 routers today. Flat - does NOT imply operator; the seed grants both.",
+        "composite": false
+      },
+      {
         "name": "shell",
         "description": "HIGH PRIVILEGE: arbitrary terminal. Keep composite=false and never nest it in another role. Step-up re-auth: see auth/compose.yml.",
         "composite": false

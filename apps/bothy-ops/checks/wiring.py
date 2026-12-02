@@ -49,6 +49,7 @@ identity with issued tokens, and renaming it with the container would have
 revoked the live token for no security gain. That is the one place the old name
 is deliberate.
 """
+import json
 import os
 import re
 import sys
@@ -263,19 +264,22 @@ for name, r in routers.items():
            f"{name}: middlewares strip, deidentify, {ROLE_MW[role]}, sso-errors")
     ok(r["service"] == "bothy-ops" and r.get("entryPoints") == ["web"], f"{name}: service bothy-ops on web")
 mws = edge.get("middlewares", {})
-ok(not ({"sso-viewer", "sso-editor", "sso-operator", "sso-errors"} & set(mws)),
+ok(not ({"sso-viewer", "sso-editor", "sso-operator", "sso-admin", "sso-errors"} & set(mws)),
    "no gate is redefined here")
 gates = yaml.safe_load(open(os.path.join(edge_dir, "bothy-gates.yml"), encoding="utf-8"))["http"]["middlewares"]
-ok(set(gates) == {"sso-viewer", "sso-editor", "sso-operator"},
-   f"bothy-gates.yml defines exactly the three gates: {sorted(gates)}")
-for role in ("viewer", "editor", "operator"):
+# sso-admin (2026-12) is defined ahead of its first router: the lock-policy
+# switches will sit behind it. Until then it is referenced by nothing, which is
+# safe only because oauth2-proxy fails closed and the gate is never borrowed.
+ok(set(gates) == {"sso-viewer", "sso-editor", "sso-operator", "sso-admin"},
+   f"bothy-gates.yml defines exactly the four gates: {sorted(gates)}")
+for role in ("viewer", "editor", "operator", "admin"):
     ok(gates.get(f"sso-{role}", {}).get("forwardAuth", {}).get("address", "").endswith(f"allowed_groups={role}"),
        f"sso-{role} asks oauth2-proxy for group {role}")
 others = {}
 for fn in sorted(os.listdir(edge_dir)):
     if fn.endswith(".yml") and fn != "bothy-gates.yml":
         others[fn] = open(os.path.join(edge_dir, fn), encoding="utf-8").read()
-for mw in ("sso-viewer", "sso-editor", "sso-operator"):
+for mw in ("sso-viewer", "sso-editor", "sso-operator", "sso-admin"):
     defs = [fn for fn, src in others.items() if re.search(rf"^\s{{4}}{mw}:\s*$", src, re.M)]
     ok(not defs, f"{mw} is defined ONLY in bothy-gates.yml (also in: {defs or 'nowhere'})")
 ok(re.search(r"^\s{4}sso-errors:\s*$", others.get("auth.yml", ""), re.M) is not None,
@@ -351,6 +355,15 @@ ok("thales-scc" not in tr["networks"], "traefik is NOT on thales-scc (no route t
 ok("controlsocknet" not in tr["networks"], "traefik is NOT on controlsocknet (no route to the write proxy)")
 for gone in ("controlnet", "kubenet", "confignet"):
     ok(gone not in tr["networks"], f"traefik no longer joins the retired {gone}")
+
+# The realm's roles, statically - a mistake here does not fail any unit test, it
+# fails Keycloak's FIRST-BOOT import, and the container exits before anything
+# can say why (2026-12: a 271-character role description, the column is 255).
+realm_roles = json.load(open(os.path.join(REPO, "auth/realm-devbox.json")))["roles"]["realm"]
+long_desc = [r["name"] for r in realm_roles if len(r.get("description", "")) > 255]
+ok(not long_desc, f"every realm role description fits Keycloak's 255-character column: {long_desc or 'all do'}")
+ok(all(r.get("composite") is False for r in realm_roles),
+   "every realm role is flat (composite: false) - shell must never be reachable through another role")
 
 bothy = yaml.safe_load(open(os.path.join(REPO, "apps/bothy/compose.yml")))
 inc = sorted(i["path"] if isinstance(i, dict) else i for i in bothy.get("include", []))

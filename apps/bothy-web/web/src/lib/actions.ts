@@ -133,7 +133,7 @@ export function refusalOf(e: unknown, verb: Verb, container: string): Refusal {
     return {
       title: `You may not ${verb} ${container}.`,
       detail: 'Acting on what is running needs the operator role, and this session does not hold it. '
-        + 'Settings lists the four roles and what each one permits; they are granted in Keycloak, not here.',
+        + 'Settings lists the five roles and what each one permits; they are granted in Keycloak, not here.',
       needsRole: true,
     };
   }

@@ -101,7 +101,7 @@ What is committed:
 |---|---|
 | `bothy-api.yml` | the portal's read-only data plane. The security boundary - read it in full before touching it |
 | `auth.yml` | the `sso` and `sso-errors` middlewares, and the host-less `/oauth2/` router that makes the login flow reachable at all |
-| `bothy-gates.yml` | the ONLY definitions of the `sso-viewer`, `sso-editor` and `sso-operator` role gates. Every router file borrows them; deleting this file errors every gated router |
+| `bothy-gates.yml` | the ONLY definitions of the `sso-viewer`, `sso-editor`, `sso-operator` and `sso-admin` role gates. Every router file borrows them; deleting this file errors every gated router |
 | `bothy-files.yml` | four role-gated routers for the file tier |
 | `bothy-config.yml` | two role-gated routers for the config forms, served by `bothy-files` |
 | `bothy-admin.yml` | four role-gated routers for the admin reads - audit log, backups, credentials, users (`operator`) |

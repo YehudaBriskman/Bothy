@@ -142,8 +142,8 @@ for r in $extra; do
   echo "  keycloak: REMOVED unexpected realm-management role $r from $sa"
 done
 # And no realm role beyond Keycloak's own defaults: the service account must not
-# hold viewer/editor/operator/shell, which would make its token pass a gate.
-for r in viewer editor operator shell; do
+# hold viewer/editor/operator/admin/shell, which would make its token pass a gate.
+for r in viewer editor operator admin shell; do
   if kc get-roles -r devbox --uusername "$sa" --fields name --format csv --noquotes | grep -qx "$r"; then
     kc remove-roles -r devbox --uusername "$sa" --rolename "$r" >/dev/null
     echo "  keycloak: REMOVED realm role $r from $sa"

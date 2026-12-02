@@ -401,7 +401,7 @@ export function SystemName({
               </p>
               {me ? (
                 <p className="sn-note">
-                  <Link className="link" to="/settings">Settings</Link> lists the four roles and what
+                  <Link className="link" to="/settings">Settings</Link> lists the five roles and what
                   each one permits. They are granted in Keycloak, not here.
                 </p>
               ) : (
@@ -486,7 +486,7 @@ function RefusalBlock({
       )}
       {(refusal.needs === 'editor' || refusal.needs === 'viewer') && signedIn && (
         <p className="sn-note">
-          <Link className="link" to="/settings">Settings</Link> lists the four roles and what each one
+          <Link className="link" to="/settings">Settings</Link> lists the five roles and what each one
           permits. They are granted in Keycloak, not here.
         </p>
       )}

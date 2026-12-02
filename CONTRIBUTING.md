@@ -137,8 +137,8 @@ ugly and they always work. See
 
 ### SSO: what is attached, and what you should not attach
 
-SSO **is** enforced, on the routes that change things. The three role gates -
-`sso-viewer`, `sso-editor` and `sso-operator` - are defined once, in
+SSO **is** enforced, on the routes that change things. The four role gates -
+`sso-viewer`, `sso-editor`, `sso-operator` and `sso-admin` (no router yet) - are defined once, in
 `edge/dynamic/bothy-gates.yml`, and attached (each followed by `sso-errors`) to
 every router in the five BothyBox tier files tabled in
 [SECURITY.md § 1](SECURITY.md#1-sso-enforces-on-the-tiers-that-change-things-and-nowhere-else-yet).
