@@ -13,6 +13,14 @@ Two things to read before you change anything:
 
 ---
 
+## Your contribution and the licence
+
+BothyBox is published under the [Functional Source License](LICENSE)
+(FSL-1.1-MIT). By opening a pull request you confirm that you wrote the change,
+or have the right to submit it, and you license it to Yehuda Briskman under the
+MIT licence. That lets the change ship in BothyBox under its licence, and under
+MIT once a release turns two. You keep the copyright in what you wrote.
+
 ## Running it locally
 
 **You need:** Linux (or WSL2), Docker Engine with the Compose plugin,

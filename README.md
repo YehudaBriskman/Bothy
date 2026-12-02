@@ -16,7 +16,7 @@ and updates.
 [![Install](https://img.shields.io/badge/Docs-Install-f3f2ee?style=for-the-badge&labelColor=09090c)](docs/guide/installing.md)
 [![The guide](https://img.shields.io/badge/Docs-The%20guide-f3f2ee?style=for-the-badge&labelColor=09090c)](docs/guide/index.md)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/badge/release-v2026.12.2-4c1)](https://github.com/BothyBox/bothy/releases)
 
 <img src="docs/assets/brand/divider.svg" alt="" width="100%" />
@@ -564,4 +564,11 @@ welcome than pull requests - but both are read.
   does and does not mean
 - [CONTRIBUTING.md](CONTRIBUTING.md)
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-- [LICENSE](LICENSE) - MIT
+- [LICENSE](LICENSE) - FSL-1.1-MIT, the Functional Source License
+
+**The licence in plain words.** BothyBox is free to use. You may install it, run it
+at home or at work, change it for yourself, and send changes back. You may not
+take it and offer it to others as a commercial product or service of your own, or
+one that does what BothyBox does. Each release becomes MIT two years after it is
+published. The licence text is the one that counts; this paragraph is a summary.
+Releases up to and including v2026.12.2 were published under MIT and stay MIT.
