@@ -53,7 +53,7 @@ func TestParseManifestFromGenerator(t *testing.T) {
 		t.Skip("not inside a full checkout: " + err.Error())
 	}
 	d64 := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
-	out, err := exec.Command(py, "-I", gen, "--version", "2099.1.1", "--commit", strings.Repeat("a", 40), "--root", root,
+	out, err := exec.Command(py, "-I", gen, "--version", "9.1.1", "--commit", strings.Repeat("a", 40), "--root", root,
 		"--own", "bothy-web=ghcr.io/o/bothy-web@"+d64("1"),
 		"--own", "bothy-files=ghcr.io/o/bothy-files@"+d64("2"),
 		"--own", "bothy-ops=ghcr.io/o/bothy-ops@"+d64("3")).CombinedOutput()
