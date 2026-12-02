@@ -35,7 +35,7 @@
       },
       {
         "name": "admin",
-        "description": "Above operator: will gate the lock policy for config editing, where turning off the socket-acl or boundary lock is equivalent to root on the host. Gates 0 routers today (sso-admin is defined, unused). Flat like the rest - it does NOT imply operator; the seed grants both.",
+        "description": "Above operator: will gate the lock policy for config editing (turning off socket-acl or boundary equals root on the host). Gates 0 routers today. Flat - does NOT imply operator; the seed grants both.",
         "composite": false
       },
       {

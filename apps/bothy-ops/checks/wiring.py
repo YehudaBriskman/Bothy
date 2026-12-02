@@ -49,6 +49,7 @@ identity with issued tokens, and renaming it with the container would have
 revoked the live token for no security gain. That is the one place the old name
 is deliberate.
 """
+import json
 import os
 import re
 import sys
@@ -354,6 +355,15 @@ ok("thales-scc" not in tr["networks"], "traefik is NOT on thales-scc (no route t
 ok("controlsocknet" not in tr["networks"], "traefik is NOT on controlsocknet (no route to the write proxy)")
 for gone in ("controlnet", "kubenet", "confignet"):
     ok(gone not in tr["networks"], f"traefik no longer joins the retired {gone}")
+
+# The realm's roles, statically - a mistake here does not fail any unit test, it
+# fails Keycloak's FIRST-BOOT import, and the container exits before anything
+# can say why (2026-12: a 271-character role description, the column is 255).
+realm_roles = json.load(open(os.path.join(REPO, "auth/realm-devbox.json")))["roles"]["realm"]
+long_desc = [r["name"] for r in realm_roles if len(r.get("description", "")) > 255]
+ok(not long_desc, f"every realm role description fits Keycloak's 255-character column: {long_desc or 'all do'}")
+ok(all(r.get("composite") is False for r in realm_roles),
+   "every realm role is flat (composite: false) - shell must never be reachable through another role")
 
 bothy = yaml.safe_load(open(os.path.join(REPO, "apps/bothy/compose.yml")))
 inc = sorted(i["path"] if isinstance(i, dict) else i for i in bothy.get("include", []))
