@@ -46,4 +46,5 @@ include:
   - path: ../bothy-web/compose.yml
   - path: ../bothy-files/compose.yml
   - path: ../bothy-ops/compose.yml
+  - path: ../bothy-settings/compose.yml
   - path: ./compose.socket-proxy.yml

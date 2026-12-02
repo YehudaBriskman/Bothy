@@ -356,9 +356,10 @@ verify = ["every database of the dump exists, every table's row count equals the
 # ── the measurement, so the number is not mistaken for timidity ───────────────
 #
 # Counted 2026-10-11, with updater/composeenv.py's own reader: this repository's
-# compose files declare 127 environment names. 102 of them belong to a component
-# in [components] above and so reach the Config rows; the other 25 are BothyBox's
-# own three services and its admin overlay, whose component is `bothy` - class
+# compose files declare 131 environment names. 102 of them belong to a component
+# in [components] above and so reach the Config rows; the other 29 are BothyBox's
+# own four services (the settings store's two containers added four, 2026-12-02)
+# and its admin overlay, whose component is `bothy` - class
 # own-code, pinned by a VERSION file and not by a compose service - so this tier
 # cannot reach them at all, and [config_reasons.boundary] locks those files
 # anyway in case it ever could.
@@ -440,7 +441,8 @@ meaning = "The Docker socket proxy's allowlist. CONTAINERS=0 is what makes POST=
 label = "The way you reach this box"
 files = ["apps/bothy/compose.socket-proxy.yml", "edge/compose.yml", "auth/compose.yml",
          "apps/bothy-web/compose.yml", "apps/bothy-ops/compose.yml", "apps/bothy-files/compose.yml",
-         "apps/bothy-ops/compose.admin.yml", "apps/headlamp/compose.yml"]
+         "apps/bothy-ops/compose.admin.yml", "apps/headlamp/compose.yml",
+         "apps/bothy-settings/compose.yml"]
 keys = []
 meaning = "It is part of the edge, the sign-in, or BothyBox itself. The owner's own rule for this list is that a value which breaks the way you reach the box can never be on it - an automatic undo cannot help you if you cannot get back in to see that it ran."
 

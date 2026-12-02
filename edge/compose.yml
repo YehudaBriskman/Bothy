@@ -184,7 +184,8 @@ services:
     # kubenet went with bothy-control and bothy-kube, 2026-09). Deliberately NOT
     # controlsocknet: the edge reaches the action SERVICE, never the proxy that
     # can stop a container. And NOT minikube's thales-scc.
-    networks: [devnet, socketnet, filesnet, opsnet]
+    # settingsnet: bothy-settings - the settings and secrets store.
+    networks: [devnet, socketnet, filesnet, opsnet, settingsnet]
 
 networks:
   devnet:
@@ -194,4 +195,6 @@ networks:
   filesnet:
     external: true
   opsnet:
+    external: true
+  settingsnet:
     external: true

@@ -4,7 +4,11 @@ The settings and secrets store, as a **library** - the first slice of #317. The
 design is the decision record, [docs/plans/settings-store.md](../../docs/plans/settings-store.md);
 this file only says what is here and how to run it.
 
-There is no service, image, compose file or wiring yet. Nothing imports this.
+Since 2026-12-02 it also runs as a **service** (`server.py`, `compose.yml`,
+SECURITY.md rule 9): the s5 HTTP routes behind the edge, plus a one-shot
+`init.py` that creates the key and the database. Nothing is registered in it yet,
+so it holds nothing and every write is refused; the first keys are the lock
+policy (UX overhaul item 3b).
 
 ## What it is
 
@@ -44,10 +48,11 @@ checksum-pinned on the host, and `--with-audit`.
 This slice is the library only. Nothing below is hidden by a green run; each item is
 either out of this slice's scope or a recorded deviation, and none is implemented here.
 
-- **No service, HTTP, CLI or wiring** (record s5 route table, s9, s14). There is no
-  `bothy config` command and no `if_version` over HTTP (record s16.9: "409, two
-  simultaneous PUTs lose exactly one" is tested only at the library level, as a
-  `VersionConflict`).
+- **HTTP: yes; CLI, socket and renderer: not yet** (record s9, s9.3, s14). The s5
+  routes exist and `if_version` is a 409 over HTTP (`checks/test_server.py`). There is
+  no `bothy config` command, no unix socket for the host CLI, and no projection.
+- **The key lives in `bothy/key/master.key`**, not the record's `bothy/master.key`:
+  its own directory, so the init container's one read-write mount holds nothing else.
 - **Record s16.7, no route returns a secret**: there are no routes. The library-level
   half (no value in logs, errors, audit rows or files) is `checks/test_leaks.py`;
   the `helm get values` / `docker inspect` half waits for #318.
