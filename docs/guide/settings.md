@@ -29,7 +29,7 @@ interval is a fact about the screen and the link you are on.
 
 | Section | What it shows or changes | Source | Needs |
 |---|---|---|---|
-| Profile & session | account, the four roles your token carries, sign out | `/oauth2/userinfo` | a session |
+| Profile & session | account, the five roles your token carries, sign out | `/oauth2/userinfo` | a session |
 | Appearance | theme, making a theme, reading size, document font, table density, motion, accent | this browser | - |
 | Layout & navigation | landing page, Overview section order and optional panels, reset remembered layout | this browser | - |
 | Data & refresh | poll interval, default chart range, retention (read from the config files), clear this browser's BothyBox data | this browser; Files for retention | viewer for retention |

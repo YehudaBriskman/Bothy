@@ -29,7 +29,7 @@
 // explaining, in advance, why the answer would have been no.
 
 import { useEffect, useState } from 'react';
-import { fetchMe, hasRole, type Me } from './me';
+import { fetchMe, hasRole, isAdmin, rolesOf, type Me } from './me';
 
 let shared: Promise<Me | null> | null = null;
 
@@ -48,6 +48,9 @@ export interface Operator {
   loading: boolean;
   /** Whether to draw the verbs enabled. Never whether they are permitted. */
   canAct: boolean;
+  /** Whether to draw the admin-only controls (the config lock policy) enabled.
+   *  Independent of canAct: the realm is flat, so neither implies the other. */
+  isAdmin: boolean;
 }
 
 export function useOperator(): Operator {
@@ -77,9 +80,17 @@ export function useOperator(): Operator {
     let raw: string | null = null;
     try { raw = localStorage.getItem('bothy-dev-roles'); } catch { raw = null; }
     if (raw !== null) {
-      return { me, loading, canAct: raw.split(',').some((r) => r.trim() === 'operator') };
+      const dev = rolesOf(raw.split(',').map((r) => r.trim()));
+      return { me, loading, canAct: dev.includes('operator'), isAdmin: dev.includes('admin') };
     }
   }
 
-  return { me, loading, canAct: hasRole(me, 'operator') };
+  return { me, loading, canAct: hasRole(me, 'operator'), isAdmin: isAdmin(me) };
+}
+
+/** "Is this user an admin?" for a page that asks nothing else. The same shared
+ *  session as useOperator(), so asking costs no second request. */
+export function useIsAdmin(): { loading: boolean; isAdmin: boolean } {
+  const { loading, isAdmin: admin } = useOperator();
+  return { loading, isAdmin: admin };
 }

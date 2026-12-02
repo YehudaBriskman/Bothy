@@ -395,6 +395,16 @@ mutant "SECURITY.md's spelled-out count leaves its own table" \
   'Fifty-six role-gated routers, in six files.' \
   -- bash scripts/checks/router-gates.sh
 
+# A role whose gate no router uses YET (`admin`, 2026-12) is still a row, as 0.
+# A document that forgets the row is one the first admin-gated router can be
+# added under without anybody recounting - so dropping it must fail, and the
+# anchor is the row itself in the security document.
+mutant "SECURITY.md forgets the role nothing is gated by yet" \
+  SECURITY.md \
+  '> | `admin` | 0 |' \
+  '> | `admin-tbd` | 0 |' \
+  -- bash scripts/checks/router-gates.sh
+
 # The exact sentence that was wrong: "Only three tiers are behind single
 # sign-on", in the page a new reader opens first, two tiers after it stopped
 # being true.

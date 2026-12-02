@@ -351,7 +351,7 @@ function NoRole({ signedIn }: { signedIn: boolean }) {
 function RoleLinks({ signedIn }: { signedIn: boolean }) {
   return signedIn ? (
     <p className="sa-note">
-      <Link className="link" to="/settings">Settings</Link> lists the four roles and what each one
+      <Link className="link" to="/settings">Settings</Link> lists the five roles and what each one
       permits. They are granted in Keycloak, not here.
     </p>
   ) : (

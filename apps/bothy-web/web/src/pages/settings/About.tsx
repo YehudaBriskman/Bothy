@@ -122,7 +122,7 @@ function Docs() {
   const docs = [
     { to: filesHref('guide', 'stacks', 'docs/guide/index.md'), t: 'The guide', d: 'How to use BothyBox, page by page.' },
     { to: filesHref('guide', 'stacks', 'docs/guide/settings.md'), t: 'Settings', d: 'What each section here reads, and what it stores where.' },
-    { to: filesHref('guide', 'stacks', 'docs/guide/roles.md'), t: 'Roles', d: 'viewer, editor, operator and shell, and what each gates.' },
+    { to: filesHref('guide', 'stacks', 'docs/guide/roles.md'), t: 'Roles', d: 'viewer, editor, operator, admin and shell, and what each gates.' },
     { to: filesHref('read', 'stacks', 'SECURITY.md'), t: 'Security model', d: 'The load-bearing rules, and the accepted risks.' },
     { to: filesHref('read', 'stacks', 'docs/brand/README.md'), t: 'Design system', d: 'The rules this interface is held to.' },
     { to: filesHref('read', 'stacks', 'docs/plans/settings-v2.md'), t: 'This area’s plan', d: 'Every data source Settings uses, and the ones it deliberately does not.' },

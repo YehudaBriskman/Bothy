@@ -190,7 +190,7 @@ def _kc_json(path: str) -> object:
         raise AdminError("Keycloak answered something that is not JSON", status=502) from None
 
 
-ROLES = ("viewer", "editor", "operator", "shell")
+ROLES = ("viewer", "editor", "operator", "admin", "shell")
 
 
 def _user(u: dict) -> dict | None:

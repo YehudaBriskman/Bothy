@@ -62,7 +62,7 @@ export function UsersSettings() {
             <a className="link" href={`${kc}/realms/devbox/account`}>The account console</a> - any signed-in user.
           </div></div>
           <div className="kv"><div className="kv-k">Roles re-asserted</div><div className="kv-v">
-            <span className="mono">just up-auth</span> re-grants <span className="mono">viewer editor operator</span> to the
+            <span className="mono">just up-auth</span> re-grants <span className="mono">viewer editor operator admin</span> to the
             seed user on every run, and never <span className="mono">shell</span>.
           </div></div>
           <div className="kv"><div className="kv-k">Why not here</div><div className="kv-v">

@@ -523,7 +523,7 @@ export function refusalOf(e: unknown, act: 'read' | 'write'): Refusal {
           title: 'You may not read this system’s configuration.',
           detail:
             'Seeing what a form can change needs the viewer role, and this session does not hold it. '
-            + 'Settings lists the four roles and what each one permits; they are granted in Keycloak, '
+            + 'Settings lists the five roles and what each one permits; they are granted in Keycloak, '
             + 'not here.',
           needs: 'viewer',
         }
@@ -531,7 +531,7 @@ export function refusalOf(e: unknown, act: 'read' | 'write'): Refusal {
           title: 'You may not change this.',
           detail:
             'Writing a declared value needs the editor role, and this session does not hold it. '
-            + 'Nothing was written. Settings lists the four roles and what each one permits; they are '
+            + 'Nothing was written. Settings lists the five roles and what each one permits; they are '
             + 'granted in Keycloak, not here.',
           needs: 'editor',
         };

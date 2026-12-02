@@ -1,4 +1,5 @@
-# The role gates - the ONLY definitions of sso-viewer, sso-editor and sso-operator.
+# The role gates - the ONLY definitions of sso-viewer, sso-editor, sso-operator
+# and sso-admin.
 #
 # WARNING - this directory is rendered as a Go template. A doubled brace
 # anywhere, INCLUDING INSIDE A COMMENT, voids the whole file. Traefik then keeps
@@ -27,7 +28,7 @@
 # ── how a gate works ────────────────────────────────────────────────────────
 #
 # forwardAuth asks oauth2-proxy whether the session cookie holds a group. The
-# three gates are IDENTICAL except for one word in the URL, which is the property
+# gates are IDENTICAL except for one word in the URL, which is the property
 # that made this design worth having: a new tier is four lines, not a container.
 #
 # oauth2-proxy fails CLOSED on a group nobody holds, verified before the first
@@ -48,7 +49,7 @@
 # returns is copied onto the request by authResponseHeaders, after each router's
 # *-deidentify middleware has deleted any client-sent copy.
 #
-# The roles themselves (viewer, editor, operator) live in the Keycloak realm -
+# The roles themselves (viewer, editor, operator, admin) live in the Keycloak realm -
 # auth/realm-devbox.json - with a description of what each one gates.
 
 http:
@@ -79,6 +80,22 @@ http:
     sso-operator:
       forwardAuth:
         address: "http://oauth2-proxy:4180/oauth2/auth?allowed_groups=operator"
+        trustForwardHeader: true
+        authResponseHeaders:
+          - X-Auth-Request-User
+          - X-Auth-Request-Email
+          - X-Auth-Request-Preferred-Username
+
+    # ADMINISTER the box's own safety rails (2026-12). Defined AHEAD of its first
+    # router: no router references it yet. The next slice puts the lock-policy
+    # switches for config editing behind it - and turning off the `socket-acl`
+    # or `boundary` lock is equivalent to root on the host, which is why it is a
+    # role above operator rather than another operator action. Until a router
+    # uses it, a gate nobody references protects nothing; do not borrow it for
+    # anything else in the meantime.
+    sso-admin:
+      forwardAuth:
+        address: "http://oauth2-proxy:4180/oauth2/auth?allowed_groups=admin"
         trustForwardHeader: true
         authResponseHeaders:
           - X-Auth-Request-User
