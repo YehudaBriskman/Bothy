@@ -589,6 +589,9 @@ export interface ConfigRow {
    *  ready for it right now (a dirty file, a stopped container) - in which case
    *  `reason` says which. */
   planId?: string | null;
+  /** On an editable row the allowlist does not name: the [config_reasons]
+   *  category an admin unlocked in Settings > Locks. Absent otherwise. */
+  policy?: string | null;
   /** On a LOCKED row: the category. On an editable one: absent. */
   reason?: ConfigReasonRef | string | null;
   /** Every component pinned in that file - how far one uncommitted line reaches. */
@@ -609,6 +612,14 @@ export interface ConfigAnswer {
 
 /** A row's identity: the service AND the key, never the key alone. */
 export function configRowId(r: ConfigRow): string { return `${r.service}.${r.key}`; }
+
+/** What may become of a locked category in Settings > Locks (updates.py's
+ *  POLICY_NEVER and POLICY_NEEDS_STORE, the same two sets). */
+export function lockFate(category: string): 'never' | 'store' | 'switch' {
+  if (category === 'socket-acl' || category === 'boundary') return 'never';
+  if (category === 'secret' || category === 'env-indirection') return 'store';
+  return 'switch';
+}
 
 /** The locked row's category, or null on an editable one. */
 export function lockedReason(r: ConfigRow): ConfigReasonRef | null {

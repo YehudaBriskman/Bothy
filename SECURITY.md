@@ -764,6 +764,25 @@ and `/job` behind `sso-viewer`, and `POST /-/api/updates/request`,
   that will not route, so the list refuses exactly the values the revert could
   not cover. `[config_reasons]` states, per key, which of those it is.
 
+  **The lock policy widens the list, by category, at an admin's word
+  (2026-12).** Settings > Locks holds one switch per `[config_reasons]`
+  category, kept in the settings store and written only behind `sso-admin`. An
+  unlocked category makes each of its keys editable under **one generic
+  pattern** (`updates.POLICY_PATTERN`: one line, 1-64 of `A-Za-z0-9._:/@,+=%-`,
+  never twelve digits - so no space, quote, `#` or `$`), never a pattern taken
+  from a row or a request. That trades the recoverability criterion above for an
+  admin's explicit decision, and the automatic revert still runs. **The host
+  decides**: it reads the switches over the store's unix socket
+  (`updater/lockpolicy.py`) when discovery writes the rows **and again when the
+  executor claims the request**, so a relock holds from the next claim whatever a
+  page still shows; any failure to read them is "nothing unlocked". bothy-ops
+  never reads the policy - it only accepts a host row whose category its own
+  catalog derives too. Four categories never unlock as a splice whatever the
+  switch says: `socket-acl` and `boundary` (the store also refuses to unlock them
+  over HTTP), and `secret` and `env-indirection`, whose line is a `${...}`
+  pointer into `.env`. The denied files (`CONFIG_DENY_FILES`/`_PREFIXES`) stay
+  denied.
+
   **The lever a config change adds, and the three it does not.** It adds one
   write to the working tree beside the rollback's: the spliced line, left
   uncommitted on purpose, which until it is committed makes `plans._git_gate`

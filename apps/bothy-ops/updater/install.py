@@ -11,6 +11,7 @@ box it runs from a COPY:
             apps/bothy-ops/updates.py  the catalog parser it re-validates with
             apps/bothy-ops/discover_updates.py   the pin readers plans use
             apps/bothy-common/bothy_common/      audit.flat and friends
+            apps/bothy-settings/hostclient.py    reads the lock policy over the store's socket
             INSTALL.json               {sha, repo, trees, installedAt}
         current -> <sha>               what the systemd units run
         staged  -> <sha>               a newer copy an update brought, NOT running
@@ -46,6 +47,8 @@ UPDATER_PATHS = (
     "apps/bothy-ops/updates.py",
     "apps/bothy-ops/discover_updates.py",
     "apps/bothy-common/bothy_common",
+    # The lock policy's reader (updater/lockpolicy.py): stdlib only, one file.
+    "apps/bothy-settings/hostclient.py",
 )
 KEEP = 3
 _SHA = re.compile(r"[0-9a-f]{40}")

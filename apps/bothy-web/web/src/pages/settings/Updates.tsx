@@ -84,7 +84,7 @@ import { statusOf } from '../../lib/http';
 import {
   AUTO_ACTOR, adoptJob, applyGroup, askDiscover, askNightJob, configRowId, fetchConfig, fetchGroup,
   fetchPlan, fetchUpdates,
-  followJob, groupSkipped, isTerminal, lockedReason, notRightNow,
+  followJob, groupSkipped, isTerminal, lockFate, lockedReason, notRightNow,
   pinFile, publishBehind,
   rememberJob, rememberedJob,
   requestUpdate, setConfigValue, unpauseAuto,
@@ -1737,6 +1737,9 @@ function ConfigRowEdit({ row, component, canAct, busy, onStarted, onChanged }: {
       <div className="upd-cfg-row-h">
         <code className="mono upd-cfg-key">{row.key}</code>
         <span className="mono set-cell-sub">{row.file}{row.line ? `:${row.line}` : ''} · {row.service}</span>
+        {row.policy && (
+          <Link className="set-cell-sub" to="/settings/locks?block=lock-policy">Unlocked in Locks</Link>
+        )}
       </div>
       {row.meaning && <p className="upd-cfg-why"><Prose text={row.meaning} /></p>}
       {blocked ? (
@@ -1763,8 +1766,10 @@ function ConfigRowEdit({ row, component, canAct, busy, onStarted, onChanged }: {
           </label>
           <p id={`${id}-bound`} className="mono set-cell-sub upd-cfg-bound">
             {changed && !legal
-              ? `Not a value ${row.key} may take. The host would refuse it too. Allowed: ${row.pattern}`
-              : `Allowed: ${row.pattern}`}
+              ? `Not a value ${row.key} may take. The host would refuse it too. `
+                + (row.policy ? 'One line, up to 64 letters, digits and . _ : / @ , + = % - (no spaces, quotes or $).'
+                  : `Allowed: ${row.pattern}`)
+              : row.policy ? 'One line, up to 64 letters, digits and . _ : / @ , + = % -' : `Allowed: ${row.pattern}`}
           </p>
           <div className="ka-row">
             <Button variant="ghost" size="sm" disabled={!changed} onClick={() => setDraft(row.value ?? '')}>
@@ -1873,11 +1878,11 @@ function ConfigDialog({ row, component, value, onClose, onStarted }: {
 // credential inventory to say, and this is the same question.
 function ConfigLocked({ rows }: { rows: ConfigRow[] }) {
   const groups = useMemo(() => {
-    const by = new Map<string, { label: string; meaning: string; keys: string[] }>();
+    const by = new Map<string, { label: string; meaning: string; fate: ReturnType<typeof lockFate>; keys: string[] }>();
     for (const r of rows) {
       const c = lockedReason(r);
       if (!c) continue;
-      const g = by.get(c.name) ?? { label: c.label, meaning: c.meaning, keys: [] };
+      const g = by.get(c.name) ?? { label: c.label, meaning: c.meaning, fate: lockFate(c.name), keys: [] };
       g.keys.push(r.key);
       by.set(c.name, g);
     }
@@ -1907,14 +1912,23 @@ function ConfigLocked({ rows }: { rows: ConfigRow[] }) {
               <dd>
                 <Prose text={g.meaning} />
                 <p className="mono set-cell-sub upd-cfg-keys">{g.keys.join(' · ')}</p>
+                <p className="set-cell-sub">
+                  {g.fate === 'switch' ? (
+                    <>Locked by policy · <Link to="/settings/locks?block=lock-policy">change in Settings › Locks</Link></>
+                  ) : g.fate === 'store' ? (
+                    'Its value is a pointer into .env, so it is edited through the settings store, which does not render .env yet'
+                  ) : (
+                    'Never unlocked from a browser'
+                  )}
+                </p>
               </dd>
             </Fragment>
           ))}
         </dl>
         <p className="set-cell-sub">
-          <Prose text={'Every sentence above comes from `[config_reasons]` in `apps/bothy-ops/updates.toml` - '
-            + 'the same file that decides which keys ARE offered, so the two can never disagree. Moving a key '
-            + 'on to the list is a commit there, with a bounded pattern and a sentence.'} />
+          <Prose text={'Every sentence above comes from `[config_reasons]` in `apps/bothy-ops/updates.toml`. '
+            + 'An admin can unlock a whole category in Settings > Locks; its keys then take any one-line value '
+            + 'of up to 64 plain characters. A key with its own reviewed pattern is a commit to `[config_keys]`.'} />
         </p>
       </Disclosure>
     </div>

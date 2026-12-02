@@ -78,7 +78,9 @@ def test_canaries() -> dict:
 def make_cfg(d: dict) -> Config:
     return Config(repo=d["repo"], catalog=d["catalog"], state=d["state"], backups=d["backups"],
                   textfile=d["textfile"], verify_timeout=25, min_free_bytes=1 << 20,
-                  canaries=test_canaries())
+                  canaries=test_canaries(),
+                  # The lock policy, injected: never this box's real one (lockpolicy.py).
+                  unlocked=frozenset(d.get("unlocked") or ()))
 
 
 # ── worker mode: what systemd runs, with this test's Config ───────────────────
@@ -247,11 +249,11 @@ meaning = "Nobody has measured what a wrong value here would do, so it is not of
     def row(key: str = KEY) -> dict:
         return next(r for r in rows() if r["key"] == key)
 
-    def ask(value: str, who: str = "operator@example.com", plan_id: str | None = None) -> str:
+    def ask(value: str, who: str = "operator@example.com", plan_id: str | None = None, key: str = KEY) -> str:
         """bothy-ops' OWN writer, so the spool file this test runs is the one a
         browser would produce - not one this check composed."""
-        body = {"component": "web", "key": KEY, "value": value,
-                "plan_id": plan_id or row()["planId"], "confirm": True}
+        body = {"component": "web", "key": key, "value": value,
+                "plan_id": plan_id or row(key)["planId"], "confirm": True}
         out, _ = updates.request_config(H(body), who, body)
         return out["jobId"]
 
@@ -414,6 +416,50 @@ meaning = "Nobody has measured what a wrong value here would do, so it is not of
        f"the old value is back and the tree is clean: MODE: {value_in_file()}, {dirty()!r}")
     ok(body() == "mode slow", f"and the container is healthy on it again: {body()!r}")
     ok(steps_of().get("rollback") == "ok", f"the revert ran: {steps_of()}")
+
+    # ── 5b. THE LOCK POLICY: a category unlocked, then locked again ────────
+    print("── 5b. LOCKS: `rest` unlocked -> SHOUT editable; relocked -> refused ─", flush=True)
+
+    def set_unlocked(cats: list[str]) -> None:
+        D["unlocked"] = cats
+        json.dump(D, open(CFGFILE, "w"))
+        cfg.unlocked = frozenset(cats)
+
+    def shout_in_file() -> str:
+        text = open(os.path.join(REPO, "compose.yml"), encoding="utf-8").read()
+        return re.search(r"^      SHOUT:\s+(\S+)", text, re.M).group(1)
+
+    set_unlocked(["rest"])
+    sr = row("SHOUT")
+    ok(sr["editable"] and sr.get("policy") == "rest" and sr["pattern"] == updates.POLICY_PATTERN
+       and sr["value"] == "quiet" and sr["planId"],
+       f"unlocked: SHOUT is editable under the generic pattern, with its value and a plan ({sr.get('planId')})")
+    ok(row("PGPASSWORD")["editable"] is False, "…and the credential stays locked: `secret` was not unlocked")
+    j = ask("loud", key="SHOUT")
+    out = worker().communicate(timeout=300)[0]
+    r = job(j)
+    ok(r.get("state") == "succeeded" and shout_in_file() == "loud",
+       f"an unlocked key changes end to end, through bothy-ops' own writer ({r.get('state')}: {r.get('error')}) "
+       f"{out[-200:] if r.get('state') != 'succeeded' else ''}")
+    ok(sh("git", "diff", "--numstat", cwd=REPO).startswith("1\t1\tcompose.yml"),
+       "…as exactly one changed line")
+    sh(*GIT, "add", "-A", cwd=REPO)
+    sh(*GIT, "commit", "-q", "-m", "set SHOUT to loud", cwd=REPO)
+    sh(*GIT, "push", "-q", "origin", "main", cwd=REPO)
+    stale = row("SHOUT")
+    ok(stale["planId"], "committed: SHOUT offers a plan again")
+    set_unlocked([])
+    ok(row("SHOUT")["editable"] is False and "value" not in row("SHOUT"),
+       "relocked: SHOUT is a locked row again, with no value")
+    jid = "f" * 32
+    hostio.write_json(os.path.join(cfg.spool, f"{jid}.json"),
+                      {"v": 1, "jobId": jid, "kind": "config", "component": "web", "key": "SHOUT",
+                       "value": "quiet", "planId": stale["planId"], "confirm": True,
+                       "requestedBy": "someone@example.com", "requestedAt": "2026-10-11T10:00:00Z"})
+    worker().communicate(timeout=180)
+    ok(job(jid).get("state") == "refused" and shout_in_file() == "loud" and not dirty(),
+       f"a request planted from the unlocked days is REFUSED by the host, writing nothing: "
+       f"{job(jid).get('error', '')[:100]!r}")
 
     # ── 6. pre-flight: a dirty file, and a stopped container ────────────────
     print("── 6. pre-flight: a dirty file, a stopped container ─────────────", flush=True)

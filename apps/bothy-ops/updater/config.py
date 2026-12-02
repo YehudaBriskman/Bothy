@@ -55,6 +55,9 @@ class Config:
     verify_timeout: int = 180
     min_free_bytes: int = 1 << 30
     max_jobs_per_run: int = 10
+    # The lock policy's unlocked [config_reasons] categories (updater/lockpolicy.py).
+    # None = read the settings store over its socket; a set = tests only.
+    unlocked: frozenset | None = None
     # Extra canaries by component id - the tests' throwaway components only.
     canaries: dict = field(default_factory=dict)
     # Extra per-component words for a plan (downtime, signed out) - tests only.

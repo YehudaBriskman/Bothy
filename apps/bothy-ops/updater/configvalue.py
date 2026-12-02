@@ -85,7 +85,7 @@ import time
 
 import updates
 
-from . import canaries, classes, composeenv, hostio, pins, plans
+from . import canaries, classes, composeenv, hostio, lockpolicy, pins, plans
 from .config import Config
 from .executor import Execution, Refuse, StepError, compose_scope
 from .hostio import HostError, iso
@@ -130,19 +130,64 @@ def value_ok(ck: updates.ConfigKey, value: object) -> str:
 
 # ── the plan ──────────────────────────────────────────────────────────────────
 
+def _env_sites(cfg: Config, catalog: updates.Catalog, component: str, key: str) -> list[tuple[str, str]]:
+    """Every (service, file) of this component's pins whose `environment:` sets `key`."""
+    comp = catalog.components.get(component)
+    if comp is None or comp.source != "image":
+        return []
+    out: list[tuple[str, str]] = []
+    for i in range(len(comp.pins)):
+        rel, service = comp.pin_parts(i)
+        if not service:
+            continue
+        try:
+            with open(os.path.join(cfg.repo, rel), encoding="utf-8") as fh:
+                env = composeenv._env_map(fh.read())
+        except OSError:
+            continue
+        if (service, key) in env and (service, rel) not in out:
+            out.append((service, rel))
+    return out
+
+
+def resolve_key(component: str, key: str, *, service: str | None, cfg: Config,
+                catalog: updates.Catalog, unlocked: frozenset | None = None) -> updates.ConfigKey:
+    """The ConfigKey a change of `key` is checked against: the [config_keys] entry,
+    or the generic one an unlocked category makes (updates.policy_key) - or why none.
+
+    A policy key names no service in any catalog, so it is found in the files: it
+    must be set by exactly one pinned (service, file), or by the one `service`
+    names. Two candidates and no service is a refusal, never a guess.
+    """
+    ck = catalog.config_keys.get(f"{component}.{key}")
+    if ck is not None:
+        if service is not None and ck.service != service:
+            raise PlanRefused(f"{component}.{key} is editable on {ck.service}, not {service}")
+        return ck
+    sites = [s for s in _env_sites(cfg, catalog, component, key) if service is None or s[0] == service]
+    if len(sites) > 1:
+        raise PlanRefused(f"{component}.{key} is set by {len(sites)} services; say which")
+    if sites:
+        unlocked = lockpolicy.unlocked(cfg) if unlocked is None else unlocked
+        pk = updates.policy_key(catalog, component, key, sites[0][0], sites[0][1], unlocked)
+        if pk is not None:
+            return pk
+    # NOT "unknown key": a key that exists in the file and is not on the list
+    # has a reason, and the reason is what belongs on the row.
+    raise PlanRefused(f"{component}.{key} is not an editable config value")
+
+
 def plan(component: str, key: str, *, cfg: Config | None = None,
-         catalog: updates.Catalog | None = None, available: dict | None = None) -> dict:
-    """The plan for changing one allowlisted value, or why there is none."""
+         catalog: updates.Catalog | None = None, available: dict | None = None,
+         service: str | None = None, unlocked: frozenset | None = None) -> dict:
+    """The plan for changing one allowlisted - or policy-unlocked - value, or why there is none."""
     cfg = cfg or Config()
     try:
         catalog = catalog or updates.load(cfg.catalog)
     except (updates.CatalogError, OSError, ValueError) as e:
         raise PlanRefused(f"updates.toml is invalid: {e}") from None
-    ck = catalog.config_keys.get(f"{component}.{key}")
-    if ck is None:
-        # NOT "unknown key": a key that exists in the file and is not on the list
-        # has a reason, and the reason is what belongs on the row.
-        raise PlanRefused(f"{component}.{key} is not an editable config value")
+    ck = resolve_key(component, key, service=service, cfg=cfg, catalog=catalog, unlocked=unlocked)
+    by_policy = ck.pattern == updates.POLICY_PATTERN and f"{component}.{key}" not in catalog.config_keys
     comp = catalog.components[ck.component]
     klass = classes.get(comp.cls, comp.id)
     if klass is None:
@@ -164,6 +209,9 @@ def plan(component: str, key: str, *, cfg: Config | None = None,
         # than only in a check: a pattern that refuses the running value draws an
         # Edit button on a row that cannot be edited. Refusing the plan is how
         # that becomes a sentence instead of a dead control.
+        if by_policy:
+            raise PlanRefused(f"the value that is live ({site.value!r}) has characters an unlocked key may "
+                              f"not carry, so it cannot be edited from here: {bad}"[:300])
         raise PlanRefused(f"the pattern for {ck.key} does not accept the value that is live "
                           f"({site.value!r}) - the row would offer an edit that every value fails. "
                           f"Fix the pattern in updates.toml: {bad}"[:300])
@@ -201,6 +249,10 @@ def plan(component: str, key: str, *, cfg: Config | None = None,
         "image": run["image"], "imageId": run["imageId"],
         "pattern": ck.pattern, "commit": head, "recipe": comp.apply,
     }
+    if by_policy:
+        # In the id, so a key that moves between the allowlist and the policy is a
+        # different plan; the category itself is re-derived at every claim.
+        material["policy"] = catalog.config_reason(ck.key, ck.file).name
     cs = canaries.for_component(cfg, comp.id)
     return {
         **material,
@@ -257,7 +309,8 @@ def plan(component: str, key: str, *, cfg: Config | None = None,
 # ── the rows a page draws: every key, editable or with its reason ─────────────
 
 def rows(component: str, *, cfg: Config | None = None,
-         catalog: updates.Catalog | None = None, available: dict | None = None) -> list[dict]:
+         catalog: updates.Catalog | None = None, available: dict | None = None,
+         unlocked: frozenset | None = None) -> list[dict]:
     """Every environment key of this component's pinned services.
 
     An editable key carries its plan (or the refusal that stands in its place); a
@@ -277,6 +330,7 @@ def rows(component: str, *, cfg: Config | None = None,
     comp = catalog.components.get(component)
     if comp is None or comp.source != "image":
         return []
+    unlocked = lockpolicy.unlocked(cfg) if unlocked is None else unlocked
     out: list[dict] = []
     for i in range(len(comp.pins)):
         rel, service = comp.pin_parts(i)
@@ -290,15 +344,22 @@ def rows(component: str, *, cfg: Config | None = None,
         env = composeenv._env_map(text)
         for (svc, key) in sorted(k for k in env if k[0] == service):
             ck = catalog.config_keys.get(f"{component}.{key}")
-            if ck is None or ck.service != svc:
+            if ck is not None and ck.service != svc:
+                ck = None
+            elif ck is None:
+                ck = updates.policy_key(catalog, component, key, svc, rel, unlocked)
+            if ck is None:
                 r = catalog.config_reason(key, rel)
                 out.append({"key": key, "service": svc, "file": rel, "editable": False,
                             "reason": {"name": r.name, "label": r.label, "meaning": r.meaning}})
                 continue
             row = {"key": key, "service": svc, "file": rel, "editable": True,
                    "pattern": ck.pattern, "meaning": ck.meaning}
+            if f"{component}.{key}" not in catalog.config_keys:
+                row["policy"] = catalog.config_reason(key, rel).name
             try:
-                p = plan(component, key, cfg=cfg, catalog=catalog, available=available)
+                p = plan(component, key, cfg=cfg, catalog=catalog, available=available,
+                         service=svc, unlocked=unlocked)
                 row.update(value=p["from"]["value"], line=p["from"]["line"], planId=p["id"], plan=p)
             except PlanRefused as e:
                 # Allowlisted and not changeable right now - a dirty file, a
@@ -333,10 +394,11 @@ def write_all(cfg: Config | None = None, catalog: updates.Catalog | None = None,
     except PlanRefused:
         available = {}
     mine = sorted(c.id for c in catalog.components.values() if c.source == "image")
+    unlocked = lockpolicy.unlocked(cfg)  # once per run: every row of this pass sees one policy
     out: dict[str, str] = {}
     for cid in mine:
         try:
-            rs = rows(cid, cfg=cfg, catalog=catalog, available=available)
+            rs = rows(cid, cfg=cfg, catalog=catalog, available=available, unlocked=unlocked)
             doc = {"version": CONFIG_VERSION, "component": cid, "ok": True, "rows": rs,
                    "createdAt": iso(), "discoveredAt": available.get("generatedAt")}
             out[cid] = f"{sum(1 for r in rs if r.get('planId'))}/{len(rs)}"
