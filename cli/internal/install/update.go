@@ -197,7 +197,7 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 			if herr := rollbackHost(o, hostPrev); herr != nil {
 				p("host layer: could not switch %s back to %s: %v", filepath.Join(o.hostDir(), "current"), hostPrev, herr)
 			} else {
-				p("host layer: current -> %s again", orNone(hostPrev))
+				p("host layer: current -> %s again", versionOrNone(hostPrev))
 			}
 		}
 		p("rolling back to %s (%s), the release in the receipt, using its digests", rec.Version, short(rec.Commit))

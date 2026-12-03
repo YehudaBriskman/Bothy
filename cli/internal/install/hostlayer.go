@@ -533,13 +533,13 @@ func HostStatus(ctx context.Context, h Host, ho HostOptions, out io.Writer) erro
 	}
 	problems := 0
 	cur, prev := ho.hostLink("current"), ho.hostLink("previous")
-	p("host code: current -> %s, previous -> %s  (%s)", orNone(cur), orNone(prev), ho.hostDir())
+	p("host code: current -> %s, previous -> %s  (%s)", versionOrNone(cur), versionOrNone(prev), ho.hostDir())
 	if rec, st, err := hostReceipt(ho); err != nil {
 		p("  receipt: %v", err)
 		problems++
 	} else {
 		if cur != strings.TrimPrefix(rec.Version, "v") {
-			p("  STALE    the stack runs release %s but the host code is %s: run `bothy host install`", rec.Version, orNone(cur))
+			p("  STALE    the stack runs release %s but the host code is %s: run `bothy host install`", rec.Version, versionOrNone(cur))
 			problems++
 		}
 		if !sameFile(filepath.Join(ho.hostDir(), "backup.tsv"), backupTSV(st)) {
@@ -589,7 +589,7 @@ func HostStatus(ctx context.Context, h Host, ho HostOptions, out io.Writer) erro
 	return nil
 }
 
-func orNone(s string) string {
+func versionOrNone(s string) string {
 	if s == "" {
 		return "(none)"
 	}
