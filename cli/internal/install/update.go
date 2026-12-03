@@ -93,7 +93,7 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 		defer release()
 	}
 	pf := Preflight(ctx, h, PreflightIn{Stack: st, Manifest: m, Bind: o.Bind, Port: o.Port, DataDir: nearest(o.DataDir),
-		RealDataDir: o.DataDir, ConfigDir: o.ConfigDir, StackDir: o.stackDir(), OwnPortsOK: true})
+		RealDataDir: o.DataDir, ConfigDir: o.ConfigDir, StackDir: o.stackDir(), OwnPortsOK: true, Running: runningServices(ctx, h)})
 	p("\npreflight:")
 	for _, c := range pf {
 		p("  %-4s %-10s %s", c.Level, c.ID, c.Msg)
@@ -384,3 +384,18 @@ type errShort struct{ err error }
 
 func (e errShort) Error() string { return firstLine(e.err.Error()) }
 func (e errShort) Unwrap() error { return e.err }
+
+// runningServices names the services of this box's compose project that are
+// running now (the RAM gate counts their memory as already spent). Any error is
+// an empty set: the gate then counts every limit, as install does.
+func runningServices(ctx context.Context, h Host) map[string]bool {
+	out, err := h.Run(ctx, "docker", "ps", "--filter", "label=com.docker.compose.project=bothy", "--format", `{{.Label "com.docker.compose.service"}}`)
+	if err != nil {
+		return nil
+	}
+	r := map[string]bool{}
+	for _, f := range strings.Fields(string(out)) {
+		r[f] = true
+	}
+	return r
+}

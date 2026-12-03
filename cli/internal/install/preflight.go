@@ -67,6 +67,10 @@ type PreflightIn struct {
 	ConfigDir   string
 	RealDataDir string // the install root as asked for (it may not exist yet; DataDir is its nearest existing parent)
 	StackDir    string // where this install's compose project lives (to tell ours from someone else's "bothy")
+	// Running names the services this install already runs (an update): their
+	// memory is already out of MemAvailable, so the RAM gate counts only the
+	// others, plus the reserve - the rule module changes use.
+	Running map[string]bool
 }
 
 // Preflight is read-only. It never changes anything and never asks for root.
@@ -153,9 +157,14 @@ func Preflight(ctx context.Context, h Host, in PreflightIn) []Check {
 	}
 
 	// RAM gate (D13): the stack's own limits plus the reserve must fit in MemAvailable.
+	// A service that is already running (an update) holds its memory now; counting
+	// its limit again refused every update of a box sized for its mode (lab
+	// acceptance, #544: standard on 4 GiB, 2920 MiB available, 3072 MiB needed).
 	need := in.Stack.Meta.ReserveMiB
 	for _, s := range in.Stack.Meta.Services {
-		need += s.MemMiB
+		if !in.Running[s.Name] {
+			need += s.MemMiB
+		}
 	}
 	if avail, err := h.MemAvailableMiB(); err != nil {
 		add("memory", Warn, "could not read MemAvailable: "+err.Error(), "")

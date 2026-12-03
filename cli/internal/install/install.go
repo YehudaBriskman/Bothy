@@ -350,9 +350,14 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 	// Our own port: a complete install, or a half one whose containers are still
 	// up (an interrupted run), is not a conflict with itself.
 	sameAddr := rec != nil && rec.Bind == o.Bind && rec.Port == portOr(o, st.Meta.Publish[0].Default)
+	// A re-run over this install's own running containers: their memory is spent already.
+	var running map[string]bool
+	if rec != nil {
+		running = runningServices(ctx, h)
+	}
 	pf := Preflight(ctx, h, PreflightIn{Stack: st, Manifest: m, Bind: o.Bind, Port: o.Port, DataDir: nearest(o.DataDir),
 		RealDataDir: o.DataDir, ConfigDir: o.ConfigDir, StackDir: o.stackDir(),
-		OwnPortsOK: sameAddr && (rec.Status == "complete" || ownRunning(ctx, h, o, st))})
+		OwnPortsOK: sameAddr && (rec.Status == "complete" || ownRunning(ctx, h, o, st)), Running: running})
 	p("\npreflight:")
 	for _, c := range pf {
 		p("  %-4s %-10s %s", c.Level, c.ID, c.Msg)

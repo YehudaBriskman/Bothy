@@ -371,3 +371,27 @@ func TestAttestationFakeGhOnPath(t *testing.T) {
 		t.Fatalf("verified: %v %s", err, o)
 	}
 }
+
+// The RAM gate of an update counts only what is not already running: the
+// running stack's memory is already out of MemAvailable. Counting it again
+// refused every update of a box sized for its mode (lab acceptance, #544).
+func TestUpdateRAMGateCreditsTheRunningStack(t *testing.T) {
+	b := newBox(t)
+	b.toRelease("2026.11.1", commit2, 'd', 'e', 'f', true)
+	b.rev, b.web = commit2, []byte("<html>portal 2</html>")
+	b.h.cmds[b.ca("exec", "-T", "bothy-web", "cat", "/usr/share/nginx/html/index.html")] = string(b.web)
+	b.h.mem = b.st.Meta.ReserveMiB + 1 // the reserve fits, the limits on top do not
+	ps := `docker ps --filter label=com.docker.compose.project=bothy --format {{.Label "com.docker.compose.service"}}`
+
+	b.h.cmds[ps] = "!Cannot connect to the Docker daemon"
+	var out bytes.Buffer
+	if err := Update(context.Background(), b.h, b.o, false, &out); err == nil || !strings.Contains(out.String(), "fail memory") {
+		t.Fatalf("nothing known to be running: the gate must count every limit: %v\n%s", err, out.String())
+	}
+
+	b.h.cmds[ps] = "bothy-web\ntraefik\nbothy-files\n"
+	out.Reset()
+	if err := Update(context.Background(), b.h, b.o, false, &out); err != nil {
+		t.Fatalf("the running stack's limits were counted again: %v\n%s", err, out.String())
+	}
+}
