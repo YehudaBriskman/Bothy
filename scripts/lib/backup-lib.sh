@@ -46,6 +46,34 @@ bk_volume_container() {  # <volume>
   docker ps -a --filter "volume=$1" --format '{{.Names}}' 2>/dev/null | head -1
 }
 
+# restore.sh on an INSTALLED box: its containers are bothy-<service>-1, not the
+# checkout's container_name values above, so a restore with the defaults refused
+# ("container 'victoriametrics' does not exist"; lab acceptance, #544). Find them
+# the way backup.sh does, by the volumes $BOTHY_BACKUP_TSV declares. Only a name
+# still at its checkout default is replaced, so an explicit BK_*=... wins.
+bk_resolve_installed() {
+  [ "${BOTHY_LAYOUT:-}" = installed ] && [ -f "${BOTHY_BACKUP_TSV:-}" ] || return 0
+  local _mod _kind _name _c
+  while IFS="$(printf '\t')" read -r _mod _kind _name; do
+    case "$_mod" in ''|'#'*) continue ;; esac
+    [ "$_kind" = volume ] || continue
+    _c=$(bk_volume_container "$_name"); [ -n "$_c" ] || continue
+    case "$_name" in
+      *victoriametrics_data) [ "$BK_VM" = victoriametrics ] && BK_VM=$_c ;;
+      *loki_data) [ "$BK_LOKI" = loki ] && BK_LOKI=$_c ;;
+      *postgres_data) [ "$BK_PG" = postgres ] && BK_PG=$_c ;;
+      *grafana_data) [ "$BK_GRAFANA" = grafana ] && BK_GRAFANA=$_c ;;
+      *alloy_data) [ "$BK_ALLOY" = alloy ] && BK_ALLOY=$_c ;;
+    esac
+  done < "$BOTHY_BACKUP_TSV"
+  # the postgres tenant: the compose service keycloak, whatever its container is named
+  if [ "$BK_PG_DEPENDENTS" = keycloak ]; then
+    _c=$(docker ps -a --filter label=com.docker.compose.service=keycloak --format '{{.Names}}' 2>/dev/null | head -1)
+    [ -n "$_c" ] && BK_PG_DEPENDENTS=$_c
+  fi
+  return 0
+}
+
 # bk_http <container> <METHOD> <url> - an HTTP request made from INSIDE
 # <container>'s network namespace, so it needs no published port (a throwaway
 # test container has none) and no curl in the target image.
