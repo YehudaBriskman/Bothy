@@ -191,6 +191,43 @@ func TestRAMRefusalNamesTheMachine(t *testing.T) {
 	}
 }
 
+// #576: the cluster's memory is the person's business. The module declares
+// none; a refusal of a set with it says so, and what avoids it.
+func TestRAMRefusalNamesTheCluster(t *testing.T) {
+	ms, err := Catalogue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, _ := ms.DefaultSet("full")
+	for _, set := range [][]string{def, append(append([]string{}, def...), "cluster")} {
+		st, err := LoadStackSet("full", set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := newHost()
+		f.mem = 5372
+		var msg string
+		for _, c := range Preflight(context.Background(), f, PreflightIn{Stack: st, Bind: "127.0.0.1", Port: 8080, DataDir: t.TempDir()}) {
+			if c.ID == "memory" {
+				msg = string(c.Level) + " " + c.Fix
+			}
+		}
+		withCluster := containsCluster(st)
+		if says := strings.Contains(msg, "cluster module's cluster is not in this budget"); says != withCluster || !strings.HasPrefix(msg, string(Fail)) {
+			t.Errorf("cluster in set %v: memory refusal %q", withCluster, msg)
+		}
+	}
+}
+
+func containsCluster(st *Stack) bool {
+	for _, m := range st.Meta.Modules {
+		if m.Name == "cluster" {
+			return true
+		}
+	}
+	return false
+}
+
 // #563: `bothy install --host` installs, then the host layer for that root; a
 // re-run keeps the groups an earlier `host install` chose.
 func TestInstallWithHost(t *testing.T) {

@@ -1214,7 +1214,10 @@ def load() -> guard.Catalog:
     with open(CATALOG_FILE, "rb") as fh:
         catalog = guard.load_catalog(tomllib.load(fh))
     guard.check_handlers(catalog.keys(), HANDLERS.keys())
-    for ns in guard.NAMESPACES:
+    # The image ships templates for the dev box's namespaces only. An installed
+    # box's --cluster-namespaces (#576) have none: run-template answers 404
+    # "not shipped" there, which is the truth, and must not stop the service.
+    for ns in (n for n in guard.NAMESPACES if n in guard.DEFAULT_NAMESPACES):
         for name in catalog.policy.job_templates:
             try:
                 read_template(ns, name)

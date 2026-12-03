@@ -810,7 +810,8 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 					return nil, fmt.Errorf("service %s: only short-form volumes are supported", s)
 				}
 				vm := d.module // whose mount this is: the owner's, or an overlay's
-				if om := ovVol[s][vs]; om != "" {
+				om := ovVol[s][vs]
+				if om != "" {
 					vm = om
 				}
 				// A checkout live-state path is written ${BOTHY_X:-./rel} (scripts/lib/
@@ -852,6 +853,32 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 						hostUsed[s] = map[string]bool{}
 					}
 					hostUsed[s][src] = true
+				case strings.HasPrefix(src, "../"):
+					// ../<service>/<path>: another service's directory (#576), from an
+					// overlay only and read-only only. Dropped when that service is not
+					// in the set; made by the installer like any mkdir.
+					rel := strings.TrimPrefix(src, "../")
+					other, sub, _ := strings.Cut(rel, "/")
+					switch {
+					case om == "":
+						return nil, fmt.Errorf("service %s mounts %q: only an overlay may name another service's directory", s, src)
+					case sub == "" || path.Clean(rel) != rel || strings.Contains(rel, "..") || other == s:
+						return nil, fmt.Errorf("module %s: overlay of %s mounts %q: write ../<another service>/<path>", om, s, src)
+					case len(parts) != 3 || parts[2] != "ro":
+						return nil, fmt.Errorf("module %s: overlay of %s mounts %q: another service's directory is mounted read-only (:ro)", om, s, src)
+					}
+					if _, ok := selected[other]; !ok {
+						if !ms.runsService(other) {
+							return nil, fmt.Errorf("module %s: overlay of %s mounts %q, but no module runs a service %q", om, s, src, other)
+						}
+						continue // that service is not in the set: nothing to mount
+					}
+					mkdirs[rel] = true
+					if modMkdirs[vm] == nil {
+						modMkdirs[vm] = map[string]bool{}
+					}
+					modMkdirs[vm][rel] = true
+					parts[0] = "./" + rel
 				case strings.HasPrefix(src, "./") && !strings.Contains(src, ".."):
 					rel := path.Join(s, strings.TrimPrefix(src, "./"))
 					mkdirs[rel] = true

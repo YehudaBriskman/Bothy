@@ -370,6 +370,13 @@ class Store:
         if not os.path.isdir(state):
             os.makedirs(state, mode=0o700)
             os.chmod(state, 0o700)
+        else:
+            # An installed box's `cluster` module mounts the socket directory
+            # (<state>/run) into bothy-ops, so the installer may have made this
+            # directory first, 0755, as the same user (#576). Ours: close it.
+            st = os.stat(state)
+            if st.st_uid == os.getuid() and stat.S_IMODE(st.st_mode) & 0o077:
+                os.chmod(state, 0o700)
         fscheck.require_supported(state)
         lock = _StateLock(state)
         try:

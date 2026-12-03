@@ -159,5 +159,63 @@ class Routes(ServerCase):
         self.assertTrue(all(r["locked"] for r in doc["locks"] if r["scope"] == "env"))
 
 
+class InstalledLayout(StoreCase):
+    """#576: on an installed box the `cluster` module mounts <state>/run into
+    bothy-ops read-only, so the INSTALLER makes that directory first (0755, as
+    the installing user). The store still closes its state dir, the socket still
+    serves, and bothy-ops' cmlocks reads every ConfigMap category as unlocked by
+    default (#545) - the env categories, Bothy's own, stay locked."""
+
+    def test_store_closes_a_premade_state_dir(self) -> None:
+        import shutil
+        import stat
+        import tempfile
+        from helpers import bootstrap
+        root = tempfile.mkdtemp(prefix="bothy-settings-inst-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        state, kf = os.path.join(root, "settings"), os.path.join(root, "key", "master.key")
+        os.makedirs(os.path.join(state, "run"), mode=0o755)
+        os.chmod(state, 0o755)
+        bootstrap(state, kf)
+        self.open(state, kf)
+        self.assertEqual(stat.S_IMODE(os.stat(state).st_mode), 0o700)
+
+    def test_cmlocks_reads_the_defaults_through_a_premade_run_dir(self) -> None:
+        import contextlib
+        import importlib.util
+        import io
+        import stat
+        import threading
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        import sockserve
+        run = os.path.join(self.state, "run")
+        os.makedirs(run, mode=0o755, exist_ok=True)
+        os.chmod(run, 0o755)
+        locks.register(self.s)
+        with contextlib.redirect_stderr(io.StringIO()):
+            running = sockserve.start(self.state, lambda: self.s, threading.Lock())
+        self.assertIsNotNone(running)
+        self.addCleanup(running.stop)
+        self.assertEqual(stat.S_IMODE(os.stat(run).st_mode), 0o700)
+        spec = importlib.util.spec_from_file_location("cmlocks_576", os.path.join(OPS, "cmlocks.py"))
+        cm = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cm)
+        old = os.environ.get("BOTHY_LOCKS_SOCKET")
+        os.environ["BOTHY_LOCKS_SOCKET"] = sockserve.socket_path(self.state)
+        try:
+            want = frozenset(c.id for c in locks.CATEGORIES if c.scope == "configmap")
+            self.assertTrue(want)
+            self.assertEqual(cm.unlocked(), want, "every ConfigMap category is open by default")
+            first = sorted(want)[0]
+            cur = next(r for r in locks.read_all(self.s) if r["scope"] == "configmap" and r["category"] == first)
+            locks.set_lock(self.s, "configmap", first, True, actor="test", surface="web", if_version=cur["version"])
+            self.assertEqual(cm.unlocked(), want - {first}, "an admin's lock is read at the next request")
+        finally:
+            if old is None:
+                os.environ.pop("BOTHY_LOCKS_SOCKET", None)
+            else:
+                os.environ["BOTHY_LOCKS_SOCKET"] = old
+
+
 if __name__ == "__main__":
     unittest.main()

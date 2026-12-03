@@ -13,9 +13,19 @@
 #        headlamp/kube/kubeconfig         bothy-browse (`view`),   gen-headlamp-token.sh
 #                                         server https://KUBE_NODE:8443
 #        bothy-ops/kube/{token,ca.crt}    bothy-kube               gen-kube-token.sh
-#      bothy-ops' account is bound by Roles in the namespaces its catalog acts on
-#      (k8s/rbac/bothy-kube.yaml); on a cluster without them it is skipped and
-#      the kube verbs answer 503, as on a checkout without `just kube-token`.
+#        alloy/kube-logs/{token,ca.crt}   bothy-pod-logs           gen-pod-logs-token.sh
+#        <config>/secrets/collector/kubeconfig  bothy-collector    gen-collector-token.sh
+#      bothy-ops' account is bound by Roles in the module's --cluster-namespaces
+#      (KUBE_NAMESPACES; the generated k8s/rbac/bothy-kube.namespace.yaml,
+#      rendered here for each, #576). Without the input, or with a namespace the
+#      cluster lacks, it is skipped and the kube verbs answer 503, as on a
+#      checkout without `just kube-token`.
+#   3. pod logs (#576): with the `logs` module in the set, the stack's Alloy
+#      reads every pod's log through the API server. Its half of the config
+#      (stack/installed/alloy/kubernetes.alloy) is copied in HERE, after its
+#      credential exists, and Alloy is told to reload (SIGHUP): Alloy refuses to
+#      start on a config whose CA file is missing, so the module cannot ship that
+#      file before this has run.
 #
 # The same generator scripts the dev box runs (`just kube-prom-token`,
 # `headlamp-token`, `kube-token`), pointed at the installed layout by their
@@ -23,8 +33,9 @@
 # it, so a rebuilt cluster gets its accounts and tokens back without a person.
 #
 # Environment (host.env plus the unit): BOTHY_STACK_DIR, BOTHY_ENV_FILE,
-# KUBE_CONTEXT (the profile), MINIKUBE_PROFILE. KUBE_NODE and KUBE_NETWORK are
-# the module's inputs, read (never sourced) from the stack's .env.
+# BOTHY_COLLECTOR_SECRETS, KUBE_CONTEXT (the profile), MINIKUBE_PROFILE.
+# KUBE_NODE, KUBE_NETWORK and KUBE_NAMESPACES are the module's inputs, read
+# (never sourced) from the stack's .env.
 set -euo pipefail
 
 code="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,6 +51,7 @@ envval() { # KEY -> its value in the stack's .env (one layer of quotes stripped)
 }
 KUBE_NODE="$(envval KUBE_NODE)"
 KUBE_NETWORK="$(envval KUBE_NETWORK)"
+KUBE_NAMESPACES="$(envval KUBE_NAMESPACES)"
 if [ -z "$KUBE_NODE" ] || [ -z "$KUBE_NETWORK" ]; then
   echo "cluster-auth: $BOTHY_ENV_FILE has no KUBE_NODE/KUBE_NETWORK - the stack has no cluster module." >&2
   echo "  bothy module add cluster --cluster-network NET --cluster-address ADDR" >&2
@@ -79,13 +91,53 @@ fi
 bash "$code/scripts/gen-kube-prom-token.sh"
 bash "$code/scripts/gen-headlamp-token.sh"
 
-missing=""
-for ns in $(awk '/^  namespace: / && $2 != "bothy" {print $2}' "$code/k8s/rbac/bothy-kube.yaml" | sort -u); do
-  "${kc[@]}" get namespace "$ns" >/dev/null 2>&1 || missing="$missing $ns"
-done
-if [ -n "$missing" ]; then
-  echo "cluster-auth: bothy-ops' account skipped - its namespaces are not in this cluster:$missing (its kube verbs answer 503)"
+# bothy-ops: Roles in the --cluster-namespaces, and only those
+if [ -z "$KUBE_NAMESPACES" ]; then
+  echo "cluster-auth: bothy-ops' account skipped - the cluster module has no --cluster-namespaces (its kube verbs answer 503)"
 else
-  bash "$code/scripts/gen-kube-token.sh"
+  missing=""
+  nslist="$(printf '%s' "$KUBE_NAMESPACES" | tr ',' ' ')"
+  for ns in $nslist; do
+    "${kc[@]}" get namespace "$ns" >/dev/null 2>&1 || missing="$missing $ns"
+  done
+  if [ -n "$missing" ]; then
+    echo "cluster-auth: bothy-ops' account skipped - its namespaces are not in this cluster:$missing (its kube verbs answer 503)"
+  else
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    for ns in $nslist; do
+      # the installer checked each one (a Kubernetes name, no '/', '&' or '\')
+      sed "s/__NAMESPACE__/$ns/g" "$code/k8s/rbac/bothy-kube.namespace.yaml" >> "$work/rbac.yaml"
+      printf -- '---\n' >> "$work/rbac.yaml"
+      sed "s/__NAMESPACE__/$ns/g" "$code/scripts/lib/bothy-kube-probes.namespace.sh" >> "$work/probes.sh"
+    done
+    BOTHY_KUBE_RBAC="$work/rbac.yaml" BOTHY_KUBE_PROBES="$work/probes.sh" bash "$code/scripts/gen-kube-token.sh"
+  fi
 fi
+
+# 3. pod logs - only when the stack runs Alloy (the module's overlay made the dir)
+logs="$BOTHY_STACK_DIR/alloy/kube-logs"
+if [ -d "$logs" ]; then
+  before="$(cat "$logs/token" "$logs/ca.crt" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy" 2>/dev/null | sha256sum)"
+  bash "$code/scripts/gen-pod-logs-token.sh" "$logs"
+  install -m 644 "$code/stack/installed/alloy/kubernetes.alloy" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy"
+  after="$(cat "$logs/token" "$logs/ca.crt" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy" | sha256sum)"
+  if [ "$before" != "$after" ]; then
+    # The stack's Alloy, found by its compose labels (this stack dir's project).
+    ids="$(docker ps -q --filter "label=com.docker.compose.project.working_dir=$BOTHY_STACK_DIR" \
+                       --filter label=com.docker.compose.service=alloy 2>/dev/null || true)"
+    if [ -n "$ids" ]; then
+      # shellcheck disable=SC2086 # one id per word
+      docker kill --signal HUP $ids >/dev/null && echo "cluster-auth: Alloy reloaded (pod logs)"
+    else
+      echo "cluster-auth: Alloy is not running - it reads pod logs when it starts"
+    fi
+  fi
+else
+  echo "cluster-auth: no Alloy in the stack (the logs module) - pod logs skipped"
+fi
+# 4. the collector's own kubeconfig (its host timer reads the cluster with it,
+#    never with the person's admin credential), its context named for this one
+BOTHY_COLLECTOR_KUBE_API="https://$KUBE_NODE:8443" bash "$code/scripts/gen-collector-token.sh"
+
 echo "cluster-auth: done (context $KUBE_CONTEXT, node $KUBE_NODE on $KUBE_NETWORK)"

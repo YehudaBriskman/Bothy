@@ -66,8 +66,10 @@ func TestFullPlusCluster(t *testing.T) {
 		env []string
 	}{
 		"victoriametrics": {"./victoriametrics/kube-auth:/etc/kube-auth:ro", []string{"KUBE_NODE: ${KUBE_NODE:?set it with bothy install --cluster-address}", "KUBE_NETWORK: ${KUBE_NETWORK:?set it with bothy install --cluster-network}"}},
-		"bothy-ops":       {"./bothy-ops/kube:/secrets:ro", []string{"KUBE_API: https://${KUBE_NODE:?set it with bothy install --cluster-address}:8443"}},
+		"bothy-ops":       {"./bothy-ops/kube:/secrets:ro", []string{"KUBE_API: https://${KUBE_NODE:?set it with bothy install --cluster-address}:8443", "KUBE_NAMESPACES: ${KUBE_NAMESPACES:-}"}},
 		"headlamp":        {"./headlamp/kube:/secrets:ro", nil},
+		// #576: pod logs through the API server, with the minted reader token
+		"alloy": {"./alloy/kube-logs:/etc/kube-logs:ro", []string{"KUBE_NODE: ${KUBE_NODE:?set it with bothy install --cluster-address}", "KUBE_NETWORK: ${KUBE_NETWORK:?set it with bothy install --cluster-network}"}},
 	}
 	for svc, w := range want {
 		s := doc.Services[svc]
@@ -82,6 +84,21 @@ func TestFullPlusCluster(t *testing.T) {
 				t.Errorf("%s env lacks %s:\n%s", svc, e, envOf(svc))
 			}
 		}
+	}
+	// #576: bothy-ops reads the settings store's socket dir, read-only, at the
+	// store's installed place - so the ConfigMap lock switches work
+	if !containsStr(doc.Services["bothy-ops"].Volumes, "./bothy-settings/state/settings/run:/settings-run:ro") {
+		t.Errorf("bothy-ops lacks the settings socket dir: %v", doc.Services["bothy-ops"].Volumes)
+	}
+	// #576: Alloy runs its whole config directory (kubernetes.alloy joins it later)
+	var cmd struct {
+		Services map[string]struct {
+			Command []string `yaml:"command"`
+		} `yaml:"services"`
+	}
+	_ = yaml.Unmarshal(set.Compose, &cmd)
+	if c := cmd.Services["alloy"].Command; !containsStr(c, "/etc/alloy") || containsStr(c, "/etc/alloy/config.alloy") {
+		t.Errorf("alloy does not run its config directory: %v", c)
 	}
 	// Headlamp reads the minted kubeconfig, not the --kube-context one
 	for _, v := range doc.Services["headlamp"].Volumes {
@@ -108,10 +125,10 @@ func TestFullPlusCluster(t *testing.T) {
 	if cm.MemMiB != 0 || len(cm.Services) != 0 {
 		t.Errorf("cluster runs something: %+v", cm)
 	}
-	if strings.Join(cm.Overlays, ",") != "bothy-ops,headlamp,victoriametrics" {
+	if strings.Join(cm.Overlays, ",") != "alloy,bothy-ops,headlamp,victoriametrics" {
 		t.Errorf("overlays: %v", cm.Overlays)
 	}
-	if strings.Join(cm.Mkdirs, ",") != "bothy-ops/kube,headlamp/kube,victoriametrics/config/scrape.d,victoriametrics/kube-auth" {
+	if strings.Join(cm.Mkdirs, ",") != "alloy/kube-logs,bothy-ops/kube,bothy-settings/state/settings/run,headlamp/kube,victoriametrics/config/scrape.d,victoriametrics/kube-auth" {
 		t.Errorf("cluster mkdirs: %v", cm.Mkdirs)
 	}
 	if strings.Join(cm.Files, ",") != "victoriametrics/config/scrape.d/kubernetes.yml" {
@@ -121,7 +138,8 @@ func TestFullPlusCluster(t *testing.T) {
 	for _, i := range set.Meta.Inputs {
 		in = append(in, i.Name+":"+i.Kind+":"+map[bool]string{true: "required", false: "optional"}[i.Required])
 	}
-	if got := strings.Join(in, ","); !strings.Contains(got, "KUBE_NETWORK:docker-network:required") || !strings.Contains(got, "KUBE_NODE:address:required") {
+	if got := strings.Join(in, ","); !strings.Contains(got, "KUBE_NETWORK:docker-network:required") || !strings.Contains(got, "KUBE_NODE:address:required") ||
+		!strings.Contains(got, "KUBE_NAMESPACES:namespaces:optional") {
 		t.Errorf("inputs: %s", got)
 	}
 	// the scrape file reads the inputs from VictoriaMetrics' environment
@@ -153,7 +171,7 @@ func TestFullPlusCluster(t *testing.T) {
 		}
 	}
 	sort.Strings(changed)
-	if strings.Join(changed, ",") != "bothy-ops,headlamp,victoriametrics" {
+	if strings.Join(changed, ",") != "alloy,bothy-ops,headlamp,victoriametrics" {
 		t.Errorf("cluster changed %v", changed)
 	}
 }
@@ -280,6 +298,49 @@ modules:
 			t.Logf("%s: %v", name, err)
 		}
 	}
+	// #576: ../<service>/<path> names another service's directory - from an
+	// overlay, read-only, made by the installer, and dropped without that service
+	cross := strings.Replace(ok, "volumes_add: [./tok:/tok:ro]", "volumes_add: [./tok:/tok:ro, ../other/run:/run-other:ro]", 1)
+	ms3, err := Parse([]byte(cross))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set3, err := GenSet(fs, ms3, "m", []string{"tier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(set3.Compose), "- ./other/run:/run-other:ro\n") || !containsStr(set3.Meta.Mkdirs, "other/run") {
+		t.Errorf("another service's dir:\n%s\n%v", set3.Compose, set3.Meta.Mkdirs)
+	}
+	for _, m := range set3.Meta.Modules {
+		if m.Name == "tier" && !containsStr(m.Mkdirs, "other/run") {
+			t.Errorf("the cross mount is not the overlaying module's: %v", m.Mkdirs)
+		}
+	}
+	for name, vol := range map[string]string{
+		"read-write":            "../other/run:/run-other",
+		"rw spelled":            "../other/run:/run-other:rw",
+		"escapes":               "../other/../../etc:/x:ro",
+		"its own service":       "../app/run:/x:ro",
+		"no path":               "../other:/x:ro",
+		"a service nobody runs": "../ghost/run:/x:ro",
+	} {
+		b := strings.Replace(ok, "volumes_add: [./tok:/tok:ro]", "volumes_add: [./tok:/tok:ro, \""+vol+"\"]", 1)
+		msx, err := Parse([]byte(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := GenSet(fs, msx, "m", []string{"tier"}); err == nil {
+			t.Errorf("%s (%s): generated", name, vol)
+		} else {
+			t.Logf("%s: %v", name, err)
+		}
+	}
+	// a service's OWN compose may not use the form: only an overlay may
+	own := strings.Replace(compose, "  other:\n    image: example/other:1\n", "  other:\n    image: example/other:1\n    volumes: [\"../app/x:/x:ro\"]\n", 1)
+	if _, err := GenSet(fstest.MapFS{"c/compose.yml": {Data: []byte(own)}}, ms3, "m", []string{"tier"}); err == nil {
+		t.Error("a service's own compose named another service's dir")
+	}
 	// a stale overlay row is an error at generate time, like a stale override
 	stale := strings.Replace(ok, "env_set: [X=1]", "volumes_remove: [/nothing]", 1)
 	ms2, err := Parse([]byte(stale))
@@ -316,6 +377,7 @@ func TestClusterTokensAreWhereTheMountsAre(t *testing.T) {
 		"victoriametrics/kube-auth": `BOTHY_MONITORING_SECRETS="$BOTHY_STACK_DIR/victoriametrics"`, // + /kube-auth, by gen-kube-prom-token.sh
 		"headlamp/kube":             `BOTHY_HEADLAMP_SECRETS="$BOTHY_STACK_DIR/headlamp/kube"`,
 		"bothy-ops/kube":            `BOTHY_OPS_SECRETS="$BOTHY_STACK_DIR/bothy-ops/kube"`,
+		"alloy/kube-logs":           `logs="$BOTHY_STACK_DIR/alloy/kube-logs"`, // #576
 	} {
 		if !containsStr(set.Meta.Mkdirs, dir) {
 			t.Errorf("the stack does not mkdir %s", dir)
@@ -330,8 +392,16 @@ func TestClusterTokensAreWhereTheMountsAre(t *testing.T) {
 	if !strings.Contains(string(script), `HEADLAMP_KUBE_API="https://$KUBE_NODE:8443"`) {
 		t.Error("Headlamp's kubeconfig is not built from the module's address input")
 	}
+	// #576: the script copies kubernetes.alloy into the dir the logs module
+	// ships config.alloy to, which the alloy overlay runs whole
+	if !containsStr(set.Meta.Files, "alloy/alloy/config.alloy") || !strings.Contains(string(script), `"$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy"`) {
+		t.Error("kubernetes.alloy does not land beside config.alloy")
+	}
 	asset, _ := os.ReadFile(repoRoot + "/host/asset.list")
-	for _, p := range []string{"scripts/cluster-auth.sh", "scripts/gen-kube-prom-token.sh", "scripts/gen-headlamp-token.sh", "scripts/gen-kube-token.sh", "k8s/monitoring/scraper-rbac.yaml"} {
+	for _, p := range []string{"scripts/cluster-auth.sh", "scripts/gen-kube-prom-token.sh", "scripts/gen-headlamp-token.sh", "scripts/gen-kube-token.sh", "k8s/monitoring/scraper-rbac.yaml",
+		// #576
+		"scripts/gen-pod-logs-token.sh", "scripts/gen-collector-token.sh", "k8s/monitoring/pod-logs-rbac.yaml", "k8s/rbac/bothy-kube.namespace.yaml",
+		"scripts/lib/bothy-kube-probes.namespace.sh", "k8s/rbac/bothy-collector.yaml", "scripts/lib/bothy-collector-probes.sh", "stack/installed/alloy/kubernetes.alloy"} {
 		if !strings.Contains("\n"+string(asset), "\n"+p+"\n") {
 			t.Errorf("host/asset.list lacks %s", p)
 		}

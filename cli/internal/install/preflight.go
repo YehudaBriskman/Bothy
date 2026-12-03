@@ -177,6 +177,12 @@ func Preflight(ctx context.Context, h Host, in PreflightIn) []Check {
 			fix = fmt.Sprintf("Mode %s needs a machine with %d GB of memory: its gate is %d MiB, and the kernel, Docker and page tables hold about %d MiB before Bothy starts. Use a bigger machine, or free memory or stop something. ",
 				in.Stack.Meta.Mode, gb, gate, osOverheadMiB) + fix
 		}
+		for _, m := range in.Stack.Meta.Modules {
+			if m.Name == "cluster" {
+				// #576: the cluster is the person's; the module declares none of it
+				fix += " The cluster module's cluster is not in this budget: a cluster already running holds memory this gate sees as used. Install before starting the cluster, or use a bigger machine."
+			}
+		}
 		add("memory", Fail, fmt.Sprintf("%d MiB available, %d MiB needed (%d MiB of container limits + %d MiB reserve)", avail, need, need-in.Stack.Meta.ReserveMiB, in.Stack.Meta.ReserveMiB), fix)
 	} else {
 		add("memory", OK, fmt.Sprintf("%d MiB available, %d MiB needed", avail, need), "")

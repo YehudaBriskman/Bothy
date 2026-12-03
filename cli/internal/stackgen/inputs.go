@@ -36,7 +36,9 @@ type InputRow struct {
 //	              READ-ONLY in place of a module's own folder: a volume written
 //	              ${NAME:-./rel}:/target:ro (bothy migrate binds the checkout's
 //	              notes this way, so there is one copy of them)
-var InputKinds = map[string]bool{"address": true, "email": true, "kube-context": true, "docker-network": true, "directory": true}
+//	namespaces    a comma list of Kubernetes namespace names (#576), at most 16,
+//	              none repeated and none of Kubernetes' or Bothy's own
+var InputKinds = map[string]bool{"address": true, "email": true, "kube-context": true, "docker-network": true, "directory": true, "namespaces": true}
 
 var flagNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 
@@ -81,7 +83,7 @@ func (ms *Modes) validateInputs() error {
 			case secret[in.Name]:
 				return fmt.Errorf("%s is also declared as a secret: a value is one or the other", who)
 			case !InputKinds[in.Kind]:
-				return fmt.Errorf("%s: kind %q is not one of address, email, kube-context, docker-network, directory", who, in.Kind)
+				return fmt.Errorf("%s: kind %q is not one of address, email, kube-context, docker-network, directory, namespaces", who, in.Kind)
 			case !flagNameRe.MatchString(in.Flag) || ReservedFlags[in.Flag]:
 				return fmt.Errorf("%s: flag %q must be lower-case words joined by '-' and not one of the installer's own flags", who, in.Flag)
 			case strings.TrimSpace(in.Description) == "":

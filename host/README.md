@@ -49,9 +49,19 @@ binary, no checkout) gets its units from `bothy host install` instead (or
   hourly, as you and with your kubeconfig's context `NAME`, it runs
   `scripts/cluster-auth.sh`, which applies the cluster's accounts and
   kube-state-metrics and writes each token into the stack directory that mounts
-  it (`victoriametrics/kube-auth`, `headlamp/kube`, `bothy-ops/kube`). No
-  container ever holds that identity. The module itself is
-  `bothy module add cluster --cluster-network NET --cluster-address ADDR`.
+  it (`victoriametrics/kube-auth`, `headlamp/kube`, `bothy-ops/kube`,
+  `alloy/kube-logs`), plus the collector's own kubeconfig. No container ever
+  holds that identity. bothy-ops' account is bound only in the module's
+  `--cluster-namespaces` (#576); without that input it is skipped. Pod logs:
+  once the reader's token exists it copies `kubernetes.alloy` beside the stack's
+  Alloy config and reloads Alloy. The module itself is
+  `bothy module add cluster --cluster-network NET --cluster-address ADDR
+  [--cluster-namespaces NS,...]`.
+- The cluster's memory is yours, not the stack's: the `cluster` module runs
+  nothing and declares none. A cluster that is already running when `bothy
+  install` measures free memory is memory the gate sees as used - on an 8 GB
+  machine, full does not fit beside a running minikube. Install first and start
+  the cluster afterwards, or use a bigger machine.
 - bothy never runs sudo. For the two system units it writes the file under
   `<root>/host/units/` and prints `sudo install ... /etc/systemd/system/` and
   `sudo systemctl enable --now`. A copy, not `systemctl link`: a linked file

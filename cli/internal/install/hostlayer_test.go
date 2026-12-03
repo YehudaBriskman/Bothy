@@ -587,3 +587,33 @@ func TestHostUpdaterFollowsTheStack(t *testing.T) {
 		t.Error("a binary path with a space was written to host.env")
 	}
 }
+
+// #576: the cluster group names the collector's context in host.env (its
+// kubeconfig, minted by scripts/cluster-auth.sh, names the same); without the
+// group, nothing - the collector keeps its default.
+func TestHostEnvCollectorContext(t *testing.T) {
+	ho := HostOptions{Options: Options{DataDir: "/srv/u/.local/share/bothy"}, ClusterProfile: "labk8s"}
+	if strings.Contains(string(hostEnv(ho)), "BOTHY_COLLECTOR_K8S_CONTEXT") {
+		t.Error("a profile without the cluster group named the collector's context")
+	}
+	ho.Groups = []string{HostCluster}
+	if env := string(hostEnv(ho)); !strings.Contains(env, "BOTHY_COLLECTOR_K8S_CONTEXT=labk8s\n") {
+		t.Errorf("host.env lacks the collector's context:\n%s", env)
+	}
+}
+
+// #576: the `namespaces` input kind - the same rule as guard.parse_namespaces.
+func TestCheckInputNamespaces(t *testing.T) {
+	for _, v := range []string{"app-dev", "app-dev,app-staging", "default", "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p"} {
+		if err := CheckInput("namespaces", v); err != nil {
+			t.Errorf("%q refused: %v", v, err)
+		}
+	}
+	for _, v := range []string{"", "App", "app dev", "app-dev, app-staging", "app-dev,", ",app", "app-dev,app-dev",
+		"kube-system", "app,kube-public", "kube-node-lease", "bothy", "monitoring", "a/b", "a.b", "-a", "a-",
+		"a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q", strings.Repeat("a", 64)} {
+		if err := CheckInput("namespaces", v); err == nil {
+			t.Errorf("%q accepted", v)
+		}
+	}
+}

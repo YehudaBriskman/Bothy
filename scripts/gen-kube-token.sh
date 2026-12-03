@@ -38,6 +38,11 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$root/scripts/lib/env.sh"
 ctx="${KUBE_CONTEXT:-thales-scc}"
 out="$BOTHY_OPS_SECRETS"
+# The Roles and their can-i rows. An installed box's scripts/cluster-auth.sh
+# points these at the same generated files rendered for its --cluster-namespaces
+# (#576); unset, they are the dev box's.
+rbac="${BOTHY_KUBE_RBAC:-$root/k8s/rbac/bothy-kube.yaml}"
+probes="${BOTHY_KUBE_PROBES:-$root/scripts/lib/bothy-kube-probes.sh}"
 sa="system:serviceaccount:bothy:bothy-kube"
 kc=(kubectl --context "$ctx")
 
@@ -55,7 +60,7 @@ fi
 # The RBAC is additive and idempotent, and a token for an account whose Role is
 # missing would be a credential that authenticates and can do nothing - which
 # reads, from the page, exactly like a broken service.
-"${kc[@]}" apply -f "$root/k8s/rbac/bothy-kube.yaml"
+"${kc[@]}" apply -f "$rbac"
 
 if [ "${1:-}" = "--rotate" ]; then
   "${kc[@]}" -n bothy delete secret bothy-kube-token --ignore-not-found
@@ -110,5 +115,5 @@ probe() { # expect verb resource namespace-or-dash
   [ "$got" = "$1" ] || fail=1
 }
 # shellcheck source=scripts/lib/bothy-kube-probes.sh
-. "$root/scripts/lib/bothy-kube-probes.sh"
+. "$probes"
 exit $fail

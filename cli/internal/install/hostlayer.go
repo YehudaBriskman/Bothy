@@ -234,6 +234,11 @@ func hostEnv(ho HostOptions) []byte {
 		{"BOTHY_UPDATES_STATE", ho.updatesState()},
 		{"INVENTORY_OUT", filepath.Join(ho.stackDir(), "bothy-ops", "state", "inventory", "inventory.json")},
 	}
+	if ho.ClusterProfile != "" && contains(ho.Groups, HostCluster) {
+		// the cluster group (#576): the context the collector names on every
+		// kubectl call, as scripts/cluster-auth.sh names its kubeconfig's
+		rows = append(rows, [2]string{"BOTHY_COLLECTOR_K8S_CONTEXT", ho.ClusterProfile})
+	}
 	if ho.Binary != "" && unitPathRe.MatchString(ho.Binary) {
 		// the binary `bothy update` runs as, when the updater asks it to
 		rows = append(rows, [2]string{"BOTHY_BIN", ho.Binary})

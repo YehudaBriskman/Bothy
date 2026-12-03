@@ -20,7 +20,8 @@ rule's shape (bothy_common.names, always fullmatch) and nothing else.
 
 ── cluster workloads ────────────────────────────────────────────────────────
 
-  NAMESPACES       it named a namespace that is not one of the two
+  NAMESPACES       it named a namespace that is not in scope (the dev box's
+                   two, or an installed box's --cluster-namespaces)
   valid_name()     it named a deployment/pod/container in a way that is not a
                    Kubernetes name (and therefore might be a path)
   load_catalog()   it asked for an action the catalog does not declare, or the
@@ -36,7 +37,9 @@ service when the two disagree, in either direction.
 
 from __future__ import annotations
 
+import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from bothy_common import names
@@ -181,7 +184,55 @@ def severed(container: str, verb: str) -> str | None:
 # namespace) is deliberately NOT here, nor is anything cluster-scoped: there is
 # no ClusterRole, so even a bug that widened this tuple would meet a 403 from
 # the apiserver.
-NAMESPACES: tuple[str, ...] = ("thales-dev", "thales-pre-prod")
+DEFAULT_NAMESPACES: tuple[str, ...] = ("thales-dev", "thales-pre-prod")
+
+# ── the scope on an INSTALLED box (#576) ────────────────────────────────────
+#
+# An installed box's cluster is the person's, not the dev box's, so its scope is
+# the `cluster` module's input --cluster-namespaces, which the generated compose
+# hands bothy-ops as KUBE_NAMESPACES (stack/modes.yml). The variable PRESENT is
+# what switches: present and empty is NO namespace (the input was not given, so
+# every kube verb is out of scope), never the dev box's two. Absent - every
+# checkout - is DEFAULT_NAMESPACES, exactly as before.
+#
+# The same rule as the installer's `namespaces` input kind (cli/internal/install/
+# inputs.go): a comma list of Kubernetes namespace names, at most
+# NAMESPACES_MAX, none repeated, and never one of Kubernetes' or Bothy's own
+# (NAMESPACES_NEVER). A value that breaks it is NO namespace, not a partial
+# list: the installer refused it already, so a bad value here is a hand edit,
+# and the safe reading of a hand edit nobody validated is "nothing".
+# The account's Roles are rendered for the same list on the host
+# (scripts/cluster-auth.sh), so the apiserver's 403 still backs this tuple.
+NAMESPACES_ENV = "KUBE_NAMESPACES"
+NAMESPACES_MAX = 16
+NAMESPACES_NEVER = frozenset({"kube-system", "kube-public", "kube-node-lease", "bothy", "monitoring"})
+
+
+def parse_namespaces(raw: str) -> tuple[str, ...] | None:
+    """A --cluster-namespaces value as a tuple, () for an empty one, or None when
+    it breaks the rule (the caller then has no scope at all)."""
+    if raw.strip() == "":
+        return ()
+    out: list[str] = []
+    for part in raw.split(","):
+        ns = part.strip()
+        if (not names.K8S_NAME.fullmatch(ns) or ns in NAMESPACES_NEVER or ns in out):
+            return None
+        out.append(ns)
+    if len(out) > NAMESPACES_MAX:
+        return None
+    return tuple(out)
+
+
+def namespaces_from_env(env: "Mapping[str, str] | None" = None) -> tuple[str, ...]:
+    env = os.environ if env is None else env
+    raw = env.get(NAMESPACES_ENV)
+    if raw is None:
+        return DEFAULT_NAMESPACES
+    return parse_namespaces(raw) or ()
+
+
+NAMESPACES: tuple[str, ...] = namespaces_from_env()
 
 ROLES = ("viewer", "operator")
 CONFIRMS = ("none", "click", "type-name")
@@ -783,7 +834,8 @@ def check_namespace(ns: object) -> str:
         # 403, not 400: the request is well-formed, it is the scope that says no.
         raise Refused(
             f"namespace {ns[:64]!r} is out of scope - bothy-ops acts on "
-            + " and ".join(NAMESPACES) + " only",
+            + (" and ".join(NAMESPACES) + " only" if NAMESPACES else
+               "no namespace on this box (bothy module add cluster --cluster-namespaces NS,...)"),
             status=403,
         )
     return ns

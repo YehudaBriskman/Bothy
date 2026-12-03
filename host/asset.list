@@ -59,6 +59,16 @@ k8s/monitoring/Chart.yaml
 k8s/monitoring/kube-state-metrics.values.yaml
 k8s/rbac/bothy-browse.yaml
 k8s/rbac/bothy-kube.yaml
+# #576: bothy-ops' Roles for --cluster-namespaces, the pod-log reader, and the
+# collector's own kubeconfig
+k8s/rbac/bothy-kube.namespace.yaml
+scripts/lib/bothy-kube-probes.namespace.sh
+scripts/gen-pod-logs-token.sh
+k8s/monitoring/pod-logs-rbac.yaml
+stack/installed/alloy/kubernetes.alloy
+scripts/gen-collector-token.sh
+scripts/lib/bothy-collector-probes.sh
+k8s/rbac/bothy-collector.yaml
 
 # windows-host (opt-in): bothy-wsl-fix-mtu.service runs a ROOT-OWNED copy of
 # this, installed to /usr/local/sbin by the command `bothy host install` prints
