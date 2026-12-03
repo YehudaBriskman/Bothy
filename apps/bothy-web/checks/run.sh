@@ -438,6 +438,19 @@ cp "$HERE/inbox-store.mjs" "$ISO/"
 node "$ISO/inbox-store.mjs"
 
 echo
+echo "── a .env key written to Settings: fresh if_version, the right route ─"
+# lib/settings-env.ts imports only lib/http.ts; compiled and renamed as above.
+SEV="$OUT/settings-env"
+(cd "$WEB" && npx tsc src/lib/settings-env.ts --ignoreConfig \
+  --module esnext --target es2022 --moduleResolution bundler --outDir "$SEV" >/dev/null)
+mv "$SEV/settings-env.js" "$SEV/settings-env-mod.mjs"
+mv "$SEV/http.js" "$SEV/settings-env-http.mjs"
+sed -i.bak -e "s#from './http';#from './settings-env-http.mjs';#" "$SEV/settings-env-mod.mjs"
+rm -f "$SEV/settings-env-mod.mjs.bak"
+cp "$HERE/settings-env.mjs" "$SEV/"
+node "$SEV/settings-env.mjs"
+
+echo
 echo "── a brand asset is small, vector, and follows the theme ─"
 # Reads web/public directly, so it needs no build. The logo that prompted this
 # was 1467 KB of baked bitmap in an SVG wrapper, and half of it was hard white -

@@ -1522,8 +1522,8 @@ mutant "the revert believes the file was never written" \
 # one names the variable and its fallback - and this answer goes to a `viewer`.
 mutant "a locked config row serves its value" \
   apps/bothy-ops/updates.py \
-  '        return {**out, "editable": False,' \
-  '        return {**out, "editable": False, "value": r.get("value"),' \
+  '        locked = {**out, "editable": False,' \
+  '        locked = {**out, "editable": False, "value": r.get("value"),' \
   -- python3 apps/bothy-ops/checks/api_updates_config.py
 
 mutant "bothy-ops stops matching the value against the pattern" \

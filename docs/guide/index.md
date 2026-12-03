@@ -32,6 +32,7 @@ the four reasons somebody opens this directory.
 | use the thing - Overview, Control, the three verbs | [Operating it from the console](the-console.md) |
 | read, search and edit the box's own files from a browser | [BothyBox Files](files.md) |
 | know why Settings mostly does not change anything | [Settings](settings.md) |
+| change a compose value, or one Settings holds, from Settings > Updates | [Configuration values](config-values.md) |
 | understand `viewer`, `editor`, `operator` and the role nobody holds | [Roles](roles.md) |
 | pick a theme, or write one | [Themes](themes.md) |
 

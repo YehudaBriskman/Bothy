@@ -76,6 +76,7 @@ Two pages need a one-off step, and say so until it is done:
 
 ## Related
 
+- [Configuration values](config-values.md) - editing a compose value, or applying one Settings holds, from Updates
 - [Roles](roles.md) - what each role permits, and where that is actually enforced
 - [Backups](backups.md) - the restore commands
 - [`docs/plans/settings-v2.md`](../plans/settings-v2.md) - every data source, and the ones deliberately not used

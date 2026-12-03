@@ -41,6 +41,15 @@ tree clean, and the container healthy on it.
                       The old value is back, `git status` is CLEAN, and the
                       container is healthy on it. No data was restored.
   5  REVERT (health)  fast -> crash: the container never comes up. Same ending.
+  5b LOCKS           an unlocked category makes a literal editable; relocked,
+                      a request planted from the unlocked days is refused
+  5c SETTINGS VALUE   a `${GF_SMTP_HOST:-...}` pointer: unlocked, a value written
+                      to a temporary store's rendered.env is APPLIED through
+                      bothy-ops' own env-apply writer (nothing in the tree moves);
+                      asking again is "nothing to apply"; and a value the
+                      container will not start with is rolled back by running the
+                      recipe with the previous value in its ENVIRONMENT - the
+                      container runs it again while Settings still holds the new
   6  PRE-FLIGHT       a dirty file and a stopped container each refuse before
                       anything is written
 """
@@ -130,7 +139,7 @@ try:
     DOCKERFILE = """FROM busybox:1.36.1
 HEALTHCHECK --interval=2s --timeout=2s --retries=10 CMD wget -qO /dev/null http://127.0.0.1:8080/ || exit 1
 RUN mkdir /www
-ENTRYPOINT ["/bin/sh", "-c", "if [ \\"$MODE\\" = crash ]; then echo refusing >&2; exit 1; fi; \
+ENTRYPOINT ["/bin/sh", "-c", "if [ \\"$MODE\\" = crash ] || [ \\"$GF_SMTP_HOST\\" = crash ]; then echo refusing >&2; exit 1; fi; \
 if [ \\"$MODE\\" = wrong ]; then echo 'something else entirely' > /www/index.html; \
 else echo \\"mode $MODE\\" > /www/index.html; fi; exec httpd -f -p 8080 -h /www"]
 """
@@ -142,6 +151,19 @@ else echo \\"mode $MODE\\" > /www/index.html; fi; exec httpd -f -p 8080 -h /www"
 
     # ── the repo, as main would carry it ────────────────────────────────────
     ORIGIN, REPO = os.path.join(TMP, "origin.git"), os.path.join(TMP, "repo")
+    # A throwaway settings store's half: STATE_ROOT for this process and every
+    # worker, so hostio.rendered_env() reads THIS file and never the box's.
+    os.environ["STATE_ROOT"] = os.path.join(TMP, "stateroot")
+    os.environ.pop("GF_SMTP_HOST", None)
+    RENDERED = os.path.join(os.environ["STATE_ROOT"], "bothy", "settings", "run", "rendered.env")
+    os.makedirs(os.path.dirname(RENDERED))
+
+    def render(text: str) -> None:
+        with open(RENDERED, "w") as fh:
+            fh.write("# rendered by bothy-settings\n" + text)
+        os.chmod(RENDERED, 0o600)
+
+    render("")
     GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
     sh("git", "init", "-q", "--bare", "-b", "main", ORIGIN)
     sh("git", "clone", "-q", ORIGIN, REPO)
@@ -163,12 +185,17 @@ services:
       MODE: fast
       SHOUT:    quiet      # a hand-aligned trailing comment, in a column
       PGPASSWORD: ${{NOT_SET:-sentinel}}
+      GF_SMTP_HOST: ${{GF_SMTP_HOST:-mail.example}}
     ports: []
 """
     with open(os.path.join(REPO, "compose.yml"), "w") as fh:
         fh.write(COMPOSE)
     with open(os.path.join(REPO, "justfile"), "w") as fh:
-        fh.write("up-web:\n    docker compose -f compose.yml up -d --wait --wait-timeout 30\n")
+        # `dotenv-path` stands in for the real justfile's env-merge.sh: Settings'
+        # rendered.env is loaded, and a variable already in the ENVIRONMENT wins -
+        # which is the lever envapply's rollback pulls.
+        fh.write(f'set dotenv-path := "{RENDERED}"\n'
+                 "up-web:\n    docker compose -f compose.yml up -d --wait --wait-timeout 30\n")
     with open(os.path.join(REPO, "updates.toml"), "w") as fh:
         fh.write(f"""[policy]
 window_start = "03:30"
@@ -202,6 +229,11 @@ meaning = "How the web service behaves, which nothing outside it depends on."
 label = "A credential"
 keys = [".*PASSWORD.*"]
 meaning = "It is a credential, and this interface does not become a way to one."
+
+[config_reasons.env-indirection]
+label = "Written in .env"
+keys = ["GF_SMTP_.*"]
+meaning = "Its value is written in the gitignored `.env`, and the compose line only points at it."
 
 [config_reasons.rest]
 label = "Not measured"
@@ -281,7 +313,8 @@ meaning = "Nobody has measured what a wrong value here would do, so it is not of
     # ── 1. the rows ─────────────────────────────────────────────────────────
     print("── 1. the rows: one editable, and a locked one with no value ────", flush=True)
     rs = {r["key"]: r for r in rows()}
-    ok(set(rs) == {"MODE", "SHOUT", "PGPASSWORD"}, f"every environment key is a row: {sorted(rs)}")
+    ok(set(rs) == {"MODE", "SHOUT", "PGPASSWORD", "GF_SMTP_HOST"}, f"every environment key is a row: {sorted(rs)}")
+    ok("store" not in rs["GF_SMTP_HOST"], "the Settings-backed pointer offers nothing while its category is locked")
     ok(rs["MODE"]["editable"] and rs["MODE"]["value"] == "fast"
        and rs["MODE"]["pattern"] == "fast|slow|wrong|crash" and rs["MODE"]["planId"],
        f"MODE is editable, with its live value, its bounded pattern and a plan id: {rs['MODE'].get('planId')}")
@@ -460,6 +493,58 @@ meaning = "Nobody has measured what a wrong value here would do, so it is not of
     ok(job(jid).get("state") == "refused" and shout_in_file() == "loud" and not dirty(),
        f"a request planted from the unlocked days is REFUSED by the host, writing nothing: "
        f"{job(jid).get('error', '')[:100]!r}")
+
+    # ── 5c. A VALUE SETTINGS HOLDS, applied - and rolled back ──────────────
+    print("── 5c. SETTINGS: GF_SMTP_HOST applied from rendered.env; crash rolls back ─", flush=True)
+
+    def smtp_running() -> str | None:
+        return (hostio.container_env(C) or {}).get("GF_SMTP_HOST")
+
+    def ask_env(who: str = "operator@example.com") -> str:
+        b = {"kind": "env-apply", "component": "web", "service": "web", "key": "GF_SMTP_HOST", "confirm": True}
+        out, _ = updates.request_env_apply(H(b), who, b)
+        return out["jobId"]
+
+    set_unlocked(["env-indirection"])
+    st0 = row("GF_SMTP_HOST").get("store") or {}
+    ok(st0.get("var") == "GF_SMTP_HOST" and st0.get("source") == "default" and st0.get("value") == "mail.example"
+       and st0.get("planId") and smtp_running() == "mail.example",
+       f"unlocked: the pointer is a Settings row, its default in effect ({st0.get('source')}, {st0.get('value')})")
+    render("GF_SMTP_HOST='relay.example'\n")
+    st1 = row("GF_SMTP_HOST")["store"]
+    ok(st1["source"] == "store" and st1["value"] == "relay.example",
+       "after the store renders a value, the row says it comes from Settings, and what it is")
+    j = ask_env()
+    out = worker().communicate(timeout=300)[0]
+    r = job(j)
+    ok(r.get("state") == "succeeded" and smtp_running() == "relay.example" and body() == "mode slow",
+       f"APPLIED through bothy-ops' own writer: the container runs the Settings value "
+       f"({r.get('state')}: {r.get('error')}) {out[-200:] if r.get('state') != 'succeeded' else ''}")
+    ok(not dirty(), "…and nothing in the working tree changed")
+    ok([n for n, v in steps_of().items() if v == "ok"] == ["validate", "preflight", "snapshot", "apply",
+                                                           "verify", "record"],
+       f"the env-apply step list, every step ok: {steps_of()}")
+    j = ask_env()
+    worker().communicate(timeout=180)
+    ok(job(j).get("state") == "refused" and "nothing to apply" in (job(j).get("error") or ""),
+       f"asked again with nothing new in Settings: refused, nothing to apply ({(job(j).get('error') or '')[:80]!r})")
+    render("GF_SMTP_HOST='crash'\n")
+    j = ask_env()
+    out = worker().communicate(timeout=400)[0]
+    r = job(j)
+    ok(r.get("state") == "rolled_back" and r.get("failedStep") == "apply",
+       f"a value the container will not start with: rolled back after apply failed "
+       f"({r.get('state')} / {r.get('failedStep')}: {(r.get('error') or '')[:100]})")
+    c = hostio.container(C) or {}
+    ok(smtp_running() == "relay.example" and c.get("health") == "healthy" and body() == "mode slow",
+       f"THE PREVIOUS VALUE RUNS AGAIN, healthy, put back through the recipe's environment "
+       f"({smtp_running()}, {c.get('health')})")
+    ok("Settings still" in (r.get("note") or "") and "crash" not in (r.get("note") or ""),
+       f"the note says Settings still holds the new value: {(r.get('note') or '')[:140]!r}")
+    ok("restore" not in steps_of() and not dirty(), "no data restore, and the tree is untouched")
+    render("GF_SMTP_HOST='relay.example'\n")
+    set_unlocked([])
+    ok("store" not in row("GF_SMTP_HOST"), "relocked: the row offers nothing again")
 
     # ── 6. pre-flight: a dirty file, and a stopped container ────────────────
     print("── 6. pre-flight: a dirty file, a stopped container ─────────────", flush=True)

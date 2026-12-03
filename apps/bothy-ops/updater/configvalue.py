@@ -350,8 +350,16 @@ def rows(component: str, *, cfg: Config | None = None,
                 ck = updates.policy_key(catalog, component, key, svc, rel, unlocked)
             if ck is None:
                 r = catalog.config_reason(key, rel)
-                out.append({"key": key, "service": svc, "file": rel, "editable": False,
-                            "reason": {"name": r.name, "label": r.label, "meaning": r.meaning}})
+                row = {"key": key, "service": svc, "file": rel, "editable": False,
+                       "reason": {"name": r.name, "label": r.label, "meaning": r.meaning}}
+                if r.name in updates.POLICY_NEEDS_STORE:
+                    # Not a splice, ever - but a `${VAR}` pointer whose VAR Settings
+                    # holds may be APPLIED from Settings (envapply.py). The field
+                    # carries a secret's NAME and never its value.
+                    from . import envapply
+                    row.update(envapply.store_field(component, svc, key, rel, env[(svc, key)], cfg=cfg,
+                                                    catalog=catalog, unlocked=unlocked))
+                out.append(row)
                 continue
             row = {"key": key, "service": svc, "file": rel, "editable": True,
                    "pattern": ck.pattern, "meaning": ck.meaning}

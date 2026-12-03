@@ -45,6 +45,9 @@ PG_STEPS = ("validate", "preflight", "pull", "stop", "dump", "create", "load", "
 # `failedStep`, the `rolled_back` result and the step list the page draws all mean
 # what they already mean. There is no `restore`: a config job never restores data.
 CONFIG_STEPS = ("validate", "preflight", "snapshot", "edit", "apply", "verify", "rollback", "record")
+# A value Settings holds, applied (envapply.py): a config job without the `edit` -
+# nothing in the tree changes - and, like it, no `restore`.
+ENV_STEPS = ("validate", "preflight", "snapshot", "apply", "verify", "rollback", "record")
 RESULTS = ("succeeded", "rolled_back", "aborted", "failed", "refused")
 HISTORY_KEEP = 500
 

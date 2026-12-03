@@ -82,17 +82,18 @@ import '../../components/KubeActions.css';
 import { useOperator } from '../../lib/session';
 import { statusOf } from '../../lib/http';
 import {
-  AUTO_ACTOR, adoptJob, applyGroup, askDiscover, askNightJob, configRowId, fetchConfig, fetchGroup,
+  AUTO_ACTOR, adoptJob, applyEnv, applyGroup, askDiscover, askNightJob, configRowId, fetchConfig, fetchGroup,
   fetchPlan, fetchUpdates,
   followJob, groupSkipped, isTerminal, lockFate, lockedReason, notRightNow,
   pinFile, publishBehind,
   rememberJob, rememberedJob,
-  requestUpdate, setConfigValue, unpauseAuto,
+  requestUpdate, saveEnvSetting, setConfigValue, unpauseAuto,
   type AskRecord, type AutorunRecord,
   type Channel, type ConfigRow, type GroupPlan, type GroupRow, type HistoryEntry,
-  type Level, type OwnPlan, type Plan, type UpdateRow,
+  type Level, type OwnPlan, type Plan, type StoreRef, type UpdateRow,
   type UpdatesStatus, type UpdaterInfo,
 } from '../../lib/updates';
+import { envValueProblem, settingsWriteRefusal, storeSourceLabel, type EnvWrite } from '../../lib/settings-env';
 import { Button } from '../../components/ui/Button';
 import { EmptyState, NeedsRole } from '../../components/states';
 import { Icon } from '../../components/ui/Icon';
@@ -1690,7 +1691,11 @@ function ConfigComponent({ row, canAct, busy, onStarted }: {
   const { data, error, loading } = useLoad((signal) => fetchConfig(row.id, signal), [row.id, nonce]);
   const rows = data?.rows ?? [];
   const editable = rows.filter((r) => r.editable);
-  const locked = rows.filter((r) => !r.editable);
+  // A locked row whose value Settings holds, with its category unlocked: edited in
+  // Settings and APPLIED by the host (StoreRowEdit). Every other locked row is a
+  // name and a sentence, as before.
+  const stored = rows.filter((r) => !r.editable && r.store);
+  const locked = rows.filter((r) => !r.editable && !r.store);
 
   return (
     <section className="upd-cfg-comp">
@@ -1706,6 +1711,10 @@ function ConfigComponent({ row, canAct, busy, onStarted }: {
                 {editable.map((r) => (
                   <ConfigRowEdit key={configRowId(r)} row={r} component={row.id} canAct={canAct} busy={busy}
                     onStarted={onStarted} onChanged={() => setNonce((n) => n + 1)} />
+                ))}
+                {stored.map((r) => (
+                  <StoreRowEdit key={configRowId(r)} row={r} store={r.store!} component={row.id} canAct={canAct}
+                    busy={busy} onStarted={onStarted} onChanged={() => setNonce((n) => n + 1)} />
                 ))}
                 {locked.length > 0 && <ConfigLocked rows={locked} />}
               </>
@@ -1866,6 +1875,207 @@ function ConfigDialog({ row, component, value, onClose, onStarted }: {
   );
 }
 
+// A VALUE SETTINGS HOLDS (#318, the apply half). The compose line is one `${VAR}`
+// pointer, so the value is never spliced: it is WRITTEN in the settings store
+// (its own routes, its own operator gate, its own NEVER_HTTP list and lock
+// switches - lib/settings-env.ts) and then APPLIED by the host, which runs the
+// component's recipe and, if the service does not come back healthy, runs it
+// again with the previous value in its environment (updater/envapply.py).
+//
+// Two requests, said as two in the dialog, because they can fail apart: a save
+// that lands and an apply the host refuses leaves Settings holding the new value
+// with nothing running it yet - and the next `just up` would apply it.
+//
+// A SECRET IS NEVER SHOWN AND NEVER PREFILLED. The row carries no value for one -
+// the service drops it if the host ever sent it - so Replace opens an empty
+// masked field, and Generate asks the store to make one it never returns.
+
+function StoreRowEdit({ row, store, component, canAct, busy, onStarted, onChanged }: {
+  row: ConfigRow; store: StoreRef; component: string; canAct: boolean; busy: boolean;
+  onStarted: (jobId: string) => void; onChanged: () => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(store.secret ? '' : (store.value ?? ''));
+  const [replacing, setReplacing] = useState(false);
+  const [confirming, setConfirming] = useState<EnvWrite | null>(null);
+  const problem = draft === '' ? null : envValueProblem(draft, store.secret);
+  const changed = store.secret ? draft !== '' : draft !== (store.value ?? '');
+  const off = !canAct || busy || !store.planId;
+
+  return (
+    <div className="upd-cfg-row">
+      <div className="upd-cfg-row-h">
+        <code className="mono upd-cfg-key">{row.key}</code>
+        <span className="mono set-cell-sub">{row.file} · {row.service}</span>
+        <Link className="set-cell-sub" to="/settings/locks?block=lock-policy">Unlocked in Locks</Link>
+      </div>
+      <p className="upd-cfg-why">
+        Held in Settings as <code className="mono">{store.var}</code>
+        {store.secret ? ', a secret: it is never shown here' : ''}. In effect now from{' '}
+        <strong>{storeSourceLabel(store.source)}</strong>.
+        {store.services.length > 1 && <> Applying it recreates {store.services.join(', ')}.</>}
+      </p>
+      {!store.planId && (
+        <p className="sa-warn">
+          <Icon icon={AlertTriangle} size="md" />
+          <span><Prose text={store.reason ?? 'the host wrote no plan to apply it'} /></span>
+        </p>
+      )}
+      {store.secret && !replacing ? (
+        <div className="ka-row">
+          <Button variant="ghost" size="sm" disabled={off} aria-label={`Replace ${store.var}`}
+            onClick={() => { setDraft(''); setReplacing(true); }}>
+            Replace…
+          </Button>
+          <Button variant="caution" size="sm" disabled={off} aria-label={`Generate a new ${store.var}`}
+            onClick={() => setConfirming({ kind: 'generate' })}>
+            Generate
+          </Button>
+        </div>
+      ) : (
+        <form className="upd-cfg-form" onSubmit={(e) => {
+          e.preventDefault();
+          setConfirming(store.secret ? { kind: 'secret', value: draft } : { kind: 'value', value: draft });
+        }}>
+          <label className="set-field" htmlFor={id}>
+            <span className="sr-only">{store.var} for {row.key} on {row.service}</span>
+            <input
+              id={id} className="set-input mono" value={draft}
+              type={store.secret ? 'password' : 'text'}
+              maxLength={store.secret ? undefined : 256}
+              spellCheck={false} autoComplete={store.secret ? 'new-password' : 'off'}
+              placeholder={store.secret ? 'The new secret' : undefined}
+              aria-invalid={!!problem} aria-describedby={`${id}-bound`} disabled={off}
+              onChange={(e) => setDraft(e.target.value.replace(/[\r\n]+/g, ''))}
+            />
+          </label>
+          <p id={`${id}-bound`} className="set-cell-sub upd-cfg-bound">
+            {problem ?? 'One line; no single quote. Saved in Settings, then applied by the host.'}
+          </p>
+          <div className="ka-row">
+            <Button variant="ghost" size="sm"
+              disabled={store.secret ? false : !changed}
+              onClick={() => {
+                if (store.secret) { setDraft(''); setReplacing(false); } else setDraft(store.value ?? '');
+              }}>
+              {store.secret ? 'Cancel' : 'Reset'}
+            </Button>
+            <Button variant="caution" size="sm" type="submit" aria-label={`Save and apply ${store.var}`}
+              disabled={off || !changed || !!problem}>
+              Save and apply
+            </Button>
+          </div>
+        </form>
+      )}
+      {confirming && (
+        <StoreDialog row={row} store={store} component={component} write={confirming}
+          onClose={() => setConfirming(null)}
+          onSaved={onChanged}
+          onStarted={(jid) => {
+            setConfirming(null); setReplacing(false); setDraft(store.secret ? '' : draft);
+            onChanged(); onStarted(jid);
+          }} />
+      )}
+    </div>
+  );
+}
+
+function StoreDialog({ row, store, component, write, onClose, onSaved, onStarted }: {
+  row: ConfigRow; store: StoreRef; component: string; write: EnvWrite;
+  onClose: () => void; onSaved: () => void; onStarted: (jobId: string) => void;
+}) {
+  type Phase = { t: 'idle' } | { t: 'saving' } | { t: 'applying' }
+    | { t: 'save-refused'; msg: string } | { t: 'apply-refused'; error: unknown };
+  const [phase, setPhase] = useState<Phase>({ t: 'idle' });
+  const firing = useRef(false);
+  const saved = useRef(false);
+
+  const go = async () => {
+    if (firing.current) return;
+    firing.current = true;
+    try {
+      // A save that already landed is not repeated: retrying after the host
+      // refused the APPLY must not write the store a second time.
+      if (!saved.current) {
+        setPhase({ t: 'saving' });
+        try {
+          await saveEnvSetting(store.var, write);
+        } catch (e) {
+          setPhase({ t: 'save-refused', msg: settingsWriteRefusal(e) });
+          return;
+        }
+        saved.current = true;
+        onSaved();
+      }
+      setPhase({ t: 'applying' });
+      try {
+        const r = await applyEnv({ component, service: row.service, key: row.key });
+        onStarted(r.jobId);
+      } catch (e) {
+        setPhase({ t: 'apply-refused', error: e });
+      }
+    } finally {
+      firing.current = false;
+    }
+  };
+
+  const what = write.kind === 'generate' ? 'a new random secret, made by Settings and never shown'
+    : write.kind === 'secret' ? 'the secret you typed (not shown)' : write.value;
+  const sending = phase.t === 'saving' || phase.t === 'applying';
+  return (
+    <Dialog
+      open size="lg"
+      onOpenChange={(o) => { if (!o) onClose(); }}
+      title={<span className="sa-title">Save and apply <span className="mono">{store.var}</span></span>}
+      description="Two steps: Settings stores the value under its own checks, then the host recreates the service with it - and puts the previous value back by itself if the service does not come back healthy."
+    >
+      <div className="ka-body upd-plan">
+        <dl className="upd-dl">
+          {!store.secret && <><dt>From</dt><dd className="mono">{store.value ?? ''}</dd></>}
+          <dt>{store.secret ? 'New value' : 'To'}</dt>
+          <dd className={write.kind === 'value' ? 'mono' : undefined}>{what}</dd>
+          <dt>For</dt><dd className="mono">{row.key} on {row.service} · {row.file}</dd>
+          <dt>Restarts</dt><dd>{store.services.join(', ') || row.service}</dd>
+          {store.revert && <><dt>If it does not come back</dt><dd><Prose text={store.revert} /></dd></>}
+          <dt>Afterwards</dt>
+          <dd>
+            The value lives in Settings, not in the repository: nothing in the working tree changes, and every
+            later <code className="mono">just up</code> uses it.
+          </dd>
+        </dl>
+        {phase.t === 'save-refused' && (
+          <div className="sa-outcome" data-ok="false" role="alert">
+            <p className="sa-outcome-h">Settings did not save it.</p>
+            <p className="sa-note"><Prose text={phase.msg} /></p>
+          </div>
+        )}
+        {phase.t === 'apply-refused' && (
+          <>
+            <p className="sa-warn">
+              <Icon icon={AlertTriangle} size="md" />
+              <span>
+                Saved in Settings, but not applied: the service still runs the previous value, and the next{' '}
+                <code className="mono">just up</code> would apply the new one.
+              </span>
+            </p>
+            <PlanRefusal error={phase.error} />
+          </>
+        )}
+        <form className="ka-confirm" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+          <div className="ka-row">
+            <Button variant="ghost" onClick={onClose}>{saved.current ? 'Close' : 'Leave it alone'}</Button>
+            <Button variant="caution" type="submit" disabled={sending}>
+              {phase.t === 'saving' ? 'Saving in Settings…'
+                : phase.t === 'applying' ? 'Asking the host…'
+                  : saved.current ? 'Apply again' : 'Save and apply'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </Dialog>
+  );
+}
+
 // Every other key of the same services, grouped by the [config_reasons] category
 // that answers for it. GROUPED rather than one row each because the sentence is
 // the same for all of them, and repeating it 53 times for the socket proxy's ACL
@@ -1878,12 +2088,18 @@ function ConfigDialog({ row, component, value, onClose, onStarted }: {
 // credential inventory to say, and this is the same question.
 function ConfigLocked({ rows }: { rows: ConfigRow[] }) {
   const groups = useMemo(() => {
-    const by = new Map<string, { label: string; meaning: string; fate: ReturnType<typeof lockFate>; keys: string[] }>();
+    const by = new Map<string, {
+      label: string; meaning: string; fate: ReturnType<typeof lockFate>; keys: string[];
+      /** Pointers at a var Settings never takes from a browser, and the sentence why. */
+      hostOnly: string[]; hostWhy: string | null;
+    }>();
     for (const r of rows) {
       const c = lockedReason(r);
       if (!c) continue;
-      const g = by.get(c.name) ?? { label: c.label, meaning: c.meaning, fate: lockFate(c.name), keys: [] };
+      const g = by.get(c.name)
+        ?? { label: c.label, meaning: c.meaning, fate: lockFate(c.name), keys: [], hostOnly: [], hostWhy: null };
       g.keys.push(r.key);
+      if (r.storeReason) { g.hostOnly.push(r.key); g.hostWhy = r.storeReason; }
       by.set(c.name, g);
     }
     return [...by.entries()].sort((a, b) => b[1].keys.length - a[1].keys.length);
@@ -1912,11 +2128,21 @@ function ConfigLocked({ rows }: { rows: ConfigRow[] }) {
               <dd>
                 <Prose text={g.meaning} />
                 <p className="mono set-cell-sub upd-cfg-keys">{g.keys.join(' · ')}</p>
+                {g.hostOnly.length > 0 && g.hostWhy && (
+                  <p className="set-cell-sub">
+                    <span className="mono">{g.hostOnly.join(' · ')}</span>: <Prose text={g.hostWhy} />
+                  </p>
+                )}
                 <p className="set-cell-sub">
                   {g.fate === 'switch' ? (
                     <>Locked by policy · <Link to="/settings/locks?block=lock-policy">change in Settings › Locks</Link></>
                   ) : g.fate === 'store' ? (
-                    'Its value is a pointer into .env, so it is edited through the settings store, which does not render .env yet'
+                    // Unlocked, a key whose var Settings holds is not in this list
+                    // at all: it is a row of its own above, with Save and apply.
+                    <>
+                      Its value is a pointer into .env, held in Settings · unlock {g.label.toLowerCase()} in{' '}
+                      <Link to="/settings/locks?block=lock-policy">Settings › Locks</Link> to set it and apply it here
+                    </>
                   ) : (
                     'Never unlocked from a browser'
                   )}

@@ -173,6 +173,7 @@ folder on disk still describe each other.
 | use the thing - Overview, Control, the three verbs | [Operating it from the console](docs/guide/the-console.md) |
 | read, search and edit the box's own files from a browser | [BothyBox Files](docs/guide/files.md) |
 | know why Settings mostly does not change anything | [Settings](docs/guide/settings.md) |
+| change a compose value, or one Settings holds, from Settings > Updates | [Configuration values](docs/guide/config-values.md) |
 | understand `viewer`, `editor`, `operator` and the role nobody holds | [Roles](docs/guide/roles.md) |
 | pick a theme, or write one | [Themes](docs/guide/themes.md) |
 | add a container this repository runs | [Adding a service to the stack](docs/guide/services.md) |
