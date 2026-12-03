@@ -91,30 +91,49 @@ from typing import Any
 
 import yaml
 
-# Where projects live. Scanned a few levels deep because repos are grouped
-# (~/projects/army/monorepo-inherited), not flat.
-PROJECT_ROOTS = [Path.home() / "projects"]
+# A path from the environment, or its default. An override must be ABSOLUTE, and
+# a relative one is refused out loud rather than quietly replaced by the default:
+# that default is a place in the checkout, so "set but ignored" would put the
+# output exactly where the setting was meant to keep it out of (#540). Same rule,
+# and the same wording, as scripts/lib/env.sh.
+def _abs_env(var: str, default: Path) -> Path:
+    v = os.environ.get(var) or ""
+    if not v:
+        return default
+    if not os.path.isabs(v):
+        raise SystemExit(f"collect.py: {var} must be an absolute path (got {v})")
+    return Path(v)
+
+
+# Where projects live: PROJECTS_ROOT, the variable Bothy Files mounts as its
+# `projects` root and scripts/lib/env.sh exports, with the same default. Scanned a
+# few levels deep because repos are grouped (~/projects/army/monorepo-inherited),
+# not flat.
+PROJECT_ROOTS = [_abs_env("PROJECTS_ROOT", Path.home() / "projects")]
 SCAN_DEPTH = 3
 DECL_NAME = "project.dev.yml"
 
-# The repo this file runs from, not a guessed ~/stacks: the checkout can move.
+# The repo this file runs from, not a guessed ~/stacks: the checkout can move -
+# and once it moves to ~/projects/bothy (#544) it is ALSO a project under
+# PROJECT_ROOTS. Nothing here treats it specially; find_declarations() lists each
+# declaration once by its real path, and nothing is written into it when
+# BOTHY_WEB_DATA (or BOTHY_COLLECTOR_OUT) points elsewhere.
 REPO = Path(__file__).resolve().parents[2]
 
 # Live-state paths (scripts/lib/paths.tsv, #531): BOTHY_WEB_DATA and
 # BOTHY_COLLECTOR_SECRETS move them; an override must be absolute, as in
 # scripts/lib/env.sh. Unset, each is its place in the checkout.
 def _live(var: str, default: Path) -> Path:
-    v = os.environ.get(var) or ""
-    return Path(v) if os.path.isabs(v) else default
+    return _abs_env(var, default)
 
 
-OUT = Path(
-    # PORTAL_COLLECTOR_* are the pre-rename (2026-09) names, still honoured.
-    os.environ.get("BOTHY_COLLECTOR_OUT")
-    or os.environ.get(
-        "PORTAL_COLLECTOR_OUT",
-        str(_live("BOTHY_WEB_DATA", REPO / "apps/bothy-web/data") / "projects.json"),
-    )
+# PORTAL_COLLECTOR_* are the pre-rename (2026-09) names, still honoured. Each is
+# held to the same absolute-only rule: a relative output path would land wherever
+# the timer's working directory happens to be.
+OUT = _abs_env(
+    "BOTHY_COLLECTOR_OUT",
+    _abs_env("PORTAL_COLLECTOR_OUT",
+             _live("BOTHY_WEB_DATA", REPO / "apps/bothy-web/data") / "projects.json"),
 )
 
 PROBE_TIMEOUT = float(os.environ.get("BOTHY_COLLECTOR_PROBE_TIMEOUT") or os.environ.get("PORTAL_COLLECTOR_PROBE_TIMEOUT", "0.35"))
@@ -200,13 +219,28 @@ class HostTruth:
 
 
 def find_declarations() -> list[Path]:
+    """Every project.dev.yml under PROJECT_ROOTS, ONCE each.
+
+    Once by REAL path, not by the path the glob found it at: a symlink into a
+    project (a checkout reachable as both ~/projects/bothy and an alias of it)
+    would otherwise be a second card for the same project, and two cards whose
+    state is computed twice from the same file. The first name in sorted order
+    wins, so the answer does not depend on the order the filesystem lists in.
+    """
     found: list[Path] = []
     for root in PROJECT_ROOTS:
         if not root.is_dir():
             continue
         for depth in range(1, SCAN_DEPTH + 1):
             found.extend(root.glob("/".join(["*"] * depth) + f"/{DECL_NAME}"))
-    return sorted(set(found))
+    once: dict[Path, Path] = {}
+    for p in sorted(set(found)):
+        try:
+            real = p.resolve()
+        except OSError:
+            continue
+        once.setdefault(real, p)
+    return sorted(once.values())
 
 
 # One inspect pass carries both jobs: the per-container state the rollup needs,

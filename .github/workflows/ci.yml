@@ -131,6 +131,13 @@ jobs:
         if: always()
         run: python3 scripts/gen-ops-v1.py --check
 
+      # The collector, run from a checkout UNDER the projects root (#540): it
+      # lists each project once and writes nothing into a checkout. It needs
+      # PyYAML, which the runner's python3 is not promised to carry - uv provides it.
+      - name: Collector - PROJECTS_ROOT, each project once, nothing written into a checkout
+        if: always()
+        run: uv run --no-project --with pyyaml python apps/bothy-collector/checks/test_collect.py
+
       # bothy-files: the editor AND the config forms (bothy-config until 2026-09).
       - name: Files tier - path safety with real symlinks, and the config patch boundary
         if: always()

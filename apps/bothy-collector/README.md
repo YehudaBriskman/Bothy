@@ -30,8 +30,12 @@ neither of which a static SPA in a container can do.
       (intent)                    (host truth)              (rendered)
 ```
 
-1. Scans `~/projects` (3 levels deep - repos are grouped, not flat) for
-   `project.dev.yml`.
+1. Scans `PROJECTS_ROOT` (default `~/projects`, absolute only; 3 levels deep -
+   repos are grouped, not flat) for `project.dev.yml`. Each declaration is
+   listed once by its real path, so a symlinked alias - or BothyBox's own
+   checkout once it lives under `~/projects` - is not a second card. Output goes
+   to `BOTHY_WEB_DATA` (or `BOTHY_COLLECTOR_OUT`); a relative value for any of
+   these is refused rather than replaced by the in-checkout default.
 2. Resolves `${VAR}` in the declaration against the project's own `ports_file`,
    so a harness that picks free ports at runtime is followed rather than probed
    at a stale address.
