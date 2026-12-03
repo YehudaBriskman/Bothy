@@ -1337,11 +1337,19 @@ class Member:
 
 
 class ArchiveRefused(Exception):
-    """The request asked for too much. Carries counts for a useful 413 body."""
+    """The request asked for too much. Carries counts for a useful 413 body.
 
-    def __init__(self, message: str, **facts):
+    `partial` is set only by collect()'s ENTRY cap: the (members, skipped) it had
+    gathered when the cap bit. Every member in it went through the same resolve()
+    and safe_open() as a complete walk's, so a caller that may answer with part of
+    a tree (search) can use it; one that must not (an archive) ignores it and the
+    413 stands. It is never set for the byte or wall-clock caps.
+    """
+
+    def __init__(self, message: str, *, partial=None, **facts):
         super().__init__(message)
         self.facts = facts
+        self.partial = partial
 
 
 def collect(
@@ -1358,6 +1366,12 @@ def collect(
     # bulk downloads, and this flag is the whole difference between those two
     # statements. Defaulting it to True would silently make SEARCH lie.
     for_archive: bool = False,
+    # Extra directory NAMES (fnmatch patterns) this walk does not descend into,
+    # on top of prune_dirs(). It can only NARROW the walk: it is applied after
+    # prune_dirs and resolve() still decides every file, so no pattern here can
+    # make collect() return a path it would otherwise refuse. Search passes
+    # [search].prune from policy.toml; the archive passes nothing.
+    prune: tuple[str, ...] = (),
 ) -> tuple[list[Member], list[dict]]:
     """Walk a subtree and return (members, skipped) with every check applied.
 
@@ -1450,7 +1464,8 @@ def collect(
         dirnames[:] = [d for d in safepath_prune(root_key,
                                                  os.path.relpath(dirpath, base.root_dir),
                                                  dirnames)
-                       if not os.path.islink(os.path.join(dirpath, d))]
+                       if not os.path.islink(os.path.join(dirpath, d))
+                       and not any(fnmatch.fnmatchcase(d, p) for p in prune)]
         depth = os.path.relpath(dirpath, walk_root).count(os.sep)
         if depth >= max_depth:
             skip(os.path.relpath(dirpath, walk_root), "deeper than the depth limit")
@@ -1512,6 +1527,7 @@ def collect(
             if len(members) >= max_entries:
                 raise ArchiveRefused(
                     "too many files; select a smaller folder",
+                    partial=(members, skipped),
                     entries=len(members), limit=max_entries)
             if total > max_total:
                 raise ArchiveRefused(

@@ -145,6 +145,14 @@ try:
         probe_hits = [m for m in b["matches"] if m["path"].endswith("_search-probe/found.md")]
         check("the probe file is returned exactly once", len(probe_hits) == 1,
               f"{[(m['root'], m['path']) for m in probe_hits]}")
+        # A root past the walk's file cap answers PARTIALLY, not with a 413
+        # (#559) - and says which root was cut. On a box whose ~/projects is
+        # small this is simply null; when it fires it must be well-formed.
+        t = b.get("truncated")
+        if t and t.get("reason") == "too many files":
+            check("a file-capped walk names the roots it cut, with the limit",
+                  bool(t.get("roots")) and set(t["roots"]) <= set(b["roots"])
+                  and isinstance(t.get("limit"), int), f"{t}")
 
     # ── honesty about caps ──────────────────────────────────────────────────
     print("\n── a capped result set says so ─────────────────────────────────────")

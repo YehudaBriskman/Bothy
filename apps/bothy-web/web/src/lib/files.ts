@@ -447,7 +447,12 @@ export interface SearchResult {
   skipped: number;
   /** Null when nothing was cut. Always present, so a caller cannot forget to
    *  check it and present a capped list as a complete one. */
-  truncated: { reason: string; limit?: number; seconds?: number; scanned: number } | null;
+  truncated: {
+    reason: string; limit?: number; seconds?: number; scanned: number;
+    /** Set with reason "too many files": the roots whose walk stopped at
+     *  `limit` files. Their results come from only part of the tree. */
+    roots?: string[];
+  } | null;
 }
 
 /** `root` may be a root key, or `*` for every root that does not alias another
