@@ -404,6 +404,7 @@ services:
       - -storageDataPath=/victoria-metrics-data
       - -retentionPeriod=15d
       - -promscrape.config=/etc/prometheus/prometheus.yml
+      - -promscrape.configCheckInterval=1m
     deploy:
       resources:
         limits:

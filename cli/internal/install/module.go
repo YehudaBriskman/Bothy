@@ -48,6 +48,9 @@ func sameStrings(a, b []string) bool {
 
 func pendingError(rec *Receipt) error {
 	pd := rec.Pending
+	if pd.Op == "mode" {
+		return fmt.Errorf("a mode change did not finish (%s -> %s): run `bothy mode set %s` again to resume it, or `bothy module rollback` to return to the previous generation", pd.FromMode, pd.Module, pd.Module)
+	}
 	return fmt.Errorf("a module change did not finish (%s %s): run `bothy module %s %s` again to resume it, or `bothy module rollback` to return to the previous generation", pd.Op, pd.Module, pd.Op, pd.Module)
 }
 
@@ -231,7 +234,6 @@ func moduleChange(ctx context.Context, h Host, o Options, op string, c ModuleCha
 	if _, ok := ms.Modules[c.Module]; !ok {
 		return fmt.Errorf("no module %q (have: %s)", c.Module, strings.Join(ms.ModuleNames(), ", "))
 	}
-	prevDir := filepath.Join(o.DataDir, "previous")
 	resume := false
 	var from, to []string
 	if rec.Pending != nil {
@@ -287,19 +289,48 @@ func moduleChange(ctx context.Context, h Host, o Options, op string, c ModuleCha
 			}
 		}
 	}
-	oldSt, err := LoadStackSet(o.Mode, from)
+	return applySetChange(ctx, h, o, rec, setChange{op: op, subject: c.Module, fromMode: rec.Mode, toMode: rec.Mode, from: from, to: to,
+		resume: resume, exposeOptIn: c.ExposeUnauthenticated}, out)
+}
+
+// setChange is one move of an installed box from a module set to another: a
+// module add or remove, or a mode change (a different preset, so a module diff
+// and possibly a different mode's publish rows, reserve and networks).
+type setChange struct {
+	op, subject      string // add|remove|mode; the module, or the target mode
+	fromMode, toMode string
+	from, to         []string
+	resume           bool
+	exposeOptIn      bool
+}
+
+// applySetChange runs a set change through the update's machinery: preflight
+// for what is added, a rollback point, apply in steps, bytes verified, and a
+// failure puts the previous generation back and proves it.
+func applySetChange(ctx context.Context, h Host, o Options, rec *Receipt, sc setChange, out io.Writer) error {
+	p := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
+	op, from, to, resume := sc.op, sc.from, sc.to, sc.resume
+	c := struct{ Module string }{sc.subject}
+	prevDir := filepath.Join(o.DataDir, "previous")
+	var err error
+
+	oldSt, err := LoadStackSet(sc.fromMode, from)
 	if err != nil {
 		return err
 	}
-	newSt, err := LoadStackSet(o.Mode, to)
+	newSt, err := LoadStackSet(sc.toMode, to)
 	if err != nil {
 		return err
 	}
-	o.ExposeUnauthenticated = rec.ExposeUnauthenticated || c.ExposeUnauthenticated
-	if op == "add" {
+	o.Mode = sc.toMode
+	o.ExposeUnauthenticated = rec.ExposeUnauthenticated || sc.exposeOptIn
+	if op == "add" || op == "mode" {
 		if err := checkExposure(newSt, o.Bind, o.ExposeUnauthenticated); err != nil {
 			return err
 		}
+	}
+	if o.Inputs, err = resolveInputs(o, newSt, rec); err != nil {
+		return err
 	}
 	p("bothy module %s %s: %s -> %s (Compose runtime, release %s)", op, c.Module, strings.Join(from, ","), strings.Join(to, ","), rec.Version)
 
@@ -349,7 +380,7 @@ func moduleChange(ctx context.Context, h Host, o Options, op string, c ModuleCha
 
 	// preflight: the budget and the host, for what is ADDED (the running stack is
 	// already out of MemAvailable)
-	if op == "add" && !resume {
+	if (op == "add" || op == "mode") && !resume {
 		// the ports this change adds: a module's rows never take --port, so the
 		// delta is checked at the rows' defaults, and they are not ours yet
 		oldPub := map[string]bool{}
@@ -395,6 +426,9 @@ func moduleChange(ctx context.Context, h Host, o Options, op string, c ModuleCha
 
 	o.previous = rec.Previous
 	o.pending = &PendingOp{Op: op, Module: c.Module, From: from, To: to}
+	if sc.fromMode != sc.toMode {
+		o.pending.FromMode = sc.fromMode
+	}
 	acts := buildPlan(h, o, newSt, m, msha, rec, images)
 	acts = withPrune(acts, o, oldSt, newSt)
 	pending := 0
@@ -455,8 +489,8 @@ func moduleChange(ctx context.Context, h Host, o Options, op string, c ModuleCha
 	if err := verify(ctx, h, o, newSt, m, out); err != nil {
 		return fail("verify", err)
 	}
-	if op == "remove" {
-		if err := assertGone(ctx, h, o, newSt, removedServices(oldSt, newSt)); err != nil {
+	if gone := removedServices(oldSt, newSt); len(gone) > 0 {
+		if err := assertGone(ctx, h, o, newSt, gone); err != nil {
 			return fail("verify", err)
 		}
 	}
@@ -464,11 +498,14 @@ func moduleChange(ctx context.Context, h Host, o Options, op string, c ModuleCha
 	if r2 == nil {
 		return fmt.Errorf("the receipt disappeared")
 	}
-	r2.Status, r2.LastError, r2.LastModuleError, r2.Pending, r2.Modules = "complete", "", "", nil, to
+	r2.Status, r2.LastError, r2.LastModuleError, r2.Pending, r2.Modules, r2.Mode = "complete", "", "", nil, to, sc.toMode
 	if err := writeReceipt(o.receiptPath(), r2); err != nil {
 		return err
 	}
 	switch op {
+	case "mode":
+		p("\nmode %s -> %s: +%s -%s. Health verified by bytes; data directories and volumes of what left are kept. The release is unchanged (%s).",
+			sc.fromMode, sc.toMode, orNone(minus(to, from)), orNone(minus(from, to)), rec.Version)
 	case "add":
 		p("\nadded %s: %d MiB of limits, health verified by bytes. The release is unchanged (%s).", c.Module, sumMem(fresh), rec.Version)
 	default:
@@ -671,7 +708,11 @@ func ModuleRollback(ctx context.Context, h Host, o Options, out io.Writer) error
 		return err
 	}
 	pd := rec.Pending
-	oldSt, err := LoadStackSet(o.Mode, pd.From)
+	fromMode := o.Mode
+	if pd.FromMode != "" {
+		fromMode = pd.FromMode
+	}
+	oldSt, err := LoadStackSet(fromMode, pd.From)
 	if err != nil {
 		return err
 	}
@@ -686,4 +727,11 @@ func ModuleRollback(ctx context.Context, h Host, o Options, out io.Writer) error
 	}
 	fmt.Fprintf(out, "rolling back the unfinished %s %s\n", pd.Op, pd.Module)
 	return rollbackModule(context.WithoutCancel(ctx), h, o, oldSt, newSt, prevRec, prevDir, fmt.Errorf("rolled back by hand after an unfinished %s %s", pd.Op, pd.Module), out)
+}
+
+func orNone(l []string) string {
+	if len(l) == 0 {
+		return "(none)"
+	}
+	return strings.Join(l, ",")
 }

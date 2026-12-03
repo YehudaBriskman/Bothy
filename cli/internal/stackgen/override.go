@@ -29,6 +29,10 @@ type Override struct {
 	// NetworksRemove detaches the service from repo networks it must not join on
 	// an installed box (a socket proxy the edge must not be able to reach).
 	NetworksRemove []string `yaml:"networks_remove"`
+	// NetworksAdd attaches the service to more of the repo's networks (a second
+	// OIDC client that must reach the identity provider by service name). Adding
+	// one the service already has is an error, like a stale remove.
+	NetworksAdd []string `yaml:"networks_add"`
 	// Healthcheck sets the service's compose healthcheck (replacing any). For a
 	// service whose IMAGE carries the check: the generator reads only compose,
 	// and a module's health contract must be visible in the stack it ships.
@@ -282,6 +286,12 @@ func applyOverride(in map[string]any, ov Override) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if len(ov.NetworksAdd) > 0 {
+		var err error
+		if def["networks"], err = addNetworks(def["networks"], ov.NetworksAdd); err != nil {
+			return nil, err
+		}
+	}
 	if ov.Healthcheck != nil {
 		if _, ok := ov.Healthcheck["test"]; !ok {
 			return nil, fmt.Errorf("healthcheck needs a test")
@@ -361,4 +371,37 @@ func removeNetworks(v any, names []string) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+// addNetworks attaches names to a service's networks (list or map form).
+func addNetworks(v any, names []string) (any, error) {
+	have := map[string]bool{}
+	for _, n := range netNames(v) {
+		have[n] = true
+	}
+	for _, n := range names {
+		if have[n] {
+			return nil, fmt.Errorf("networks_add %q: the service is already on it", n)
+		}
+		have[n] = true
+	}
+	switch t := v.(type) {
+	case map[string]any:
+		nm := map[string]any{}
+		for k, x := range t {
+			nm[k] = x
+		}
+		for _, n := range names {
+			nm[n] = nil
+		}
+		return nm, nil
+	case nil, []any:
+		nl, _ := t.([]any)
+		out := append([]any{}, nl...)
+		for _, n := range names {
+			out = append(out, n)
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("networks_add: the service's networks are neither a list nor a map")
 }

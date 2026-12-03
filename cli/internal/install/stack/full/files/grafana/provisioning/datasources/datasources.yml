@@ -1,0 +1,25 @@
+# Grafana's data sources on an INSTALLED box (the `dashboards` module in
+# stack/modes.yml; copied to <root>/stack/grafana/provisioning/datasources/).
+#
+# Not monitoring/provisioning/datasources/datasources.yml, which is the dev
+# box's: it logs in to VictoriaMetrics with the dev login (an installed
+# VictoriaMetrics has no login of its own and publishes no port) and adds the
+# maintainer's remote cluster (OCI Prometheus, Loki, Tempo), which no other box
+# has. The uids match the dev box's, so the shipped dashboards find them.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://victoriametrics:8428
+    isDefault: true
+    editable: false
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false

@@ -1,6 +1,269 @@
 {
   "schema": 1,
   "modes": {
+    "custom": {
+      "default": [
+        {
+          "service": "bothy-web",
+          "module": "web",
+          "image_key": "bothy-web",
+          "own": true
+        },
+        {
+          "service": "traefik",
+          "module": "edge",
+          "image_key": "traefik",
+          "own": false
+        }
+      ],
+      "addable": [
+        {
+          "service": "alloy",
+          "module": "logs",
+          "image_key": "alloy",
+          "own": false
+        },
+        {
+          "service": "bothy-files",
+          "module": "files",
+          "image_key": "bothy-files",
+          "own": true
+        },
+        {
+          "service": "bothy-ops",
+          "module": "ops",
+          "image_key": "bothy-ops",
+          "own": true
+        },
+        {
+          "service": "bothy-settings",
+          "module": "settings",
+          "image_key": "bothy-settings",
+          "own": true
+        },
+        {
+          "service": "cadvisor",
+          "module": "metrics",
+          "image_key": "cadvisor",
+          "own": false
+        },
+        {
+          "service": "grafana",
+          "module": "dashboards",
+          "image_key": "grafana",
+          "own": false
+        },
+        {
+          "service": "headlamp",
+          "module": "k8s-ui",
+          "image_key": "headlamp",
+          "own": false
+        },
+        {
+          "service": "keycloak",
+          "module": "sso",
+          "image_key": "keycloak",
+          "own": false
+        },
+        {
+          "service": "keycloak-db-init",
+          "module": "sso",
+          "image_key": "postgres",
+          "own": false
+        },
+        {
+          "service": "keycloak-init",
+          "module": "sso",
+          "image_key": "keycloak",
+          "own": false
+        },
+        {
+          "service": "loki",
+          "module": "logs",
+          "image_key": "loki",
+          "own": false
+        },
+        {
+          "service": "node-exporter",
+          "module": "node-metrics",
+          "image_key": "node-exporter",
+          "own": false
+        },
+        {
+          "service": "oauth2-proxy",
+          "module": "sso",
+          "image_key": "oauth2-proxy",
+          "own": false
+        },
+        {
+          "service": "oauth2-proxy-headlamp",
+          "module": "k8s-ui",
+          "image_key": "oauth2-proxy",
+          "own": false
+        },
+        {
+          "service": "postgres",
+          "module": "postgres",
+          "image_key": "postgres",
+          "own": false
+        },
+        {
+          "service": "postgres-exporter",
+          "module": "postgres",
+          "image_key": "postgres-exporter",
+          "own": false
+        },
+        {
+          "service": "socket-read",
+          "module": "socket-proxy",
+          "image_key": "docker-socket-proxy",
+          "own": false
+        },
+        {
+          "service": "socket-write",
+          "module": "socket-proxy",
+          "image_key": "docker-socket-proxy",
+          "own": false
+        },
+        {
+          "service": "victoriametrics",
+          "module": "metrics",
+          "image_key": "victoria-metrics",
+          "own": false
+        }
+      ]
+    },
+    "full": {
+      "default": [
+        {
+          "service": "alloy",
+          "module": "logs",
+          "image_key": "alloy",
+          "own": false
+        },
+        {
+          "service": "bothy-files",
+          "module": "files",
+          "image_key": "bothy-files",
+          "own": true
+        },
+        {
+          "service": "bothy-ops",
+          "module": "ops",
+          "image_key": "bothy-ops",
+          "own": true
+        },
+        {
+          "service": "bothy-settings",
+          "module": "settings",
+          "image_key": "bothy-settings",
+          "own": true
+        },
+        {
+          "service": "bothy-web",
+          "module": "web",
+          "image_key": "bothy-web",
+          "own": true
+        },
+        {
+          "service": "cadvisor",
+          "module": "metrics",
+          "image_key": "cadvisor",
+          "own": false
+        },
+        {
+          "service": "grafana",
+          "module": "dashboards",
+          "image_key": "grafana",
+          "own": false
+        },
+        {
+          "service": "headlamp",
+          "module": "k8s-ui",
+          "image_key": "headlamp",
+          "own": false
+        },
+        {
+          "service": "keycloak",
+          "module": "sso",
+          "image_key": "keycloak",
+          "own": false
+        },
+        {
+          "service": "keycloak-db-init",
+          "module": "sso",
+          "image_key": "postgres",
+          "own": false
+        },
+        {
+          "service": "keycloak-init",
+          "module": "sso",
+          "image_key": "keycloak",
+          "own": false
+        },
+        {
+          "service": "loki",
+          "module": "logs",
+          "image_key": "loki",
+          "own": false
+        },
+        {
+          "service": "node-exporter",
+          "module": "node-metrics",
+          "image_key": "node-exporter",
+          "own": false
+        },
+        {
+          "service": "oauth2-proxy",
+          "module": "sso",
+          "image_key": "oauth2-proxy",
+          "own": false
+        },
+        {
+          "service": "oauth2-proxy-headlamp",
+          "module": "k8s-ui",
+          "image_key": "oauth2-proxy",
+          "own": false
+        },
+        {
+          "service": "postgres",
+          "module": "postgres",
+          "image_key": "postgres",
+          "own": false
+        },
+        {
+          "service": "postgres-exporter",
+          "module": "postgres",
+          "image_key": "postgres-exporter",
+          "own": false
+        },
+        {
+          "service": "socket-read",
+          "module": "socket-proxy",
+          "image_key": "docker-socket-proxy",
+          "own": false
+        },
+        {
+          "service": "socket-write",
+          "module": "socket-proxy",
+          "image_key": "docker-socket-proxy",
+          "own": false
+        },
+        {
+          "service": "traefik",
+          "module": "edge",
+          "image_key": "traefik",
+          "own": false
+        },
+        {
+          "service": "victoriametrics",
+          "module": "metrics",
+          "image_key": "victoria-metrics",
+          "own": false
+        }
+      ],
+      "addable": []
+    },
     "mini": {
       "default": [
         {
@@ -48,6 +311,36 @@
           "own": false
         },
         {
+          "service": "grafana",
+          "module": "dashboards",
+          "image_key": "grafana",
+          "own": false
+        },
+        {
+          "service": "headlamp",
+          "module": "k8s-ui",
+          "image_key": "headlamp",
+          "own": false
+        },
+        {
+          "service": "keycloak",
+          "module": "sso",
+          "image_key": "keycloak",
+          "own": false
+        },
+        {
+          "service": "keycloak-db-init",
+          "module": "sso",
+          "image_key": "postgres",
+          "own": false
+        },
+        {
+          "service": "keycloak-init",
+          "module": "sso",
+          "image_key": "keycloak",
+          "own": false
+        },
+        {
           "service": "loki",
           "module": "logs",
           "image_key": "loki",
@@ -57,6 +350,30 @@
           "service": "node-exporter",
           "module": "node-metrics",
           "image_key": "node-exporter",
+          "own": false
+        },
+        {
+          "service": "oauth2-proxy",
+          "module": "sso",
+          "image_key": "oauth2-proxy",
+          "own": false
+        },
+        {
+          "service": "oauth2-proxy-headlamp",
+          "module": "k8s-ui",
+          "image_key": "oauth2-proxy",
+          "own": false
+        },
+        {
+          "service": "postgres",
+          "module": "postgres",
+          "image_key": "postgres",
+          "own": false
+        },
+        {
+          "service": "postgres-exporter",
+          "module": "postgres",
+          "image_key": "postgres-exporter",
           "own": false
         },
         {
@@ -154,7 +471,62 @@
           "own": false
         }
       ],
-      "addable": []
+      "addable": [
+        {
+          "service": "grafana",
+          "module": "dashboards",
+          "image_key": "grafana",
+          "own": false
+        },
+        {
+          "service": "headlamp",
+          "module": "k8s-ui",
+          "image_key": "headlamp",
+          "own": false
+        },
+        {
+          "service": "keycloak",
+          "module": "sso",
+          "image_key": "keycloak",
+          "own": false
+        },
+        {
+          "service": "keycloak-db-init",
+          "module": "sso",
+          "image_key": "postgres",
+          "own": false
+        },
+        {
+          "service": "keycloak-init",
+          "module": "sso",
+          "image_key": "keycloak",
+          "own": false
+        },
+        {
+          "service": "oauth2-proxy",
+          "module": "sso",
+          "image_key": "oauth2-proxy",
+          "own": false
+        },
+        {
+          "service": "oauth2-proxy-headlamp",
+          "module": "k8s-ui",
+          "image_key": "oauth2-proxy",
+          "own": false
+        },
+        {
+          "service": "postgres",
+          "module": "postgres",
+          "image_key": "postgres",
+          "own": false
+        },
+        {
+          "service": "postgres-exporter",
+          "module": "postgres",
+          "image_key": "postgres-exporter",
+          "own": false
+        }
+      ]
     }
   }
 }

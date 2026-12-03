@@ -19,9 +19,10 @@ const installBase = "https://github.com/BothyBox/bothy/releases/download"
 
 const installHelpText = `bothy install - install BothyBox on this machine from the release this binary belongs to
 
-  bothy install [--mode MODE] [--bind 127.0.0.1] [--port 80] [--dry-run]
+  bothy install [--mode MODE] [--modules a,b,c] [--yes] [--bind 127.0.0.1] [--port 80] [--dry-run]
                 [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
                 [--allow-downgrade] [--import-env FILE] [--expose-unauthenticated]
+                [--INPUT VALUE ...]
   bothy update [--check] [--to vX.Y.Z] [--this-release] [--dry-run] [--allow-downgrade]
                [--require-attestation] [--wait-timeout SECONDS] [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
   bothy uninstall [--purge] [--dry-run] [--root DIR] [--config-dir DIR]
@@ -31,18 +32,26 @@ plugin) and a user who can use it. Everything it would do is printed first;
 --dry-run prints it and stops.
 
   --mode     which set of modules to install (default mini). This build has:
-{{MODES}}
-  --bind     address the portal listens on (default 127.0.0.1: this machine only).
+{{MODES}}  --modules  with --mode custom: the modules to install, comma-separated. What
+             they require (and the core) is added; the set is shown with its
+             memory and confirmed before anything changes (--yes skips the question).
+             The receipt records the set; the mode is only the preset it came from.
+  inputs     values a module needs that have NO default (an address, an e-mail, a
+             kube context): never guessed from the machine that built the release.
+             An install that needs one and lacks it stops before changing anything.
+{{INPUTS}}  --bind     address the portal listens on (default 127.0.0.1: this machine only).
              Use 0.0.0.0 to reach it from other machines; the first login is then
              plain HTTP, so only do that on a network you trust.
   --expose-unauthenticated   allow a non-loopback --bind when the modules
              include read routes with no login (logs, metrics: marked
              unauthenticated_read in stack/modes.yml). Without it such a bind is
-             refused. Recorded: update and module changes keep the choice.
+             refused. Recorded: update and module changes keep the choice. A
+             module whose routes are all behind a login in the set (full: the
+             sso gates) does not count.
   --manifest, --checksums   a path or https URL (default: this version's GitHub release)
   --import-env FILE   take the secrets the modules declare from FILE (KEY=value
              lines, e.g. a checkout box's .env) verbatim instead of generating
-             them. A secret this machine already holds is never replaced; a
+             them, and any input not given as a flag (BOX_IP, DEV_LOGIN_USER). A secret this machine already holds is never replaced; a
              different value in FILE is refused. Values are never printed.
   --require-attestation   make a skipped attestation check fatal (no gh, gh too old
              or not logged in, a network error, a local source). Without it those
@@ -81,7 +90,15 @@ and data. --purge also deletes them, after you type a confirmation phrase.
 
 // installHelp is the help text with the modes this binary carries, read from
 // its embedded stack/modes.yml (never a literal list: a mode is data).
-var installHelp = strings.Replace(installHelpText, "{{MODES}}", modeLines(), 1)
+var installHelp = strings.NewReplacer("{{MODES}}", modeLines(), "{{INPUTS}}", inputLines()).Replace(installHelpText)
+
+func inputLines() string {
+	var b strings.Builder
+	for _, in := range install.Inputs() {
+		fmt.Fprintf(&b, "             --%-13s %s (%s)\n", in.Flag, in.Name, in.Kind)
+	}
+	return b.String()
+}
 
 func modeLines() string {
 	var b strings.Builder
@@ -242,6 +259,34 @@ func installOptions(flags map[string]string, io IO) (install.Options, error) {
 		RequireAttestation: flags["require-attestation"] == "true", ExposeUnauthenticated: flags["expose-unauthenticated"] == "true"}
 	if v := flags["mode"]; v != "" {
 		o.Mode = v
+	}
+	if v, ok := flags["modules"]; ok {
+		if v == "" || v == noValue || v == "true" {
+			return o, usagef("--modules needs a list like metrics,logs")
+		}
+		o.Modules = []string{}
+		for _, m := range strings.Split(v, ",") {
+			if m = strings.TrimSpace(m); m != "" {
+				o.Modules = append(o.Modules, m)
+			}
+		}
+	}
+	o.Yes, o.In = flags["yes"] == "true", io.In
+	for _, in := range install.Inputs() {
+		v, ok := flags[in.Flag]
+		if !ok {
+			continue
+		}
+		if v == "" || v == noValue || v == "true" {
+			return o, usagef("--%s needs a value: %s", in.Flag, in.Description)
+		}
+		if err := install.CheckInput(in.Kind, v); err != nil {
+			return o, usagef("--%s %v", in.Flag, err)
+		}
+		if o.Inputs == nil {
+			o.Inputs = map[string]string{}
+		}
+		o.Inputs[in.Name] = v
 	}
 	if v, ok := flags["import-env"]; ok {
 		if v == "" || v == noValue || v == "true" {

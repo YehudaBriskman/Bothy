@@ -1,0 +1,752 @@
+{
+  "schema": 2,
+  "mode": "full",
+  "title": "Basecamp",
+  "project": "bothy",
+  "reserve_mib": 512,
+  "modules": [
+    {
+      "name": "dashboards",
+      "description": "Grafana on port 3000 (its own login) with the box's dashboards, reading the metrics and logs modules.",
+      "mem_mib": 512,
+      "requires": [
+        "metrics",
+        "logs"
+      ],
+      "provides": [],
+      "services": [
+        "grafana"
+      ],
+      "files": [
+        "grafana/dashboards/box-health.json",
+        "grafana/dashboards/cadvisor.json",
+        "grafana/dashboards/node-exporter-full.json",
+        "grafana/dashboards/postgres.json",
+        "grafana/dashboards/traefik.json",
+        "grafana/provisioning/dashboards/provider.yml",
+        "grafana/provisioning/datasources/datasources.yml"
+      ],
+      "mkdirs": [
+        "grafana/dashboards",
+        "grafana/provisioning",
+        "grafana/provisioning/dashboards",
+        "grafana/provisioning/datasources"
+      ],
+      "publish": [
+        {
+          "service": "grafana",
+          "container": 3000,
+          "env": "BOTHY_GRAFANA_PORT",
+          "default": 3000
+        }
+      ],
+      "secrets": [
+        "GRAFANA_PASSWORD"
+      ]
+    },
+    {
+      "name": "edge",
+      "description": "The front door - Traefik with the file provider only (no Docker socket), publishing the one host port.",
+      "mem_mib": 128,
+      "core": true,
+      "requires": [],
+      "provides": [
+        "edge"
+      ],
+      "services": [
+        "traefik"
+      ],
+      "files": [
+        "traefik/dynamic/routes.yml"
+      ],
+      "mkdirs": [
+        "traefik/dynamic"
+      ]
+    },
+    {
+      "name": "files",
+      "description": "Read-only notes reader - one folder, no write routes (this box has no login yet).",
+      "mem_mib": 256,
+      "requires": [
+        "edge"
+      ],
+      "provides": [
+        "notes"
+      ],
+      "services": [
+        "bothy-files"
+      ],
+      "files": [
+        "bothy-files/policy/policy.toml"
+      ],
+      "mkdirs": [
+        "bothy-files/notes",
+        "bothy-files/policy"
+      ]
+    },
+    {
+      "name": "k8s-ui",
+      "description": "Headlamp, a read-only Kubernetes browser on port 8110 behind the login (viewer role), for the context named with --kube-context.",
+      "mem_mib": 320,
+      "requires": [
+        "login"
+      ],
+      "provides": [],
+      "services": [
+        "headlamp",
+        "oauth2-proxy-headlamp"
+      ],
+      "files": [],
+      "mkdirs": [],
+      "publish": [
+        {
+          "service": "oauth2-proxy-headlamp",
+          "container": 4180,
+          "env": "BOTHY_HEADLAMP_PORT",
+          "default": 8110
+        }
+      ],
+      "secrets": [
+        "HEADLAMP_OAUTH2_CLIENT_SECRET",
+        "HEADLAMP_OAUTH2_COOKIE_SECRET"
+      ],
+      "inputs": [
+        "BOX_IP",
+        "KUBE_CONTEXT"
+      ]
+    },
+    {
+      "name": "logs",
+      "description": "Every container's logs, searchable for 7 days - Loki fed by Alloy; read-only queries at /-/api/loki/query_range and /-/api/loki/labels.",
+      "mem_mib": 640,
+      "requires": [
+        "edge"
+      ],
+      "provides": [],
+      "services": [
+        "loki",
+        "alloy"
+      ],
+      "files": [
+        "alloy/alloy/config.alloy",
+        "loki/config/local-config.yaml"
+      ],
+      "mkdirs": [
+        "alloy/alloy",
+        "loki/config"
+      ],
+      "login_gated": true
+    },
+    {
+      "name": "metrics",
+      "description": "Time series for the portal's graphs - VictoriaMetrics (15 days) scraping every container (cAdvisor) and the machine (node-metrics); read-only queries at /-/api/prom/query and /-/api/prom/query_range.",
+      "mem_mib": 640,
+      "requires": [
+        "edge",
+        "node-metrics"
+      ],
+      "provides": [],
+      "services": [
+        "victoriametrics",
+        "cadvisor"
+      ],
+      "files": [
+        "victoriametrics/config/prometheus.yml"
+      ],
+      "mkdirs": [
+        "victoriametrics/config"
+      ],
+      "login_gated": true
+    },
+    {
+      "name": "node-metrics",
+      "description": "Read-only machine numbers (memory, CPU, load, disk, network) as one text page at /-/api/node/metrics.",
+      "mem_mib": 64,
+      "requires": [
+        "edge"
+      ],
+      "provides": [
+        "node-metrics"
+      ],
+      "services": [
+        "node-exporter"
+      ],
+      "files": [],
+      "mkdirs": []
+    },
+    {
+      "name": "ops",
+      "description": "Container actions (start, stop, restart) and the updater's web half, through the socket proxies. Routed only behind the login (sso-operator / sso-viewer) when one is installed.",
+      "mem_mib": 96,
+      "requires": [
+        "socket-proxy"
+      ],
+      "provides": [],
+      "services": [
+        "bothy-ops"
+      ],
+      "files": [
+        "traefik/dynamic/bothy-ops.yml",
+        "traefik/dynamic/bothy-updates.yml"
+      ],
+      "mkdirs": [
+        "bothy-ops/audit",
+        "bothy-ops/state/inventory",
+        "bothy-ops/state/tokens",
+        "bothy-ops/state/updates",
+        "bothy-ops/state/updates/spool",
+        "traefik/dynamic"
+      ]
+    },
+    {
+      "name": "postgres",
+      "description": "Postgres 17 for the stack's own services (Keycloak's database), with its Prometheus exporter. No published port.",
+      "mem_mib": 1152,
+      "requires": [],
+      "provides": [],
+      "services": [
+        "postgres",
+        "postgres-exporter"
+      ],
+      "files": [
+        "victoriametrics/config/scrape.d/postgres.yml"
+      ],
+      "mkdirs": [
+        "victoriametrics/config/scrape.d"
+      ],
+      "secrets": [
+        "POSTGRES_PASSWORD"
+      ]
+    },
+    {
+      "name": "settings",
+      "description": "The settings and secrets store (SQLite, encrypted with the master key bothy install generated). Routed only behind the login (sso-viewer / sso-operator / sso-admin) when one is installed.",
+      "mem_mib": 96,
+      "requires": [],
+      "provides": [],
+      "services": [
+        "bothy-settings"
+      ],
+      "files": [
+        "traefik/dynamic/bothy-settings.yml"
+      ],
+      "mkdirs": [
+        "bothy-settings/state",
+        "traefik/dynamic"
+      ]
+    },
+    {
+      "name": "socket-proxy",
+      "description": "The two Docker socket proxies bothy-ops acts through - read (list, inspect) and write (start, stop, restart only); reachable from bothy-ops alone.",
+      "mem_mib": 64,
+      "requires": [],
+      "provides": [],
+      "services": [
+        "socket-read",
+        "socket-write"
+      ],
+      "files": [],
+      "mkdirs": []
+    },
+    {
+      "name": "sso",
+      "description": "The login - Keycloak (users, roles, sign-in on port 8090) behind oauth2-proxy; the edge's role gates (sso-viewer, sso-editor, sso-operator, sso-admin) ask it.",
+      "mem_mib": 1536,
+      "requires": [
+        "edge",
+        "postgres"
+      ],
+      "provides": [
+        "login"
+      ],
+      "services": [
+        "keycloak-db-init",
+        "keycloak",
+        "keycloak-init",
+        "oauth2-proxy"
+      ],
+      "files": [
+        "keycloak/import/realm-devbox.json",
+        "traefik/dynamic/auth.yml",
+        "traefik/dynamic/bothy-gates.yml"
+      ],
+      "mkdirs": [
+        "keycloak/import",
+        "traefik/dynamic"
+      ],
+      "publish": [
+        {
+          "service": "keycloak",
+          "container": 8080,
+          "env": "BOTHY_KEYCLOAK_PORT",
+          "default": 8090
+        }
+      ],
+      "secrets": [
+        "POSTGRES_PASSWORD",
+        "KEYCLOAK_DB_PASSWORD",
+        "DEV_LOGIN_PASSWORD",
+        "KEYCLOAK_OAUTH2_CLIENT_SECRET",
+        "OAUTH2_COOKIE_SECRET",
+        "HEADLAMP_OAUTH2_CLIENT_SECRET"
+      ],
+      "inputs": [
+        "BOX_IP",
+        "DEV_LOGIN_USER"
+      ]
+    },
+    {
+      "name": "web",
+      "description": "The portal page and /version.json.",
+      "mem_mib": 64,
+      "core": true,
+      "requires": [
+        "edge"
+      ],
+      "provides": [
+        "portal"
+      ],
+      "services": [
+        "bothy-web"
+      ],
+      "files": [],
+      "mkdirs": [
+        "bothy-web/data"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "name": "alloy",
+      "module": "logs",
+      "image_key": "alloy",
+      "image_var": "BOTHY_IMAGE_ALLOY",
+      "own": false,
+      "mem_mib": 256
+    },
+    {
+      "name": "bothy-files",
+      "module": "files",
+      "image_key": "bothy-files",
+      "image_var": "BOTHY_IMAGE_BOTHY_FILES",
+      "own": true,
+      "mem_mib": 256
+    },
+    {
+      "name": "bothy-ops",
+      "module": "ops",
+      "image_key": "bothy-ops",
+      "image_var": "BOTHY_IMAGE_BOTHY_OPS",
+      "own": true,
+      "mem_mib": 96
+    },
+    {
+      "name": "bothy-settings",
+      "module": "settings",
+      "image_key": "bothy-settings",
+      "image_var": "BOTHY_IMAGE_BOTHY_SETTINGS",
+      "own": true,
+      "mem_mib": 96
+    },
+    {
+      "name": "bothy-web",
+      "module": "web",
+      "image_key": "bothy-web",
+      "image_var": "BOTHY_IMAGE_BOTHY_WEB",
+      "own": true,
+      "mem_mib": 64
+    },
+    {
+      "name": "cadvisor",
+      "module": "metrics",
+      "image_key": "cadvisor",
+      "image_var": "BOTHY_IMAGE_CADVISOR",
+      "own": false,
+      "mem_mib": 128
+    },
+    {
+      "name": "grafana",
+      "module": "dashboards",
+      "image_key": "grafana",
+      "image_var": "BOTHY_IMAGE_GRAFANA",
+      "own": false,
+      "mem_mib": 512
+    },
+    {
+      "name": "headlamp",
+      "module": "k8s-ui",
+      "image_key": "headlamp",
+      "image_var": "BOTHY_IMAGE_HEADLAMP",
+      "own": false,
+      "mem_mib": 256
+    },
+    {
+      "name": "keycloak",
+      "module": "sso",
+      "image_key": "keycloak",
+      "image_var": "BOTHY_IMAGE_KEYCLOAK",
+      "own": false,
+      "mem_mib": 1024
+    },
+    {
+      "name": "keycloak-db-init",
+      "module": "sso",
+      "image_key": "postgres",
+      "image_var": "BOTHY_IMAGE_POSTGRES",
+      "own": false,
+      "mem_mib": 128,
+      "job": true
+    },
+    {
+      "name": "keycloak-init",
+      "module": "sso",
+      "image_key": "keycloak",
+      "image_var": "BOTHY_IMAGE_KEYCLOAK",
+      "own": false,
+      "mem_mib": 256,
+      "job": true
+    },
+    {
+      "name": "loki",
+      "module": "logs",
+      "image_key": "loki",
+      "image_var": "BOTHY_IMAGE_LOKI",
+      "own": false,
+      "mem_mib": 384
+    },
+    {
+      "name": "node-exporter",
+      "module": "node-metrics",
+      "image_key": "node-exporter",
+      "image_var": "BOTHY_IMAGE_NODE_EXPORTER",
+      "own": false,
+      "mem_mib": 64
+    },
+    {
+      "name": "oauth2-proxy",
+      "module": "sso",
+      "image_key": "oauth2-proxy",
+      "image_var": "BOTHY_IMAGE_OAUTH2_PROXY",
+      "own": false,
+      "mem_mib": 128
+    },
+    {
+      "name": "oauth2-proxy-headlamp",
+      "module": "k8s-ui",
+      "image_key": "oauth2-proxy",
+      "image_var": "BOTHY_IMAGE_OAUTH2_PROXY",
+      "own": false,
+      "mem_mib": 64
+    },
+    {
+      "name": "postgres",
+      "module": "postgres",
+      "image_key": "postgres",
+      "image_var": "BOTHY_IMAGE_POSTGRES",
+      "own": false,
+      "mem_mib": 1024
+    },
+    {
+      "name": "postgres-exporter",
+      "module": "postgres",
+      "image_key": "postgres-exporter",
+      "image_var": "BOTHY_IMAGE_POSTGRES_EXPORTER",
+      "own": false,
+      "mem_mib": 128
+    },
+    {
+      "name": "socket-read",
+      "module": "socket-proxy",
+      "image_key": "docker-socket-proxy",
+      "image_var": "BOTHY_IMAGE_DOCKER_SOCKET_PROXY",
+      "own": false,
+      "mem_mib": 32
+    },
+    {
+      "name": "socket-write",
+      "module": "socket-proxy",
+      "image_key": "docker-socket-proxy",
+      "image_var": "BOTHY_IMAGE_DOCKER_SOCKET_PROXY",
+      "own": false,
+      "mem_mib": 32
+    },
+    {
+      "name": "traefik",
+      "module": "edge",
+      "image_key": "traefik",
+      "image_var": "BOTHY_IMAGE_TRAEFIK",
+      "own": false,
+      "mem_mib": 128
+    },
+    {
+      "name": "victoriametrics",
+      "module": "metrics",
+      "image_key": "victoria-metrics",
+      "image_var": "BOTHY_IMAGE_VICTORIA_METRICS",
+      "own": false,
+      "mem_mib": 512
+    }
+  ],
+  "publish": [
+    {
+      "service": "traefik",
+      "container": 80,
+      "env": "BOTHY_HTTP_PORT",
+      "default": 80
+    },
+    {
+      "service": "grafana",
+      "container": 3000,
+      "env": "BOTHY_GRAFANA_PORT",
+      "default": 3000
+    },
+    {
+      "service": "oauth2-proxy-headlamp",
+      "container": 4180,
+      "env": "BOTHY_HEADLAMP_PORT",
+      "default": 8110
+    },
+    {
+      "service": "keycloak",
+      "container": 8080,
+      "env": "BOTHY_KEYCLOAK_PORT",
+      "default": 8090
+    }
+  ],
+  "mkdirs": [
+    "alloy/alloy",
+    "bothy-files/notes",
+    "bothy-files/policy",
+    "bothy-ops/audit",
+    "bothy-ops/state/inventory",
+    "bothy-ops/state/tokens",
+    "bothy-ops/state/updates",
+    "bothy-ops/state/updates/spool",
+    "bothy-settings/state",
+    "bothy-web/data",
+    "grafana/dashboards",
+    "grafana/provisioning",
+    "grafana/provisioning/dashboards",
+    "grafana/provisioning/datasources",
+    "keycloak/import",
+    "loki/config",
+    "traefik/dynamic",
+    "victoriametrics/config",
+    "victoriametrics/config/scrape.d"
+  ],
+  "files": [
+    "alloy/alloy/config.alloy",
+    "bothy-files/policy/policy.toml",
+    "grafana/dashboards/box-health.json",
+    "grafana/dashboards/cadvisor.json",
+    "grafana/dashboards/node-exporter-full.json",
+    "grafana/dashboards/postgres.json",
+    "grafana/dashboards/traefik.json",
+    "grafana/provisioning/dashboards/provider.yml",
+    "grafana/provisioning/datasources/datasources.yml",
+    "keycloak/import/realm-devbox.json",
+    "loki/config/local-config.yaml",
+    "traefik/dynamic/auth.yml",
+    "traefik/dynamic/bothy-gates.yml",
+    "traefik/dynamic/bothy-ops.yml",
+    "traefik/dynamic/bothy-settings.yml",
+    "traefik/dynamic/bothy-updates.yml",
+    "traefik/dynamic/routes.yml",
+    "victoriametrics/config/prometheus.yml",
+    "victoriametrics/config/scrape.d/postgres.yml"
+  ],
+  "networks": [
+    "bothy-controlsocknet",
+    "devnet",
+    "bothy-filesnet",
+    "bothy-headlampnet",
+    "bothy-opsnet",
+    "bothy-settingsnet"
+  ],
+  "verify": {
+    "version_path": "/version.json",
+    "version_key": "revision",
+    "bytes": [
+      {
+        "path": "/",
+        "service": "bothy-web",
+        "file": "/usr/share/nginx/html/index.html"
+      }
+    ],
+    "http": [
+      {
+        "path": "/-/api/loki/labels",
+        "contains": "\"status\":\"success\"",
+        "behind_login": true
+      },
+      {
+        "path": "/-/api/prom/query?query=vm_app_version",
+        "contains": "\"status\":\"success\"",
+        "behind_login": true
+      },
+      {
+        "path": "/-/api/node/metrics",
+        "contains": "node_memory_MemAvailable_bytes"
+      },
+      {
+        "path": "/oauth2/sign_in",
+        "contains": "Keycloak"
+      }
+    ]
+  },
+  "secrets": [
+    {
+      "name": "DEV_LOGIN_PASSWORD",
+      "kind": "password"
+    },
+    {
+      "name": "GRAFANA_PASSWORD",
+      "kind": "password"
+    },
+    {
+      "name": "HEADLAMP_OAUTH2_CLIENT_SECRET",
+      "kind": "hex32"
+    },
+    {
+      "name": "HEADLAMP_OAUTH2_COOKIE_SECRET",
+      "kind": "cookie"
+    },
+    {
+      "name": "KEYCLOAK_DB_PASSWORD",
+      "kind": "password"
+    },
+    {
+      "name": "KEYCLOAK_OAUTH2_CLIENT_SECRET",
+      "kind": "hex32"
+    },
+    {
+      "name": "OAUTH2_COOKIE_SECRET",
+      "kind": "cookie"
+    },
+    {
+      "name": "POSTGRES_PASSWORD",
+      "kind": "password"
+    }
+  ],
+  "volumes": [
+    {
+      "name": "monitoring_alloy_data",
+      "module": "logs",
+      "adopted": true
+    },
+    {
+      "name": "monitoring_grafana_data",
+      "module": "dashboards",
+      "adopted": true
+    },
+    {
+      "name": "monitoring_loki_data",
+      "module": "logs",
+      "adopted": true
+    },
+    {
+      "name": "monitoring_victoriametrics_data",
+      "module": "metrics",
+      "adopted": true
+    },
+    {
+      "name": "postgres_postgres_data",
+      "module": "postgres",
+      "adopted": true
+    }
+  ],
+  "host_access": [
+    {
+      "module": "logs",
+      "service": "alloy",
+      "binds": [
+        "/var/run/docker.sock"
+      ],
+      "reason": "Alloy discovers containers and reads their logs over the Docker API, as the dev box's collector does. It publishes no port, has no edge route and runs nothing but its config file."
+    },
+    {
+      "module": "metrics",
+      "service": "cadvisor",
+      "binds": [
+        "/",
+        "/dev/disk",
+        "/sys",
+        "/var/lib/docker",
+        "/var/run"
+      ],
+      "privileged": true,
+      "reason": "cAdvisor reads every container's CPU, memory and network from the cgroup tree and the Docker daemon (/var/run holds docker.sock). It publishes no port and has no edge route; only VictoriaMetrics scrapes it."
+    },
+    {
+      "module": "socket-proxy",
+      "service": "socket-read",
+      "binds": [
+        "/var/run/docker.sock"
+      ],
+      "reason": "The read proxy - containers and /system/df only, POST=0. Its only peer is bothy-ops (controlsocknet); the edge cannot reach it."
+    },
+    {
+      "module": "socket-proxy",
+      "service": "socket-write",
+      "binds": [
+        "/var/run/docker.sock"
+      ],
+      "reason": "The write proxy - start, stop and restart of a container, nothing else. Its only peer is bothy-ops (controlsocknet); the edge cannot reach it."
+    }
+  ],
+  "backup": [
+    {
+      "module": "dashboards",
+      "volume": "monitoring_grafana_data"
+    },
+    {
+      "module": "logs",
+      "volume": "monitoring_loki_data"
+    },
+    {
+      "module": "logs",
+      "volume": "monitoring_alloy_data"
+    },
+    {
+      "module": "metrics",
+      "volume": "monitoring_victoriametrics_data"
+    },
+    {
+      "module": "ops",
+      "dir": "bothy-ops/audit"
+    },
+    {
+      "module": "postgres",
+      "volume": "postgres_postgres_data"
+    },
+    {
+      "module": "settings",
+      "dir": "bothy-settings/state"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "BOX_IP",
+      "flag": "box-ip",
+      "kind": "address",
+      "required": true,
+      "description": "the address browsers use to reach this box (an IP or a host name). Keycloak's issuer and every sign-in redirect are built from it."
+    },
+    {
+      "name": "DEV_LOGIN_USER",
+      "flag": "login-email",
+      "kind": "email",
+      "required": true,
+      "description": "the e-mail address of the first login. Keycloak signs in by e-mail; this person gets the viewer, editor, operator and admin roles. Its password is the generated DEV_LOGIN_PASSWORD secret."
+    },
+    {
+      "name": "KUBE_CONTEXT",
+      "flag": "kube-context",
+      "kind": "kube-context",
+      "description": "the kubeconfig context Headlamp shows (written alone to \u003cconfig dir\u003e/kube/kubeconfig). Without it Headlamp has no cluster."
+    }
+  ],
+  "kept_networks": [
+    "devnet"
+  ]
+}

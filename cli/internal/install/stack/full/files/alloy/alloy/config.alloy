@@ -1,0 +1,89 @@
+// Every container's logs -> Loki, on an INSTALLED box (the `logs` module in
+// stack/modes.yml; copied to <root>/stack/alloy/alloy/config.alloy).
+//
+// monitoring/alloy/config.alloy with the two dev-box-only parts left out:
+//   - the host-process files under ~/.local/state/devbox-logs (an installed box
+//     has no such directory; the module mounts nothing from $HOME), and
+//   - promtail's legacy positions (an installed box never ran promtail).
+// The docker half and the LABEL SET are the same (container, stack, stream), so
+// the portal's log panels query an installed box exactly as they query this one.
+//
+// DOCKER ACCESS: /var/run/docker.sock, read-only, declared as the `alloy` row of
+// the module's host_access in stack/modes.yml and printed by `bothy install`.
+// The `:ro` does not make the API read-only (nothing can); the container runs
+// nothing but this file, publishes no port and has no edge route.
+
+// ── containers ──────────────────────────────────────────────────────────────
+discovery.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "5s"
+}
+
+// Applied by loki.source.docker to each container's targets. Every __meta_*
+// label is dropped afterwards, so these three rules ARE the stream's labels.
+discovery.relabel "containers" {
+	targets = []
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_log_stream"]
+		target_label  = "stream"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		target_label  = "stack"
+	}
+}
+
+// POSITIONS: kept under --storage.path (the alloy_data volume), so a restart
+// does not re-ship what was already sent. On its FIRST start Alloy reads what
+// docker still retains of each container's log; Loki refuses lines too far
+// behind a stream's newest and drops exact duplicates.
+loki.source.docker to each container's targets. Every __meta_*
+// label is dropped afterwards, so these three rules ARE the stream's labels.
+discovery.relabel "containers" {
+	targets = []
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_log_stream"]
+		target_label  = "stream"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		target_label  = "stack"
+	}
+}
+
+// POSITIONS: kept under --storage.path (the alloy_data volume). promtail's
+// positions for docker targets do NOT carry over - there is no legacy import for
+// this component - so on its FIRST start Alloy re-reads what docker still retains
+// of each container's log (json-file, 3 x 10m). Loki absorbs that: lines older
+// than an hour behind a stream's newest are refused as out of order, and exact
+// duplicates (same stream, timestamp and line) are dropped on ingest and again
+// at query time. Expect a burst of "entry too far behind" warnings once.
+loki.source.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	targets          = discovery.docker.containers.targets
+	relabel_rules    = discovery.relabel.containers.rules
+	refresh_interval = "5s"
+	forward_to       = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

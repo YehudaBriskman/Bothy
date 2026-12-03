@@ -1,0 +1,40 @@
+# The login's edge half on an INSTALLED box (the `sso` module in stack/modes.yml,
+# copied into the edge's dynamic directory as an edge file).
+#
+# The repo's edge/dynamic/auth.yml routes oauth2-proxy with PathPrefix(`/oauth2/`).
+# The installed edge allows only exact Path() routers plus the priority-1
+# catch-all (cli/internal/stackgen/edge.go), so here every endpoint the sign-in
+# flow uses is listed by name instead: the same routes, no prefix. A request for
+# any other /oauth2/ path falls through to the portal's catch-all.
+#
+# The middlewares are the repo's, unchanged: `sso-errors` turns the 401 of a gate
+# into oauth2-proxy's sign-in page; `sso` is the plain login check. The role
+# gates (sso-viewer, sso-editor, sso-operator, sso-admin) are
+# edge/dynamic/bothy-gates.yml, shipped as is.
+#
+# Traefik renders this file as a Go template: no doubled braces anywhere.
+http:
+  routers:
+    oauth2-endpoints:
+      rule: "Path(`/oauth2/sign_in`) || Path(`/oauth2/sign_out`) || Path(`/oauth2/start`) || Path(`/oauth2/callback`) || Path(`/oauth2/auth`) || Path(`/oauth2/userinfo`)"
+      entryPoints: [web]
+      priority: 100
+      service: oauth2-proxy
+  services:
+    oauth2-proxy:
+      loadBalancer:
+        servers:
+          - url: "http://oauth2-proxy:4180"
+  middlewares:
+    sso:
+      forwardAuth:
+        address: "http://oauth2-proxy:4180/oauth2/auth"
+        trustForwardHeader: true
+        authResponseHeaders:
+          - X-Auth-Request-User
+          - X-Auth-Request-Email
+    sso-errors:
+      errors:
+        status: ["401"]
+        service: oauth2-proxy
+        query: "/oauth2/sign_in?rd={url}"

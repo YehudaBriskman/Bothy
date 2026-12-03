@@ -5,6 +5,7 @@ networks:
   bothy-socknet:
     name: bothy-socknet
   devnet:
+    external: true
     name: devnet
 services:
   edge:

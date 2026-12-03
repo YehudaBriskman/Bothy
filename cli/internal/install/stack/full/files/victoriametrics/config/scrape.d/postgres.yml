@@ -1,0 +1,7 @@
+# The Postgres exporter, scraped when the `postgres` module is installed (it
+# writes this file into the metrics module's config directory; the `metrics`
+# module's prometheus.yml reads scrape.d/*.yml and re-reads it every minute, so
+# adding or removing the module needs no VictoriaMetrics restart).
+- job_name: postgres
+  static_configs:
+    - targets: ["postgres-exporter:9187"]

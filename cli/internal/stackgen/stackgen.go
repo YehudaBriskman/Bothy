@@ -138,6 +138,19 @@ type Module struct {
 	// installer refuses such a set on a non-loopback bind unless the person opts
 	// in (--expose-unauthenticated), so the default fails closed.
 	UnauthenticatedRead bool `yaml:"unauthenticated_read"`
+	// Gate puts a login in front of every router of the module's services when
+	// the set satisfies `when` (a login module is there): each such router gets
+	// the gate's middlewares appended. A read route behind a gate is no longer
+	// unauthenticated, so the bind guard stops counting the module.
+	Gate *GateSpec `yaml:"gate"`
+	// Inputs are box-specific values with no default (inputs.go).
+	Inputs []InputRow `yaml:"inputs"`
+}
+
+// GateSpec is a module's login gate (see Module.Gate).
+type GateSpec struct {
+	When        []string `yaml:"when"`        // module names or capabilities the set must satisfy
+	Middlewares []string `yaml:"middlewares"` // appended, in order, to each of the module's routers
 }
 
 type BackupSpec struct {
@@ -161,6 +174,11 @@ type Health struct {
 type HTTPRow struct {
 	Path     string `yaml:"path" json:"path"`
 	Contains string `yaml:"contains" json:"contains"`
+	// BehindLogin is computed: every router matching the path is gated. The
+	// installer then proves the gate (the edge answers 401 without a login)
+	// instead of the bytes, which only a signed-in browser can read; the
+	// containers' healthchecks cover the backend.
+	BehindLogin bool `yaml:"-" json:"behind_login,omitempty"`
 }
 
 type PublishRow struct {
@@ -180,6 +198,9 @@ type FileRow struct {
 type EdgeFileRow struct {
 	From string `yaml:"from"`
 	To   string `yaml:"to"`
+	// When lists modules or capabilities the set must satisfy for the file to be
+	// part of the edge (a route file whose routers use a login's gates).
+	When []string `yaml:"when"`
 }
 
 // VolumeSpec is one named volume of a module. The volume is `bothy-<name>`
@@ -246,6 +267,12 @@ type Meta struct {
 	HostAccess []HostAccessRow `json:"host_access,omitempty"`
 	// Backup is what a host backup reads (omitted when nothing is declared).
 	Backup []BackupRow `json:"backup,omitempty"`
+	// Inputs are the set's box-specific values (omitted when none).
+	Inputs []InputRow `json:"inputs,omitempty"`
+	// KeptNetworks keep the repo's name (a mode's keep_name). They are external
+	// to the compose project: the installer creates one that is missing, and
+	// `compose down` never removes one other containers may share.
+	KeptNetworks []string `json:"kept_networks,omitempty"`
 }
 
 // ModuleMeta is one member of the generated set.
@@ -264,6 +291,10 @@ type ModuleMeta struct {
 	Secrets []string `json:"secrets,omitempty"`
 	// UnauthenticatedRead: its routes serve data with no login (see Module).
 	UnauthenticatedRead bool `json:"unauthenticated_read,omitempty"`
+	// LoginGated: declared unauthenticated_read, but every router to its
+	// services is behind a forwardAuth gate in this set, so it is not.
+	LoginGated bool     `json:"login_gated,omitempty"`
+	Inputs     []string `json:"inputs,omitempty"`
 }
 
 type Service struct {
@@ -273,6 +304,9 @@ type Service struct {
 	ImageVar string `json:"image_var"` // the compose variable the installer sets
 	Own      bool   `json:"own"`       // true: manifest.images; false: manifest.third_party
 	MemMiB   int    `json:"mem_mib"`
+	// Job: the service runs to completion (compose `restart: "no"`), a one-shot
+	// that prepares another (a database role, a realm). Healthy = exited 0.
+	Job bool `json:"job,omitempty"`
 }
 
 var memRe = regexp.MustCompile(`^(\d+)([kKmMgG]?)[bB]?$`)
@@ -524,6 +558,18 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	if err != nil {
 		return nil, err
 	}
+	inSet := map[string]bool{}
+	for _, n := range set {
+		inSet[n] = true
+	}
+	satisfied := func(reqs []string) bool {
+		for _, r := range reqs {
+			if !anyIn(ms.candidates(r), inSet) {
+				return false
+			}
+		}
+		return true
+	}
 	// the published ports: the mode's rows first (the first is the one --port
 	// moves), then each module's, in set order
 	publish := append([]PublishRow{}, m.Publish...)
@@ -583,6 +629,9 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				if def, oerr = applyOverride(def, ov); oerr != nil {
 					return nil, fmt.Errorf("module %s: override of %s: %w", mn, s, oerr)
 				}
+			}
+			if mod.Gate != nil && satisfied(mod.Gate.When) {
+				def = gateRouters(def, mod.Gate.Middlewares)
 			}
 			selected[s] = sel{mn, path.Dir(mod.Compose), def}
 			owner[s] = mn
@@ -651,6 +700,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		for _, k := range []string{"build", "container_name", "pull_policy", "ports", "networks", "volumes"} {
 			delete(def, k)
 		}
+		job := fmt.Sprint(def["restart"]) == "no"
 		def["image"] = "${" + ivar + ":?not set: run bothy install}"
 		def["pull_policy"] = "never" // the installer pulls by digest first; compose never decides what to fetch
 		if hc, ok := def["healthcheck"].(map[string]any); ok && hc["disable"] != true {
@@ -771,7 +821,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		}
 		modMem[d.module] += mem
 		services[s] = def
-		meta.Services = append(meta.Services, Service{Name: s, Module: d.module, ImageKey: key, ImageVar: ivar, Own: own, MemMiB: mem})
+		meta.Services = append(meta.Services, Service{Name: s, Module: d.module, ImageKey: key, ImageVar: ivar, Own: own, MemMiB: mem, Job: job})
 	}
 	for _, p := range publish {
 		if _, ok := services[p.Service]; !ok {
@@ -802,6 +852,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	}
 	files := map[string][]byte{}
 	modFiles := map[string][]string{}
+	var view *edgeView
 	// the generated edge: file-provider routes from the services' labels
 	if m.Edge != nil {
 		defs := map[string]map[string]any{}
@@ -811,6 +862,9 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		var static []edgeStatic
 		for _, mn := range set {
 			for _, ef := range ms.Modules[mn].EdgeFiles {
+				if !satisfied(ef.When) {
+					continue
+				}
 				b, err := fs.ReadFile(fsys, ef.From)
 				if err != nil {
 					return nil, fmt.Errorf("module %s: edge file: %w", mn, err)
@@ -818,10 +872,11 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				static = append(static, edgeStatic{module: mn, name: edgeFileName(ef), body: b})
 			}
 		}
-		routes, err := genEdge(m, publish, defs, services, static)
+		routes, v, err := genEdge(m, publish, defs, services, static)
 		if err != nil {
 			return nil, err
 		}
+		view = v
 		for _, st := range static {
 			to := path.Join(m.Edge.Dir, st.name)
 			if _, dup := files[to]; dup || st.name == edgeFile(m.Edge) {
@@ -895,6 +950,18 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		}
 		mm := ModuleMeta{Name: mn, Description: mod.Description, MemMiB: mod.MemoryMiB, Core: mod.Core, UnauthenticatedRead: mod.UnauthenticatedRead,
 			Requires: nz(mod.Requires), Provides: nz(mod.Provides), Services: nz(mod.Services)}
+		// "Unauthenticated" is a property of the routes, not of the module: when
+		// every router to its services is behind a login in THIS set, it is not.
+		if mod.UnauthenticatedRead && view != nil {
+			open := false
+			for _, s := range mod.Services {
+				open = open || view.open[s]
+			}
+			mm.UnauthenticatedRead, mm.LoginGated = open, !open
+		}
+		for _, in := range mod.Inputs {
+			mm.Inputs = append(mm.Inputs, in.Name)
+		}
 		sort.Strings(modFiles[mn])
 		mm.Files = nz(modFiles[mn])
 		mm.Mkdirs = sortedKeys(modMkdirs[mn])
@@ -920,8 +987,20 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 			}
 			meta.Backup = append(meta.Backup, BackupRow{Module: mn, Dir: d})
 		}
+		for _, br := range mod.Health.Bytes {
+			if view.behindLogin(br.Path) {
+				return nil, fmt.Errorf("module %s: health bytes row %s is behind a login in this set; only an http row can be (its gate is what gets proved)", mn, br.Path)
+			}
+		}
 		meta.Verify.Bytes = append(meta.Verify.Bytes, mod.Health.Bytes...)
-		meta.Verify.HTTP = append(meta.Verify.HTTP, mod.Health.HTTP...)
+		for _, hr := range mod.Health.HTTP {
+			p := hr.Path
+			if i := strings.IndexByte(p, '?'); i >= 0 {
+				p = p[:i]
+			}
+			hr.BehindLogin = view.behindLogin(p)
+			meta.Verify.HTTP = append(meta.Verify.HTTP, hr)
+		}
 	}
 	for d := range mkdirs {
 		if d != "." {
@@ -931,9 +1010,17 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	sort.Strings(meta.Mkdirs)
 	sort.Strings(meta.Files)
 	meta.Secrets = ms.setSecrets(set)
+	meta.Inputs = ms.setInputs(set)
 
 	networks := map[string]any{}
 	for _, n := range kept {
+		if m.Networks[n].KeepName {
+			// external: compose never creates or removes it; the installer creates
+			// it when missing, uninstall leaves it to whoever else uses it
+			networks[netName(n)] = map[string]any{"name": netName(n), "external": true}
+			meta.KeptNetworks = append(meta.KeptNetworks, netName(n))
+			continue
+		}
 		networks[netName(n)] = map[string]any{"name": netName(n)}
 	}
 	doc := map[string]any{"name": m.Project, "services": services}
@@ -1067,4 +1154,47 @@ func stripLiveVar(vs string) string {
 		return vs[m[2]:m[3]] + vs[m[1]:]
 	}
 	return vs
+}
+
+// gateRouters appends middlewares to every router a service's (enabled) traefik
+// labels declare. Labels come back as a list.
+func gateRouters(def map[string]any, mws []string) map[string]any {
+	ls := labelList(def["labels"])
+	enabled := false
+	for _, l := range ls {
+		enabled = enabled || strings.EqualFold(l, "traefik.enable=true")
+	}
+	if !enabled {
+		return def
+	}
+	routers := map[string]bool{}
+	for _, l := range ls {
+		parts := strings.Split(labelKey(l), ".")
+		if len(parts) == 5 && parts[0] == "traefik" && parts[1] == "http" && parts[2] == "routers" {
+			routers[parts[3]] = true
+		}
+	}
+	out := map[string]any{}
+	for k, v := range def {
+		out[k] = v
+	}
+	for _, r := range sortedKeys(routers) {
+		key := "traefik.http.routers." + r + ".middlewares"
+		var nl []string
+		val := ""
+		for _, l := range ls {
+			if strings.EqualFold(labelKey(l), key) {
+				val = strings.TrimPrefix(l, labelKey(l)+"=")
+				continue
+			}
+			nl = append(nl, l)
+		}
+		all := strings.Join(mws, ",")
+		if val != "" {
+			all = val + "," + all
+		}
+		ls = append(nl, key+"="+all)
+	}
+	out["labels"] = toAny(ls)
+	return out
 }

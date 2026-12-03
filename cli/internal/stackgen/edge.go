@@ -39,10 +39,16 @@ func edgeFile(e *EdgeSpec) string {
 }
 
 var (
-	exactRuleRe = regexp.MustCompile("^Path\\(`[^`]+`\\)( \\|\\| Path\\(`[^`]+`\\))*$")
+	// An exact rule: one or more Path() alternatives, each optionally narrowed to
+	// one method (`Path(x) && Method(GET)`, as the repo's settings and updates
+	// routes are written). A method only narrows: it never widens a path.
+	exactRuleRe = regexp.MustCompile("^" + exactAlt + "( \\|\\| " + exactAlt + ")*$")
+	pathInRule  = regexp.MustCompile("Path\\(`([^`]+)`\\)")
 	hostRuleRe  = regexp.MustCompile(`(?i)host(regexp|sni)?\s*\(`)
 	epRe        = regexp.MustCompile(`^--entrypoints\.([A-Za-z0-9_-]+)\.address=(.*)$`)
 )
+
+const exactAlt = "Path\\(`[^`]+`\\)( && Method\\(`[A-Z]+`\\))?"
 
 // slice-valued keys in labels are comma lists (Traefik's own label rule).
 var sliceKeys = map[string]bool{"entrypoints": true, "middlewares": true, "prefixes": true}
@@ -60,18 +66,31 @@ func edgeFileName(ef EdgeFileRow) string {
 	return path.Base(ef.From)
 }
 
-func genEdge(m Mode, publish []PublishRow, defs map[string]map[string]any, services map[string]any, static []edgeStatic) ([]byte, error) {
+// edgeView is what the generated edge routes, as the rest of the generator
+// needs it: which backends some router reaches with no login in front, and
+// which exact paths are behind one.
+type edgeView struct {
+	open    map[string]bool // service -> some router reaches it with no forwardAuth middleware
+	routed  map[string]bool // service -> some router reaches it
+	gated   map[string]bool // exact path -> some router matching it carries a forwardAuth middleware
+	ungated map[string]bool // exact path -> some router matching it carries none
+}
+
+// behindLogin: every router that matches the exact path is gated.
+func (v *edgeView) behindLogin(p string) bool { return v != nil && v.gated[p] && !v.ungated[p] }
+
+func genEdge(m Mode, publish []PublishRow, defs map[string]map[string]any, services map[string]any, static []edgeStatic) ([]byte, *edgeView, error) {
 	e := m.Edge
 	if e.Service == "" || e.Dir == "" {
-		return nil, fmt.Errorf("edge needs a service and a dir")
+		return nil, nil, fmt.Errorf("edge needs a service and a dir")
 	}
 	edge, ok := services[e.Service].(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("edge service %q is not in this mode", e.Service)
+		return nil, nil, fmt.Errorf("edge service %q is not in this mode", e.Service)
 	}
 	entry, err := lintEdgeStatic(e, publish, edge)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	routers := map[string]any{}
@@ -102,33 +121,33 @@ func genEdge(m Mode, publish []PublishRow, defs map[string]map[string]any, servi
 			val := strings.TrimPrefix(l, k+"=")
 			parts := strings.Split(k, ".")
 			if len(parts) < 5 || parts[1] != "http" {
-				return nil, fmt.Errorf("service %s: label %q: only traefik.http.<routers|services|middlewares>.<name>.<field> is supported", sn, k)
+				return nil, nil, fmt.Errorf("service %s: label %q: only traefik.http.<routers|services|middlewares>.<name>.<field> is supported", sn, k)
 			}
 			kind, name, rest := parts[2], parts[3], parts[4:]
 			id := kind + "/" + name
 			if o, dup := owner[id]; dup && o != sn {
-				return nil, fmt.Errorf("%s %q is declared by both %s and %s", kind, name, o, sn)
+				return nil, nil, fmt.Errorf("%s %q is declared by both %s and %s", kind, name, o, sn)
 			}
 			owner[id] = sn
 			switch kind {
 			case "routers":
 				if err := setRouter(routers, name, rest, val); err != nil {
-					return nil, fmt.Errorf("service %s: label %s: %w", sn, k, err)
+					return nil, nil, fmt.Errorf("service %s: label %s: %w", sn, k, err)
 				}
 			case "services":
 				if strings.Join(rest, ".") != "loadbalancer.server.port" {
-					return nil, fmt.Errorf("service %s: label %s: only loadbalancer.server.port is supported", sn, k)
+					return nil, nil, fmt.Errorf("service %s: label %s: only loadbalancer.server.port is supported", sn, k)
 				}
 				port, err := strconv.Atoi(val)
 				if err != nil || port < 1 || port > 65535 {
-					return nil, fmt.Errorf("service %s: label %s: %q is not a port", sn, k, val)
+					return nil, nil, fmt.Errorf("service %s: label %s: %q is not a port", sn, k, val)
 				}
 				svcs[name] = map[string]any{"loadBalancer": map[string]any{"servers": []any{
 					map[string]any{"url": fmt.Sprintf("http://%s:%d", sn, port)}}}}
 			case "middlewares":
 				setNested(mws, append([]string{name}, rest...), val)
 			default:
-				return nil, fmt.Errorf("service %s: label %s: unknown kind %q", sn, k, kind)
+				return nil, nil, fmt.Errorf("service %s: label %s: unknown kind %q", sn, k, kind)
 			}
 		}
 	}
@@ -139,12 +158,13 @@ func genEdge(m Mode, publish []PublishRow, defs map[string]map[string]any, servi
 	allR, allS, allM := copyMap(routers), copyMap(svcs), copyMap(mws)
 	for _, st := range static {
 		if err := mergeStatic(st, allR, allS, allM, owner); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if err := lintRouters(allR, allS, allM, entry, services); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	view := viewOf(allR, allS, allM)
 
 	// The labels are now config: drop them from the generated compose.
 	for _, sn := range names {
@@ -182,9 +202,46 @@ func genEdge(m Mode, publish []PublishRow, defs map[string]map[string]any, servi
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(map[string]any{"http": http}); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return buf.Bytes(), nil
+	return buf.Bytes(), view, nil
+}
+
+// viewOf reads the linted routers: a router is behind a login when one of its
+// middlewares is a forwardAuth (the gate decides, the backend never sees an
+// unauthenticated request). Generic: nothing here names a gate or a service.
+func viewOf(routers, svcs, mws map[string]any) *edgeView {
+	v := &edgeView{open: map[string]bool{}, routed: map[string]bool{}, gated: map[string]bool{}, ungated: map[string]bool{}}
+	for _, n := range sortedKeysAny(routers) {
+		r, _ := routers[n].(map[string]any)
+		gated := false
+		for _, mw := range strList(r["middlewares"]) {
+			def, _ := mws[mw].(map[string]any)
+			if _, ok := def["forwardAuth"]; ok {
+				gated = true
+			}
+		}
+		svc, _ := r["service"].(string)
+		for _, u := range lbURLs(svcs[svc]) {
+			pu, err := url.Parse(u)
+			if err != nil {
+				continue
+			}
+			v.routed[pu.Hostname()] = true
+			if !gated {
+				v.open[pu.Hostname()] = true
+			}
+		}
+		rule, _ := r["rule"].(string)
+		for _, mm := range pathInRule.FindAllStringSubmatch(rule, -1) {
+			if gated {
+				v.gated[mm[1]] = true
+			} else {
+				v.ungated[mm[1]] = true
+			}
+		}
+	}
+	return v
 }
 
 func copyMap(m map[string]any) map[string]any {

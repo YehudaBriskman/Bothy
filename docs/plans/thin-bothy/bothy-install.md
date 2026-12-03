@@ -799,10 +799,50 @@ they are not offered unauthenticated. node-exporter keeps `node-metrics`' shape 
 routed, and a routed service may never hold the host. The portal's container list (`/-/api/docker/*`) is not routed:
 on the dev box it is the read proxy, and a service that holds the socket is never routed here.
 
+## 17. The `full` ("Basecamp") and `custom` ("Cairn") modes on Compose (#535, 2026-12-03)
+
+`full` = standard + `postgres` (with its exporter), `sso`, `dashboards` and `k8s-ui`. `custom` has only the core as
+its preset: `bothy install --mode custom --modules a,b,c` adds what they require, shows the set with its memory and
+asks (`--yes` skips the question; non-interactive without it changes nothing). The receipt records the set; the mode
+is only the preset's name.
+
+| Module | Services | MiB | Published | Notes |
+|---|---|---|---|---|
+| `postgres` | postgres, postgres-exporter | 1152 | none | volume `postgres_postgres_data` (adopted); scraped via `scrape.d/` |
+| `sso` (provides `login`) | keycloak-db-init, keycloak, keycloak-init, oauth2-proxy | 1536 | 8090 (Keycloak) | two jobs; edge files `auth.yml` (exact paths), `bothy-gates.yml` |
+| `dashboards` | grafana | 512 | 3000 | own login; volume `monitoring_grafana_data` (adopted) |
+| `k8s-ui` | headlamp, oauth2-proxy-headlamp | 320 | 8110 | kubeconfig from `--kube-context` |
+
+**Inputs, no default (#323).** A module may declare `inputs`: `BOX_IP` (`--box-ip`, required by sso and k8s-ui),
+`DEV_LOGIN_USER` (`--login-email`, required by sso), `KUBE_CONTEXT` (`--kube-context`, optional). A missing required
+input stops `install`, `module add` and `mode set` before anything is fetched (exit 64). Values go to `.env` and the
+receipt (they are not secret); `--import-env` fills them from a checkout's `.env` as it does the secrets, whose names
+are the dev box's (`scripts/bootstrap.sh`).
+
+**Routes behind the login.** With `login` in the set, the repo's `bothy-ops.yml`, `bothy-updates.yml` and
+`bothy-settings.yml` join the edge as they are (`edge_files` with `when: [login]`), and `metrics`, `logs` and `files`
+get `sso-viewer, sso-errors` appended to their routers (`gate`). The lint now accepts `Path(x) && Method(Y)`.
+
+**Bind guard: unauthenticated unless gated.** A module's `unauthenticated_read` holds in a set only if some router to
+its services has no forwardAuth middleware; otherwise `stack.json` says `login_gated` and the guard ignores it. So
+`full` on `0.0.0.0` needs no `--expose-unauthenticated`. A gated health row is proved by its gate (401 without a login).
+
+**Mode changes.** `bothy mode set MODE` moves an installed box: the target preset plus what the person added beyond
+the old preset, through the module apply/rollback path (rollback point, bytes verified, failure restores the previous
+generation). Data directories and volumes of modules that leave are kept.
+
+**Kept networks and purge.** A kept network (`devnet` in full) is `external` in the compose; the installer creates it
+when missing and records that in the receipt. Uninstall removes it only if it created it and nothing else is attached.
+`--purge` removes only the volumes the install named itself; adopted ones are listed as kept.
+
+**Not built:** `traces` (no Tempo), `alerts` (#556), the `cluster` tier (open question on #535).
+
 ## 14. Files
 
 `stack/modes.yml`; `cli/cmd/stackgen`; `cli/internal/stackgen`; `cli/internal/install/{embed,manifest,preflight,
 install,uninstall,host}.go` and `stack/` (generated); `cli/internal/cli/install_cmd.go`;
 `cli/internal/install/{attest,update}.go`; `cli/internal/stackgen/{edge,override}.go`;
 `cli/internal/install/module.go`, `cli/internal/stackgen/modules.go`, `cli/internal/cli/module_cmd.go`, `lab/install-proof/{run-lab-module,fake-node,module-proof}.sh` (module proof, fake release);
-`stack/installed/bothy-files.policy.toml`, `stack/installed/{victoriametrics/prometheus.yml,alloy/config.alloy}` (standard); `lab/install-proof/{run-lab,fake-release,proof}.sh` (faked release) and `lab/install-proof/{run-lab-release,proof-release}.sh` (real release, takes the tag).
+`stack/installed/bothy-files.policy.toml`, `stack/installed/{victoriametrics/prometheus.yml,alloy/config.alloy}` (standard);
+`stack/installed/{traefik/auth.yml,keycloak/realm-devbox.json,grafana/datasources.yml,victoriametrics/scrape.d/postgres.yml}`,
+`cli/internal/install/{inputs,mode}.go`, `cli/internal/stackgen/inputs.go`, `cli/internal/cli/mode_cmd.go` (full, custom); `lab/install-proof/{run-lab,fake-release,proof}.sh` (faked release) and `lab/install-proof/{run-lab-release,proof-release}.sh` (real release, takes the tag).
