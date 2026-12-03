@@ -7,6 +7,8 @@ set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/env.sh"
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/backup-lib.sh"
+# shellcheck disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/edge-networks.sh"
 # `--strict` makes this EXIT NON-ZERO when anything is red. Without it the
 # script always exited 0, so it could report a dead Keycloak and a missing backup
 # and still look, to anything that reads exit codes, exactly like a clean box -
@@ -82,6 +84,14 @@ for c in bothy-socket-proxy portal-socket-proxy bothy-config bothy-control bothy
     red "$c still exists - retired 2026-09; remove it (see the Track A deploy runbook)"
   fi
 done
+
+echo "== edge networks =="
+# Traefik joins its networks only when it is CREATED. A network added to
+# edge/compose.yml after that (settingsnet, #516) never reaches the running
+# container, and every route over it answers 502 while the service behind it is
+# healthy - issue #547, where Settings > Locks broke for a day. The compose file
+# is the expectation; `docker inspect` is what Traefik actually has.
+edge_nets_doctor "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/edge/compose.yml" traefik edge/compose.yml
 
 echo "== scrape targets (victoriametrics) =="
 # Without this guard a missing jq piped its failure into a loop that never

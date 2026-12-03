@@ -281,6 +281,15 @@ jobs:
         if: always()
         run: bash scripts/checks/backup-restore.sh
 
+      # Docker joins a container to its networks only when it is created, so a
+      # network new to edge/compose.yml never reached the running Traefik and
+      # Settings > Locks answered 502 for a day (#547). `just doctor` now names a
+      # missing network and `just network` reconnects it; this proves both on a
+      # stub docker, and that the parser reads the real edge/compose.yml.
+      - name: Traefik is on every network edge/compose.yml gives it, or doctor says which
+        if: always()
+        run: bash scripts/checks/edge-networks.sh
+
       # One log shipper, two deployments, three copies of its version - and no
       # Dependabot group can span the two ecosystems they live in, so the same
       # bump always arrives as two PRs (#232 and #235). Merge one and the box

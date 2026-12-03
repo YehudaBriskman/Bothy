@@ -73,6 +73,15 @@ network:
     # network IS the boundary - authorisation happens at the edge in front of it.
     # Putting it on devnet would hand ~20 containers write access to the docs.
     -docker network create filesnet 2>/dev/null || true
+    # Every create above is a no-op when the network exists, and nothing in this
+    # repo removes one - so a network is never swapped out from under Traefik.
+    # What DOES happen: a network new to edge/compose.yml is created here while
+    # Traefik keeps running, and Docker joins a container to its networks only
+    # when it is created. settingsnet (#516) sat unjoined for a day and
+    # Settings > Locks answered 502 (#547). Connect the running Traefik to any
+    # network it is missing; `just up-edge` (a recreate) remains the full fix,
+    # and `just doctor` reports the gap if this could not close it.
+    @bash -c '. scripts/lib/edge-networks.sh && edge_nets_reconnect edge/compose.yml traefik'
 
 # Bring up EVERYTHING
 # `bootstrap` first, and that is not decoration: on a fresh clone Prometheus is
