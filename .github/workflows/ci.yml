@@ -204,6 +204,14 @@ jobs:
         if: always()
         run: bash scripts/checks/release-manifest.sh
 
+      # #536: every mode in stack/modes.yml (its default set and every module
+      # `bothy module add` could add) finds each image in the manifest this tree
+      # would publish, in the section the installer looks in. release.yml runs
+      # the same script before tagging and on the manifest it generates.
+      - name: Every mode can be installed from the release manifest
+        if: always()
+        run: bash scripts/checks/release-modes.sh
+
       # The release is self-consistent: checksums.txt gets the manifest's line
       # after the images and cli exist, in an order proven statically here, by a
       # script tested on fixtures (idempotent, sorted, refuses malformed input).

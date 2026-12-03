@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "modes": {
+    "mini": {
+      "default": [
+        {
+          "service": "bothy-files",
+          "module": "files",
+          "image_key": "bothy-files",
+          "own": true
+        },
+        {
+          "service": "bothy-web",
+          "module": "web",
+          "image_key": "bothy-web",
+          "own": true
+        },
+        {
+          "service": "traefik",
+          "module": "edge",
+          "image_key": "traefik",
+          "own": false
+        }
+      ],
+      "addable": [
+        {
+          "service": "node-exporter",
+          "module": "node-metrics",
+          "image_key": "node-exporter",
+          "own": false
+        }
+      ]
+    }
+  }
+}

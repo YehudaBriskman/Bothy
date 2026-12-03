@@ -105,6 +105,16 @@ jobs:
             echo "version=$v" >> "$GITHUB_OUTPUT"
           fi
 
+      # #536: every mode in stack/modes.yml, and every module `bothy module add`
+      # could add to it, must find its images in the manifest this release will
+      # publish (release.yml's own images below + the compose digest pins).
+      # Checked HERE, before anything is tagged or pushed, so a release that
+      # could not install a mode is never cut; the release-manifest job checks
+      # the manifest it really generated again. CI runs the same script.
+      - name: Every mode installs from what this release will publish
+        if: steps.decide.outputs.release == 'true'
+        run: bash scripts/checks/release-modes.sh
+
       - name: CI, Install and Upgrade on this exact commit
         id: evidence
         if: steps.decide.outputs.release == 'true'
@@ -387,6 +397,18 @@ jobs:
 
   # The manifest an installer reads: every own image by digest, every third
   # party image by the digest its compose file pins, the commit and the version.
+  #
+  # Third-party images come FROM UPSTREAM, BY DIGEST; there is no GHCR mirror
+  # (owner decision 3 on #530, 2026-12-03; plan step 7, #536). The manifest's
+  # third_party refs are the upstream repositories at the digests the compose
+  # files pin, and an installer pulls exactly those. A digest makes the content
+  # fixed whoever serves it, so a mirror would buy availability, not integrity,
+  # at the cost of a copy job, packages:write on more images, and a second
+  # place for every Dependabot bump to land. Add a mirror (and only for the
+  # image concerned) when an upstream DISAPPEARS (a deleted repository or
+  # digest) or RATE-LIMITS installs (Docker Hub's anonymous pull limit biting
+  # real installs); until then this job never copies an image.
+  # scripts/checks/release-modes.sh proves every mode finds its images here.
   # Built by scripts/gen-release-manifest.py, which fails on any third-party
   # image not pinned by digest. Attached to the release and attested.
   # No packages permission: it only reads the digests the images job recorded.
@@ -447,6 +469,9 @@ jobs:
           done
           python3 scripts/gen-release-manifest.py --version "$V" --commit "$SHA" "${args[@]}" --out release-manifest.json
           jq . release-manifest.json
+          # Before it is attached: the manifest just written satisfies every
+          # mode (#536). The output is the per-mode list, in the release log.
+          bash scripts/checks/release-modes.sh --manifest release-manifest.json
 
       - name: Final checksums.txt - add the manifest's line to the published one
         shell: bash
