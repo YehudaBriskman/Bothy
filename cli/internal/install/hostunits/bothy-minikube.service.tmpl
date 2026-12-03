@@ -15,6 +15,7 @@ Environment=PATH={{.Path}}
 # NEW, EMPTY default cluster and switches the kube context away from it.
 # Compose services on the profile's docker network can take the node's fixed IP
 # first at boot; pre frees it, post reconnects them.
+Environment=MINIKUBE_PROFILE={{.ClusterProfile}}
 ExecStartPre={{.Code}}/scripts/minikube-node-ip.sh pre
 ExecStart=/usr/bin/env minikube start -p {{.ClusterProfile}}
 ExecStartPost={{.Code}}/scripts/minikube-node-ip.sh post

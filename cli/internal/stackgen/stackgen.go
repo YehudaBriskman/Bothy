@@ -145,6 +145,24 @@ type Module struct {
 	Gate *GateSpec `yaml:"gate"`
 	// Inputs are box-specific values with no default (inputs.go).
 	Inputs []InputRow `yaml:"inputs"`
+	// Overlays adjust services OTHER modules run, with the same vocabulary as
+	// Overrides, while this module is in the set (#561): the cluster tier joins
+	// VictoriaMetrics, bothy-ops and Headlamp to the cluster's network and mounts
+	// their credentials. A row whose service is not in the set is skipped (its
+	// module is optional); one that names a service no module runs is an error.
+	// A volume an overlay adds belongs to this module (its mkdirs, its files).
+	Overlays map[string]Override `yaml:"overlays"`
+	// Networks are EXTERNAL networks this module's overlays join, each named by
+	// one of its inputs (kind docker-network): the network belongs to something
+	// outside the stack (minikube's), so compose never creates or removes it,
+	// and its name comes from the box, never from the release.
+	Networks map[string]ModuleNetwork `yaml:"networks"`
+}
+
+// ModuleNetwork is an external network a module's overlays join (see
+// Module.Networks). Input names the module input that holds its Docker name.
+type ModuleNetwork struct {
+	Input string `yaml:"input"`
 }
 
 // GateSpec is a module's login gate (see Module.Gate).
@@ -295,6 +313,8 @@ type ModuleMeta struct {
 	// services is behind a forwardAuth gate in this set, so it is not.
 	LoginGated bool     `json:"login_gated,omitempty"`
 	Inputs     []string `json:"inputs,omitempty"`
+	// Overlays names the services of other modules it adjusts in this set.
+	Overlays []string `json:"overlays,omitempty"`
 }
 
 type Service struct {
@@ -432,7 +452,8 @@ func Generate(repo string) (map[string][]byte, error) {
 	wanted := map[string]map[string]bool{}
 	for _, m := range mods {
 		mod := ms.Modules[m]
-		if wanted[mod.Compose] == nil {
+		// a module with no compose runs no service of its own (only overlays)
+		if mod.Compose != "" && wanted[mod.Compose] == nil {
 			wanted[mod.Compose] = map[string]bool{}
 		}
 		for _, s := range mod.Services {
@@ -604,6 +625,9 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	docs := map[string]map[string]any{}
 	for _, mn := range set {
 		mod := ms.Modules[mn]
+		if len(mod.Services) == 0 {
+			continue // overlays only (applied below)
+		}
 		doc, ok := docs[mod.Compose]
 		if !ok {
 			b, err := readCompose(fsys, mod.Compose)
@@ -630,9 +654,6 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 					return nil, fmt.Errorf("module %s: override of %s: %w", mn, s, oerr)
 				}
 			}
-			if mod.Gate != nil && satisfied(mod.Gate.When) {
-				def = gateRouters(def, mod.Gate.Middlewares)
-			}
 			selected[s] = sel{mn, path.Dir(mod.Compose), def}
 			owner[s] = mn
 			order = append(order, s)
@@ -646,6 +667,57 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 			}
 		}
 	}
+	// Overlays: a module adjusting a service another module of the set runs,
+	// after that module's own override and before its gate (so a route an
+	// overlay adds is gated like the rest). A volume the overlay adds is the
+	// overlaying module's: its mkdirs, and it must declare a named one.
+	ovVol := map[string]map[string]string{} // service -> volume entry -> overlaying module
+	overlaid := map[string][]string{}       // module -> services it overlays in this set
+	for _, mn := range set {
+		mod := ms.Modules[mn]
+		for _, s := range sortedOverlayKeys(mod.Overlays) {
+			sv, ok := selected[s]
+			if !ok {
+				continue // its module is not in the set: nothing to adjust
+			}
+			if sv.module == mn {
+				return nil, fmt.Errorf("module %s: overlay names its own service %q (use overrides)", mn, s)
+			}
+			before := map[string]bool{}
+			for _, v := range strList(sv.def["volumes"]) {
+				before[v] = true
+			}
+			def, err := applyOverride(sv.def, mod.Overlays[s])
+			if err != nil {
+				return nil, fmt.Errorf("module %s: overlay of %s: %w", mn, s, err)
+			}
+			for _, v := range strList(def["volumes"]) {
+				if !before[v] {
+					if ovVol[s] == nil {
+						ovVol[s] = map[string]string{}
+					}
+					ovVol[s][v] = mn
+				}
+			}
+			sv.def = def
+			selected[s] = sv
+			overlaid[mn] = append(overlaid[mn], s)
+		}
+	}
+	for _, s := range order {
+		sv := selected[s]
+		if g := ms.Modules[sv.module].Gate; g != nil && satisfied(g.When) {
+			sv.def = gateRouters(sv.def, g.Middlewares)
+			selected[s] = sv
+		}
+	}
+	// external networks the set's modules declare (named by an input)
+	extNet := map[string]string{} // network key -> input name
+	for _, mn := range set {
+		for n, mnet := range ms.Modules[mn].Networks {
+			extNet[n] = mnet.Input
+		}
+	}
 
 	// A network is kept only when two selected services attach to it.
 	netUse := map[string]int{}
@@ -657,7 +729,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	keep := map[string]bool{}
 	var kept []string
 	for n, c := range netUse {
-		if c >= 2 {
+		if c >= 2 || extNet[n] != "" {
 			keep[n] = true
 			kept = append(kept, n)
 		}
@@ -674,7 +746,9 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	meta.Publish = publish
 	meta.HostAccess = hostRows
 	for _, n := range kept {
-		meta.Networks = append(meta.Networks, netName(n))
+		if extNet[n] == "" {
+			meta.Networks = append(meta.Networks, netName(n))
+		}
 	}
 	services := map[string]any{}
 	mkdirs := map[string]bool{}
@@ -735,6 +809,10 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				if !ok {
 					return nil, fmt.Errorf("service %s: only short-form volumes are supported", s)
 				}
+				vm := d.module // whose mount this is: the owner's, or an overlay's
+				if om := ovVol[s][vs]; om != "" {
+					vm = om
+				}
 				// A checkout live-state path is written ${BOTHY_X:-./rel} (scripts/lib/
 				// paths.tsv, #531). The installed layout is the installer's to decide,
 				// so its default is taken as the source and the variable dropped:
@@ -759,25 +837,25 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				case strings.HasPrefix(src, "./") && !strings.Contains(src, ".."):
 					rel := path.Join(s, strings.TrimPrefix(src, "./"))
 					mkdirs[rel] = true
-					if modMkdirs[d.module] == nil {
-						modMkdirs[d.module] = map[string]bool{}
+					if modMkdirs[vm] == nil {
+						modMkdirs[vm] = map[string]bool{}
 					}
-					modMkdirs[d.module][rel] = true
+					modMkdirs[vm][rel] = true
 					parts[0] = "./" + rel
 				case !strings.ContainsAny(src, "/.$"):
-					spec, ok := ms.Modules[d.module].Volumes[src]
+					spec, ok := ms.Modules[vm].Volumes[src]
 					if !ok {
-						return nil, fmt.Errorf("service %s: named volume %q is not declared under module %s's volumes in stack/modes.yml", s, src, d.module)
+						return nil, fmt.Errorf("service %s: named volume %q is not declared under module %s's volumes in stack/modes.yml", s, src, vm)
 					}
 					name := "bothy-" + src
 					if spec.ExternalName != "" {
 						name = spec.ExternalName
 					}
-					volumes[name] = VolumeMeta{Name: name, Module: d.module, Adopted: spec.ExternalName != ""}
-					if volUsed[d.module] == nil {
-						volUsed[d.module] = map[string]bool{}
+					volumes[name] = VolumeMeta{Name: name, Module: vm, Adopted: spec.ExternalName != ""}
+					if volUsed[vm] == nil {
+						volUsed[vm] = map[string]bool{}
 					}
-					volUsed[d.module][src] = true
+					volUsed[vm][src] = true
 					parts[0] = name
 				default:
 					return nil, fmt.Errorf("service %s mounts %q, which an installed box does not have; allow it in stack/modes.yml or drop the service from this mode", s, src)
@@ -945,7 +1023,8 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		if modMem[mn] != mod.MemoryMiB {
 			return nil, fmt.Errorf("module %s declares memory_mib %d but its services' limits add up to %d: the number shown to a person must be the one the budget gate uses", mn, mod.MemoryMiB, modMem[mn])
 		}
-		if !healthy[mn] && len(mod.Health.Bytes) == 0 && len(mod.Health.HTTP) == 0 {
+		// a module that runs nothing (only overlays) has its targets' contract
+		if len(mod.Services) > 0 && !healthy[mn] && len(mod.Health.Bytes) == 0 && len(mod.Health.HTTP) == 0 {
 			return nil, fmt.Errorf("module %s has no health contract: give one of its services a healthcheck, or declare health.http / health.bytes", mn)
 		}
 		mm := ModuleMeta{Name: mn, Description: mod.Description, MemMiB: mod.MemoryMiB, Core: mod.Core, UnauthenticatedRead: mod.UnauthenticatedRead,
@@ -962,6 +1041,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		for _, in := range mod.Inputs {
 			mm.Inputs = append(mm.Inputs, in.Name)
 		}
+		mm.Overlays = overlaid[mn]
 		sort.Strings(modFiles[mn])
 		mm.Files = nz(modFiles[mn])
 		mm.Mkdirs = sortedKeys(modMkdirs[mn])
@@ -1014,6 +1094,12 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 
 	networks := map[string]any{}
 	for _, n := range kept {
+		if in := extNet[n]; in != "" {
+			// external and named by the box (an input): it belongs to the
+			// cluster, so compose neither creates nor removes it
+			networks[netName(n)] = map[string]any{"name": "${" + in + ":?set it with bothy install --" + ms.inputFlag(in) + "}", "external": true}
+			continue
+		}
 		if m.Networks[n].KeepName {
 			// external: compose never creates or removes it; the installer creates
 			// it when missing, uninstall leaves it to whoever else uses it
@@ -1196,5 +1282,14 @@ func gateRouters(def map[string]any, mws []string) map[string]any {
 		ls = append(nl, key+"="+all)
 	}
 	out["labels"] = toAny(ls)
+	return out
+}
+
+func sortedOverlayKeys(m map[string]Override) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
 	return out
 }

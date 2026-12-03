@@ -43,7 +43,15 @@ binary, no checkout) gets its units from `bothy host install` instead (or
   (`bothy-backup`, `bothy-collector`) are USER units, enabled with
   `systemctl --user` - no root. Opt-in groups (`--with`): `updater` (the
   release, through `bothy update`: see below), `cluster` (`bothy-minikube.service`,
-  `--cluster-profile NAME`), `windows-host` (`bothy-wsl-fix-mtu.service`).
+  `--cluster-profile NAME`, plus the user units `bothy-cluster-auth.{service,timer}`),
+  `windows-host` (`bothy-wsl-fix-mtu.service`).
+- `bothy-cluster-auth` is the host half of the stack's `cluster` module (#561):
+  hourly, as you and with your kubeconfig's context `NAME`, it runs
+  `scripts/cluster-auth.sh`, which applies the cluster's accounts and
+  kube-state-metrics and writes each token into the stack directory that mounts
+  it (`victoriametrics/kube-auth`, `headlamp/kube`, `bothy-ops/kube`). No
+  container ever holds that identity. The module itself is
+  `bothy module add cluster --cluster-network NET --cluster-address ADDR`.
 - bothy never runs sudo. For the two system units it writes the file under
   `<root>/host/units/` and prints `sudo install ... /etc/systemd/system/` and
   `sudo systemctl enable --now`. A copy, not `systemctl link`: a linked file

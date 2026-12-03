@@ -1,0 +1,68 @@
+# The Kubernetes cluster, scraped from OUTSIDE by the stack's VictoriaMetrics -
+# the `cluster` module of stack/modes.yml (#561), copied to
+# <root>/stack/victoriametrics/config/scrape.d/kubernetes.yml.
+#
+# The installed form of monitoring/scrape.d/kubernetes.yml, which is the dev
+# box's: the same three jobs and the same series cuts (read that file for why
+# each is kept), with the box's own values instead of the dev box's minikube
+# profile. VictoriaMetrics substitutes %{NAME} from its environment when it
+# loads this file; the module's overlay sets both from the stack's .env:
+#   KUBE_NODE     the node's address on the cluster's Docker network (--cluster-address)
+#   KUBE_NETWORK  that network (--cluster-network), also the `cluster` label
+# VictoriaMetrics joins that network through the same overlay; from the stack's
+# own network the node's address times out (Docker isolates bridge networks).
+#
+# The kubelet token is minted ON THE HOST by `bothy host install --with
+# cluster` (scripts/cluster-auth.sh) into <root>/stack/victoriametrics/kube-auth/,
+# mounted at /etc/kube-auth. Until it exists the two kubelet jobs are DOWN and
+# kube-state-metrics (plain HTTP on its NodePort) is not affected.
+#
+# A BARE LIST: VictoriaMetrics' format for an included file.
+
+- job_name: kube-state-metrics
+  honor_labels: true
+  static_configs:
+    - targets: ["%{KUBE_NODE}:30808"]
+      labels:
+        cluster: "%{KUBE_NETWORK}"
+
+- job_name: kubelet
+  scheme: https
+  authorization:
+    credentials_file: /etc/kube-auth/token
+  tls_config:
+    # the kubelet's serving cert is self-signed by the kubelet (no CA to check);
+    # the token still authenticates, on a private docker bridge
+    insecure_skip_verify: true
+  metrics_path: /metrics
+  static_configs:
+    - targets: ["%{KUBE_NODE}:10250"]
+      labels:
+        cluster: "%{KUBE_NETWORK}"
+  metric_relabel_configs:
+    - source_labels: [__name__]
+      regex: kubelet_(running_pods|running_containers|node_name|evictions|volume_stats_(used|capacity|available)_bytes|volume_stats_inodes(_used)?|pleg_relist_duration_seconds_(sum|count)|container_log_filesystem_used_bytes)|process_(resident_memory_bytes|cpu_seconds_total)|kubernetes_build_info
+      action: keep
+
+- job_name: kubelet-cadvisor
+  scheme: https
+  authorization:
+    credentials_file: /etc/kube-auth/token
+  tls_config:
+    insecure_skip_verify: true
+  metrics_path: /metrics/cadvisor
+  static_configs:
+    - targets: ["%{KUBE_NODE}:10250"]
+      labels:
+        cluster: "%{KUBE_NETWORK}"
+  metric_relabel_configs:
+    - source_labels: [__name__]
+      regex: container_(cpu_usage_seconds_total|cpu_cfs_throttled_periods_total|memory_working_set_bytes|memory_rss|spec_memory_limit_bytes|network_(receive|transmit)_bytes_total|oom_events_total|start_time_seconds)
+      action: keep
+    - source_labels: [pod]
+      regex: ""
+      action: drop
+    # LOAD-BEARING: drop `name`, so pod series never join the portal's
+    # container lists (which select the compose cAdvisor's by name!="")
+    - regex: name
+      action: labeldrop

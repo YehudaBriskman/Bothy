@@ -47,6 +47,13 @@ chmod 755 "$dir"
 tmp="$(mktemp "$dir/.token.XXXXXX")"
 ( umask 077; printf '%s' "$token" > "$tmp" )
 chmod 600 "$tmp"
+if [ "${BOTHY_LAYOUT:-checkout}" = installed ]; then
+  # An installed box (scripts/cluster-auth.sh, #561) runs no legacy Prometheus:
+  # only VictoriaMetrics reads this, as root, so the file stays the user's.
+  mv -f "$tmp" "$out"
+  echo "wrote $out (mode 600)"
+  exit 0
+fi
 docker run --rm -v "$dir:/d" alpine:3.20 chown 65534:65534 "/d/$(basename "$tmp")"
 mv -f "$tmp" "$out"
 echo "wrote $out (mode 600, uid 65534, gitignored)"

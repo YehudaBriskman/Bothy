@@ -23,9 +23,10 @@ import (
 const ExitUsage = 64
 
 var (
-	hostNameRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$`)
-	emailRe    = regexp.MustCompile(`^[^@\s'"$\x60\\]+@[^@\s'"$\x60\\]+$`)
-	kubeCtxRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,252}$`)
+	hostNameRe  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$`)
+	emailRe     = regexp.MustCompile(`^[^@\s'"$\x60\\]+@[^@\s'"$\x60\\]+$`)
+	kubeCtxRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,252}$`)
+	dockerNetRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 )
 
 // CheckInput says what is wrong with a value of a kind, without repeating it
@@ -50,6 +51,10 @@ func CheckInput(kind, v string) error {
 	case "kube-context":
 		if !kubeCtxRe.MatchString(v) {
 			return fmt.Errorf("is not a kubeconfig context name")
+		}
+	case "docker-network":
+		if !dockerNetRe.MatchString(v) {
+			return fmt.Errorf("is not a Docker network name")
 		}
 	default:
 		return fmt.Errorf("has an unknown kind %q", kind)

@@ -42,8 +42,23 @@ apps/bothy-common/bothy_common
 apps/bothy-settings/hostclient.py
 apps/bothy-settings/bothy_settings/envkeys.py
 
-# cluster (opt-in): bothy-minikube.service frees and restores the node's IP
+# cluster (opt-in): bothy-minikube.service frees and restores the node's IP;
+# bothy-cluster-auth.{service,timer} applies the cluster's accounts and
+# kube-state-metrics and mints the stack's cluster tokens (#561), through the
+# dev box's own generators
 scripts/minikube-node-ip.sh
+scripts/cluster-auth.sh
+scripts/gen-kube-prom-token.sh
+scripts/gen-headlamp-token.sh
+scripts/gen-kube-token.sh
+scripts/lib/bothy-kube-probes.sh
+scripts/k8s-monitoring.sh
+k8s/monitoring/namespace.yaml
+k8s/monitoring/scraper-rbac.yaml
+k8s/monitoring/Chart.yaml
+k8s/monitoring/kube-state-metrics.values.yaml
+k8s/rbac/bothy-browse.yaml
+k8s/rbac/bothy-kube.yaml
 
 # windows-host (opt-in): bothy-wsl-fix-mtu.service runs a ROOT-OWNED copy of
 # this, installed to /usr/local/sbin by the command `bothy host install` prints

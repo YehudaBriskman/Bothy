@@ -120,12 +120,14 @@ echo "wrote $out/kubeconfig (mode 600, server $api)"
 # authenticates is what the can-i table below and Headlamp's own namespace list
 # prove. Only checkable while the network exists, which it does whenever the
 # cluster answered above.
+# KUBE_NETWORK names that network on an installed box (scripts/cluster-auth.sh).
 hostport="${api#https://}"
-if docker network inspect thales-scc >/dev/null 2>&1; then
-  if docker run --rm --network thales-scc alpine:3.20 nc -z -w 3 "${hostport%:*}" "${hostport##*:}" >/dev/null 2>&1; then
-    echo "  $hostport answers from docker network thales-scc"
+net="${KUBE_NETWORK:-thales-scc}"
+if docker network inspect "$net" >/dev/null 2>&1; then
+  if docker run --rm --network "$net" alpine:3.20 nc -z -w 3 "${hostport%:*}" "${hostport##*:}" >/dev/null 2>&1; then
+    echo "  $hostport answers from docker network $net"
   else
-    echo "$api is not reachable from docker network thales-scc - set HEADLAMP_KUBE_API" >&2; exit 1
+    echo "$api is not reachable from docker network $net - set HEADLAMP_KUBE_API" >&2; exit 1
   fi
 fi
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=BothyBox cluster tier - the cluster's accounts and the tokens of the stack's cluster module ({{.ClusterProfile}})
+Documentation=file://{{.Code}}/scripts/cluster-auth.sh
+
+[Service]
+Type=oneshot
+# On the host, as you, with your own kubeconfig (#561): it applies the RBAC and
+# kube-state-metrics into context {{.ClusterProfile}} and writes each token into
+# the stack directory that mounts it. No container ever holds this identity.
+EnvironmentFile={{.EnvFile}}
+Environment=PATH={{.Path}}
+Environment=KUBE_CONTEXT={{.ClusterProfile}}
+Environment=MINIKUBE_PROFILE={{.ClusterProfile}}
+ExecStart=/usr/bin/env bash {{.Code}}/scripts/cluster-auth.sh
+TimeoutStartSec=600
+Nice=10

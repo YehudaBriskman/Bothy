@@ -30,7 +30,9 @@ type InputRow struct {
 //	kube-context  a context of the person's kubeconfig; the installer writes
 //	              that context alone (kubectl config view --minify --flatten)
 //	              to <config dir>/kube/kubeconfig, 0600
-var InputKinds = map[string]bool{"address": true, "email": true, "kube-context": true}
+//	docker-network  the name of an existing Docker network (a cluster's) that
+//	              a module's services join as an external network
+var InputKinds = map[string]bool{"address": true, "email": true, "kube-context": true, "docker-network": true}
 
 var flagNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 
@@ -75,7 +77,7 @@ func (ms *Modes) validateInputs() error {
 			case secret[in.Name]:
 				return fmt.Errorf("%s is also declared as a secret: a value is one or the other", who)
 			case !InputKinds[in.Kind]:
-				return fmt.Errorf("%s: kind %q is not one of address, email, kube-context", who, in.Kind)
+				return fmt.Errorf("%s: kind %q is not one of address, email, kube-context, docker-network", who, in.Kind)
 			case !flagNameRe.MatchString(in.Flag) || ReservedFlags[in.Flag]:
 				return fmt.Errorf("%s: flag %q must be lower-case words joined by '-' and not one of the installer's own flags", who, in.Flag)
 			case strings.TrimSpace(in.Description) == "":
@@ -125,4 +127,15 @@ func (ms *Modes) AllInputs() []InputRow {
 	var all []string
 	all = append(all, ms.ModuleNames()...)
 	return ms.setInputs(all)
+}
+
+// inputFlag is the flag of a declared input (for the message compose prints
+// when the stack's .env lacks it).
+func (ms *Modes) inputFlag(name string) string {
+	for _, in := range ms.AllInputs() {
+		if in.Name == name {
+			return in.Flag
+		}
+	}
+	return name
 }

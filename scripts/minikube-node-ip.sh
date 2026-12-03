@@ -18,8 +18,11 @@
 # Loud by design: every eviction and reconnection is printed to the journal.
 set -Eeuo pipefail
 
-NET=thales-scc
-NODE=thales-scc
+# The profile's network and its node container share the profile's name. The
+# installed unit (bothy-minikube.service) passes MINIKUBE_PROFILE; the dev box's
+# host/systemd/minikube.service does not, and gets its own profile.
+NET="${MINIKUBE_PROFILE:-thales-scc}"
+NODE="$NET"
 STATE="${HOME:-/home/devssh}/.cache/minikube-node-ip.evicted"
 mkdir -p "$(dirname "$STATE")"
 

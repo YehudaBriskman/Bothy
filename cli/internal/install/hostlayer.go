@@ -68,6 +68,8 @@ var hostUnits = []hostUnitSpec{
 	{"bothy-updates-discover.service", HostUpdater, false, false},
 	{"bothy-updates-discover.timer", HostUpdater, false, true},
 	{"bothy-minikube.service", HostCluster, true, true},
+	{"bothy-cluster-auth.service", HostCluster, false, false},
+	{"bothy-cluster-auth.timer", HostCluster, false, true},
 	{"bothy-wsl-fix-mtu.service", HostWindowsHost, true, true},
 }
 

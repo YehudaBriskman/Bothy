@@ -1,0 +1,13 @@
+[Unit]
+Description=Re-assert the BothyBox cluster tier's accounts and tokens hourly (a rebuilt cluster gets them back)
+
+[Timer]
+# After the system unit bothy-minikube has had time to start the cluster; a
+# run while it is down fails and the next one catches up.
+OnBootSec=3min
+OnUnitActiveSec=1h
+AccuracySec=1min
+Unit=bothy-cluster-auth.service
+
+[Install]
+WantedBy=timers.target
