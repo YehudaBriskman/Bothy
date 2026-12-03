@@ -3280,6 +3280,47 @@ mutant "a mirror inside a git work tree is allowed" \
   -- "${BKR_CHECK[@]}"
 
 echo
+echo "── edge networks (#547) ────────────────────────────────────────────"
+EN_CHECK=(bash scripts/checks/edge-networks.sh)
+
+# The #547 state itself: a declared network Traefik is not on, read as fine.
+mutant "a network traefik is missing is not reported" \
+  scripts/lib/edge-networks.sh \
+  '      echo "missing $net"; bad=1' \
+  '      :' \
+  -- "${EN_CHECK[@]}"
+
+# A parser that reads nothing would make every box green forever.
+mutant "the flow-form network list is not read" \
+  scripts/lib/edge-networks.sh \
+  '        for (i = 1; i <= n; i++) if (a[i] != "") print a[i]' \
+  '        n = 0' \
+  -- "${EN_CHECK[@]}"
+
+# Substring is not membership: settingsnetx is not settingsnet.
+mutant "a network matches by substring" \
+  scripts/lib/edge-networks.sh \
+  '    if ! printf '"'"'%s\n'"'"' "$attached" | grep -qxF -- "$net"; then' \
+  '    if ! printf '"'"'%s\n'"'"' "$attached" | grep -qF -- "$net"; then' \
+  -- "${EN_CHECK[@]}"
+
+# A stopped traefik is already the containers section's fault; counting it
+# again here would report one problem as two.
+mutant "a stopped traefik is a second fault" \
+  scripts/lib/edge-networks.sh \
+  '      not-running) dim "$ctr is $arg - its networks are not checked" ;;' \
+  '      not-running) red "$ctr is $arg - its networks are not checked" ;;' \
+  -- "${EN_CHECK[@]}"
+
+# Reconnect must touch only networks that exist; connecting a missing one
+# would fail, and creating it here would bypass `just network`'s flags.
+mutant "reconnect tries a network that does not exist" \
+  scripts/lib/edge-networks.sh \
+  '    if ! docker network inspect "$net" >/dev/null 2>&1; then' \
+  '    if false; then' \
+  -- "${EN_CHECK[@]}"
+
+echo
 echo "── the check harness itself ────────────────────────────────────────"
 # Three suites shipped `cd "$HERE/.."` with no `|| exit`, so a failed cd ran
 # every check below against the caller's directory. shellcheck at -S warning is
