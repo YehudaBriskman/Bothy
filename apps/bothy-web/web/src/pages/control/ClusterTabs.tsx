@@ -627,7 +627,7 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
               <td className="mono cl-key">
                 {e.key}
                 {e.editable && e.policy
-                  ? <Link className="cl-key-why" to="/settings/locks?block=lock-policy">{e.reasonLabel}: unlocked in Locks</Link>
+                  ? <Link className="cl-key-why" to="/settings/locks?block=lock-policy">{e.reasonLabel}: open in Locks</Link>
                   : e.editable && e.meaning && <span className="cl-key-why dim">{e.meaning}</span>}
               </td>
               <td className="mono cl-val">
@@ -648,7 +648,7 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
                     <Button size="sm" type="submit" disabled={!ok || draft === e.value}>Save</Button>
                     <Button variant="ghost" size="sm" onClick={stop}>Cancel</Button>
                     {!ok && (e.policy
-                      ? <span className="ka-hint ka-bad">One token, up to 64 characters: no spaces, quotes, # or $</span>
+                      ? <span className="ka-hint ka-bad">One line, up to 256 characters</span>
                       : <span className="ka-hint ka-bad">Must match <span className="mono">{e.pattern}</span></span>)}
                   </form>
                 ) : (
@@ -667,7 +667,7 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
                   // list here that could disagree with it.
                   <span className="cl-why dim">
                     {e.reasonLabel ?? 'Set in the manifests'}
-                    {e.policyRefused && ' · unlocked, but its value is not one token'}
+                    {e.policyRefused && ' · open, but its value is several lines or very long'}
                   </span>
                 )}
               </td>
@@ -677,9 +677,9 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
       </Table>
       <p className="sa-note">
         {editable} of {all.length} keys can be changed here. Pods read the ConfigMap when they
-        start, so a change without a restart applies on their next restart. An admin can
-        open a whole category below in <Link to="/settings/locks?block=lock-policy">Settings › Locks</Link>;
-        its keys then take one token of up to 64 characters, and relocking applies at the next change.
+        start, so a change without a restart applies on their next restart. This is your project's
+        configuration, so every category starts open; an admin can lock one in <Link to="/settings/locks?block=lock-policy">Settings › Locks</Link>,
+        and a lock applies at the next change. A multi-line value is changed in the manifests.
       </p>
       {legend.length > 0 && (
         <dl className="cl-why-legend">

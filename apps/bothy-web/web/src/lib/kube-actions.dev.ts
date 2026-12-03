@@ -23,10 +23,11 @@ import type {
 const OUTCOME_KEY = 'bothy-dev-kube-outcome';
 const CATALOG = catalogJson as unknown as KubeCatalog;
 
-/** The categories the dev page plays as unlocked in Settings > Locks (slice 3d),
- *  and the service's generic rule for them (guard.POLICY_PATTERN). */
-const DEV_UNLOCKED = new Set(['security']);
-const DEV_POLICY = '(?![0-9]{12})[A-Za-z0-9._:/@,+=%-]{1,64}';
+/** The categories the dev page plays as open in Settings > Locks - every
+ *  ConfigMap category starts open (locks.OPEN_BY_DEFAULT) - and the service's
+ *  generic rule for them (guard.POLICY_PATTERN: any one line, up to 256). */
+const DEV_UNLOCKED = new Set(['mirrored', 'paired', 'address', 'identity', 'security', 'manifests']);
+const DEV_POLICY = '[^\\x00-\\x08\\x0a-\\x1f\\x7f]{0,256}';
 const DEV_POLICY_RE = new RegExp(`^(?:${DEV_POLICY})$`);
 function devPolicyRule(key: string): { pattern: string } | undefined {
   if (CATALOG.configmapKeys[key]) return undefined;
@@ -349,7 +350,7 @@ export async function kubeMock(id: KubeActionId, body: Record<string, unknown>):
         // way the service sends a key of an unlocked category (kube.h_configmap).
         if (r && DEV_UNLOCKED.has(r.name) && DEV_POLICY_RE.test(s.config[key])) {
           return { key, value: s.config[key], editable: true, pattern: DEV_POLICY, policy: r.name, reasonLabel: r.label,
-                   meaning: `${r.label}: unlocked in Settings > Locks. One token, up to 64 characters.` };
+                   meaning: `${r.label}: open in Settings > Locks. Any one line, up to 256 characters.` };
         }
         return {
           key, value: s.config[key], editable: false,

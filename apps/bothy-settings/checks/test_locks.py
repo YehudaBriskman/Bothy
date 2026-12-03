@@ -49,11 +49,31 @@ class Defaults(StoreCase):
         super().setUp()
         locks.register(self.s)
 
-    def test_everything_starts_locked(self) -> None:
+    def test_env_starts_locked_and_configmap_starts_open(self) -> None:
         rows = locks.read_all(self.s)
         self.assertEqual(len(rows), len(locks.CATEGORIES))
-        self.assertTrue(all(r["locked"] for r in rows))
-        self.assertTrue(all(r["version"] == 0 for r in rows))
+        env = [r for r in rows if r["scope"] == "env"]
+        cm = [r for r in rows if r["scope"] == "configmap"]
+        # Bothy's own environment: never written, so locked.
+        self.assertTrue(env and all(r["locked"] and r["version"] == 0 for r in env))
+        # The user's project configuration: written OPEN once, by the system.
+        self.assertTrue(cm and all(not r["locked"] and r["version"] == 1 for r in cm))
+        self.assertTrue(all(r["updated_by"] == "system:bootstrap" for r in cm))
+
+    def test_register_never_reopens_what_an_admin_locked(self) -> None:
+        locks.set_lock(self.s, "configmap", "security", True, actor="admin@example.test", surface="web",
+                       if_version=1)
+        locks.register(self.s)
+        row = next(r for r in locks.read_all(self.s) if r["scope"] == "configmap" and r["category"] == "security")
+        self.assertTrue(row["locked"])
+        self.assertEqual(row["updated_by"], "admin@example.test")
+
+    def test_a_lost_configmap_row_still_reads_locked(self) -> None:
+        # The default is a WRITTEN value, not "unset means open": junk reads locked.
+        c = locks.find("configmap", "address")
+        self.s.put_value(locks.MODULE, c.key, {}, actor="t", surface="cli", if_version=1)
+        row = next(r for r in locks.read_all(self.s) if r["scope"] == "configmap" and r["category"] == "address")
+        self.assertTrue(row["locked"])
 
     def test_register_is_idempotent(self) -> None:
         locks.register(self.s)
@@ -98,17 +118,21 @@ class Routes(ServerCase):
         code, doc = self.jcall("GET", "/settings/locks")
         self.assertEqual(code, 200)
         self.assertEqual(len(doc["locks"]), len(locks.CATEGORIES))
-        self.assertTrue(all(r["locked"] for r in doc["locks"]))
+        self.assertTrue(all(r["locked"] == (r["scope"] == "env") for r in doc["locks"]))
 
     def test_put_unlocks_and_is_audited(self) -> None:
-        code, doc = self.jcall("PUT", "/settings/lock", {"scope": "configmap", "category": "address",
+        code, doc = self.jcall("PUT", "/settings/lock", {"scope": "env", "category": "address",
                                                           "locked": False, "if_version": 0})
         self.assertEqual(code, 200, doc)
-        row = next(r for r in doc["locks"] if r["scope"] == "configmap" and r["category"] == "address")
+        row = next(r for r in doc["locks"] if r["scope"] == "env" and r["category"] == "address")
         self.assertFalse(row["locked"])
         self.assertEqual(row["updated_by"], "alice@example.test")
         audit = self.s.read_audit(limit=1000)
-        self.assertTrue(any(a["module"] == "bothy" and a["key"] == "lock_configmap_address" for a in audit))
+        self.assertTrue(any(a["module"] == "bothy" and a["key"] == "lock_env_address" for a in audit))
+        # An open ConfigMap category locks from the browser like any other.
+        code, doc = self.jcall("PUT", "/settings/lock", {"scope": "configmap", "category": "address",
+                                                          "locked": True, "if_version": 1})
+        self.assertEqual(code, 200, doc)
 
     def test_stale_version_is_409(self) -> None:
         self.call("PUT", "/settings/lock", {"scope": "env", "category": "address", "locked": False, "if_version": 0})
@@ -132,7 +156,7 @@ class Routes(ServerCase):
         self.assertEqual(self.call("PUT", "/settings/value", body)[0], 403)
         self.assertEqual(self.call("POST", "/settings/secret/delete", {"module": "bothy", "key": "lock_env_address", "if_version": 0})[0], 403)
         _, doc = self.jcall("GET", "/settings/locks")
-        self.assertTrue(all(r["locked"] for r in doc["locks"]))
+        self.assertTrue(all(r["locked"] for r in doc["locks"] if r["scope"] == "env"))
 
 
 if __name__ == "__main__":

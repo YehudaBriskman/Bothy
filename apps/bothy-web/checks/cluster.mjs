@@ -110,11 +110,12 @@ if (CATALOG.configmapKeys.DB_POOL_MAX) {
 // A key editable by an unlocked lock category is checked against the rule on
 // its ROW (the service's generic one-token pattern); the catalog has none for it.
 {
-  const P = '(?![0-9]{12})[A-Za-z0-9._:/@,+=%-]{1,64}';
+  const P = '[^\\x00-\\x08\\x0a-\\x1f\\x7f]{0,256}';
   const row = { key: 'DEMO_LOGINS', pattern: P, policy: 'security' };
-  check('policy row: one token is allowed', ['false', 'http://a:1/x', 'a,b'].map((v) => entryAllows(CATALOG, row, v)), [true, true, true]);
-  check('policy row: space, $, empty, 65 chars, 12 digits, newline refused',
-    ['a b', '$X', '', 'x'.repeat(65), '123456789012', 'a\nb'].map((v) => entryAllows(CATALOG, row, v)), [false, false, false, false, false, false]);
+  check('policy row: any one line is allowed, empty included',
+    ['false', 'http://a:1/x', 'a b $X "q" # c', '', 'x'.repeat(256)].map((v) => entryAllows(CATALOG, row, v)), [true, true, true, true, true]);
+  check('policy row: a newline, CR, NUL or 257 chars refused',
+    ['a\nb', 'a\rb', 'a\u0000b', 'x'.repeat(257)].map((v) => entryAllows(CATALOG, row, v)), [false, false, false, false]);
   check('a row without policy still uses the catalog rule', entryAllows(CATALOG, { key: 'DEMO_LOGINS', pattern: P }, 'false'), false);
   check('an allowlisted row keeps its own rule', entryAllows(CATALOG, { key: 'LOG_LEVEL', pattern: 'x' }, 'debug'), true);
 }

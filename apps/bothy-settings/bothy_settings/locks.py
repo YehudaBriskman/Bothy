@@ -9,9 +9,10 @@ checks/test_locks.py holds the two lists to each other.
 
 Stored in the settings store as ordinary non-secret values: module `bothy`, key
 `lock_<scope>_<category>` (dashes become underscores; key names allow no dash),
-value {"locked": bool}. A switch that was never written is LOCKED: the absence of
-a row is the shipped default, so a fresh store and a store that lost the row both
-fail closed.
+value {"locked": bool}. A switch that was never written READS as LOCKED, so a
+store that lost the row fails closed. The shipped default is per scope: `env`
+switches are never written and so start locked; `configmap` switches are written
+open once, at first registration (OPEN_BY_DEFAULT, below).
 
 Writes go only through PUT /settings/lock (the admin gate). The generic value
 routes refuse these keys (server.py), so an operator cannot unlock a category by
@@ -84,9 +85,27 @@ def find(scope: object, category: object) -> Category:
     raise E.NotFound("no such lock category")
 
 
+# Scopes whose switches START OPEN (owner, 2026-12-03). A ConfigMap is the user's
+# own project configuration, not Bothy's: it is editable unless an admin locks a
+# category. Bothy's own environment (`env`) still starts locked.
+#
+# Opened by WRITING {"locked": false} once, when a switch has never been written -
+# not by reading "unset" as open. Every reader still treats anything but an explicit
+# false as locked, so a store that cannot be read, or a row that was lost, still
+# fails closed; and a switch an admin locked is never reopened by a restart.
+OPEN_BY_DEFAULT = frozenset({"configmap"})
+
+
 def register(store, *, actor: str = "system:bootstrap") -> None:
-    """Make every switch a known, non-secret field. Idempotent."""
+    """Make every switch a known, non-secret field, and open the never-written
+    switches of the OPEN_BY_DEFAULT scopes. Idempotent."""
     store.register_fields(MODULE, {c.key: False for c in CATEGORIES}, actor=actor, surface="bootstrap")
+    for c in CATEGORIES:
+        if c.scope not in OPEN_BY_DEFAULT or c.host_only:
+            continue
+        if store.get_meta(MODULE, c.key).set:
+            continue
+        store.put_value(MODULE, c.key, {"locked": False}, actor=actor, surface="bootstrap", if_version=0)
 
 
 def _locked(value: object) -> bool:

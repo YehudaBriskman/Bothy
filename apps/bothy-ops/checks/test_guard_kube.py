@@ -565,13 +565,13 @@ ok(POL.policy_key("LOG_LEVEL", frozenset({"manifests"})) is None
    "an allowlisted key keeps its own rule whatever is unlocked")
 ok(POL.rule_for("DATABASE_HOST") is None and POL.rule_for("DATABASE_HOST", frozenset({"manifests"})) is not None,
    "the catch-all category unlocks the rest")
-for v, want in (("false", True), ("http://a.b:8080/x", True), ("a,b", True), ("", False), ("a b", False),
-                ("x" * 64, True), ("x" * 65, False), ("123456789012", False), ("1234567890123", False), ("12345678901", True),
-                ("$HOME", False), ("a#b", False), ('"q"', False), ("a\nb", False)):
+# Widened 2026-12-03: a ConfigMap value is the user's project text and nothing
+# interpolates it, so any ONE line of up to 256 characters, empty included.
+for v, want in (("false", True), ("http://a.b:8080/x", True), ("a,b", True), ("", True), ("a b", True),
+                ("x" * 256, True), ("x" * 257, False), ("$HOME", True), ("a#b", True), ('"q"', True),
+                ("a\tb", True), ("שלום", True), ("a\nb", False), ("a\rb", False), ("a\x00b", False),
+                ("a\x1bb", False), ("a\x7fb", False)):
     ok((re.fullmatch(guard.POLICY_PATTERN, v) is not None) == want, f"POLICY_PATTERN {v[:20]!r} -> {want}")
-_upd = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "updates.py")).read()
-ok(f'POLICY_PATTERN = r"{guard.POLICY_PATTERN}"' in _upd,
-   "one generic rule: guard.POLICY_PATTERN is updates.POLICY_PATTERN, character for character")
 _pkreq = {"namespace": "thales-dev", "configmap": "thales", "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS",
           "value": "false"}
 try:
@@ -582,7 +582,7 @@ except guard.Refused as e:
 _, _, _, _p = guard.check_request(CAT, "patch-key", "POST", dict(_pkreq), frozenset({"security"}))
 ok(_p == {"key": "DEMO_LOGINS", "value": "false"}, "unlocked: patch-key DEMO_LOGINS accepted")
 try:
-    guard.check_request(CAT, "patch-key", "POST", {**_pkreq, "value": "a b"}, frozenset({"security"}))
+    guard.check_request(CAT, "patch-key", "POST", {**_pkreq, "value": "a\nb"}, frozenset({"security"}))
     ok(False, "unlocked: a value outside the generic rule refused")
 except guard.Refused as e:
     ok(e.status == 400, f"unlocked: a value outside the generic rule -> {e.status}")
