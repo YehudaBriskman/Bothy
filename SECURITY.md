@@ -472,21 +472,25 @@ It is built so that any one lock failing still leaves the other two:
 | **Service** | Catalog ids must map 1:1 to hard-coded handlers, and every catalog job template must be in the image, or the service **refuses to start**. Namespace enum; RFC 1123 names (`fullmatch`, no dots, no slashes); declared params with bounds; `image` params must be an OCI reference with a tag or digest **and** start with `thales/` or `localhost:5000/thales/` (a rollback may not restore what set-image would refuse); ConfigMap actions name only `thales` and change only the **22 allowlisted keys**, each value fullmatching its own pattern and each pattern a bounded range rather than "a number" (so an order-of-magnitude typo is refused, not only a non-number) - and `kube.py` refuses a key the ConfigMap does not already have, so an action that edits keys cannot add one; `run-template` names one of `migrate`, `seed-identity`, `seed-reference` and the Job body is a file baked into the image - a request that carries a body or an image is refused; `delete-pod` only deletes a pod whose controller chain (walked on the apiserver, by uid) ends at a Deployment or a Job; `type-name` checked server-side; JSON-only POST; cross-site `Sec-Fetch-Site` refused; one TSV audit line per request, including refusals. | `apps/bothy-ops/{guard.py,catalog.toml,kube.py}`, `k8s/job-templates/`, `apps/bothy-common/bothy_common/{http,names,audit}.py` |
 | **Cluster** | ServiceAccount `bothy/bothy-kube` with a Role in **each target namespace only**, **generated** from the `rbac` each action declares: deployments get/list/patch, deployments/scale get/patch, replicasets get/list, pods get/list/delete, pods/log get, jobs get/list/create/delete, configmaps get/patch **by resourceNames `thales` only**, and list on events, services, routes, ingresses, persistentvolumeclaims, networkpolicies, resourcequotas, limitranges. **No** pods/exec, pods/attach, pods/portforward, secrets, watch, update, deletecollection, escalate, bind, impersonate, wildcard, namespace, or ClusterRole. And **above** the Role, a Kyverno admission policy no account here can get around - see below. | `k8s/rbac/bothy-kube.yaml` |
 
-**The lock policy widens the key list, by category, at an admin's word
-(2026-12).** Settings > Locks holds one switch per `[configmap_reasons]`
-category. An unlocked category makes the keys `guard.Policy.reason_for` puts in
-it editable under the **same generic pattern** the compose values use
-(`guard.POLICY_PATTERN`, held equal to `updates.POLICY_PATTERN` by
-`checks/test_guard_kube.py`) - never a pattern from a row or a request; an
-allowlisted key keeps its own rule. **bothy-ops decides here**, because it is
+**The lock policy widens the key list, by category (2026-12).** Settings >
+Locks holds one switch per `[configmap_reasons]` category. **They start OPEN**
+(owner, 2026-12-03): a ConfigMap is the user's project configuration, not
+BothyBox's, so `locks.register` writes `{"locked": false}` once for every
+never-written `configmap` switch; an admin may lock any of them, and a restart
+never reopens one. Readers still treat anything but an explicit false as locked.
+An open category makes the keys `guard.Policy.reason_for` puts in it editable
+under **one generic rule**, `guard.POLICY_PATTERN`: any one line of at most 256
+characters, empty included, no control character but tab. It is wider than the
+compose rule on purpose - a ConfigMap value reaches the apiserver as a JSON
+string and nothing interpolates it, so `$`, quotes and spaces are inert here.
+Never a pattern from a row or a request; an allowlisted key keeps its own rule. **bothy-ops decides here**, because it is
 what patches: `cmlocks.py` reads the switches through the settings store's
 read-only unix socket (its directory bind-mounted read-only by
 `compose.cluster.yml`; the store answers its own uid only, which bothy-ops
 shares) on every `configmap` read and every key change, and any failure to read
 them is "nothing unlocked", so a relock holds from the next request. A key whose
-live value is not one token is refused even when unlocked, after the read and
-before any write, so a multi-line or quoted value cannot be flattened from a
-table cell. It adds no route, no gate, no RBAC and no ConfigMap: the Role, the
+live value is multi-line is refused even when open, after the read and before
+any write, so it cannot be flattened from a table cell. It adds no route, no gate, no RBAC and no ConfigMap: the Role, the
 `thales`-only scope and the type-the-KEY confirmation are unchanged.
 
 **One hand-written file.** `apps/bothy-ops/catalog.toml` is the only place the

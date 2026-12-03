@@ -920,6 +920,7 @@ def _set_unlocked(*cats):
     kube.cmlocks.unlocked = f
 
 
+CM["data"]["MULTI_LINE"] = "a\nb"
 _set_unlocked("security", "manifests", "paired")
 st, _, b = call("GET", f"/kube/configmap?{NS}&configmap=thales")
 rows = {r["key"]: r for r in js(b).get("data", [])}
@@ -930,27 +931,31 @@ ok(rows["DATABASE_HOST"].get("editable") is True and rows["DATABASE_HOST"].get("
    "the catch-all category unlocks like any other")
 ok(rows["APP_BASE_URL"].get("editable") is False and rows["APP_BASE_URL"].get("reason") == "address"
    and "policy" not in rows["APP_BASE_URL"], "a key of a locked category is unchanged")
-ok(rows["OTLP_ENDPOINT"].get("editable") is False and rows["OTLP_ENDPOINT"].get("policyRefused") is True,
-   "unlocked, but an empty live value is not one token: it stays as it is, and says so")
+ok(rows["OTLP_ENDPOINT"].get("editable") is True and rows["OTLP_ENDPOINT"].get("policy") == "paired",
+   "unlocked: an EMPTY live value is editable too (any one line, empty included)")
+ok(rows["MULTI_LINE"].get("editable") is False and rows["MULTI_LINE"].get("policyRefused") is True,
+   "unlocked, but a multi-line live value stays as it is, and says so")
 ok(rows["LOG_LEVEL"].get("pattern") == "debug|info|warn|error" and "policy" not in rows["LOG_LEVEL"],
    "an allowlisted key keeps its own rule")
 st, _, b = call("POST", "/kube/patch-key", {**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "false"})
 ok(st == 200 and CM["data"]["DEMO_LOGINS"] == "false", f"patch-key on an unlocked key -> {st}")
 for body, want, label in (
-    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "a b"}, 400, "a value with a space"),
-    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "$(id)"}, 400, "a shell expansion"),
-    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "x" * 65}, 400, "65 characters"),
-    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "123456789012"}, 400, "a bare 12-digit number"),
+    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "a\nb"}, 400, "a multi-line value"),
+    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "x" * 257}, 400, "257 characters"),
+    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "a\x00b"}, 400, "a NUL"),
     ({**PK, "key": "APP_BASE_URL", "confirm": "APP_BASE_URL", "value": "http://evil"}, 403, "a key whose category is locked"),
     ({**PK, "key": "LOG_LEVEL", "value": "trace"}, 400, "an allowlisted key's own rule still holds"),
 ):
     st, _, b = untouched(f"patch-key {label}", lambda: call("POST", "/kube/patch-key", body))
     ok(st == want, f"unlocked: patch-key {label} -> {st} (want {want})")
+for v in ("a b c", "$(id) and \"quotes\" # too", ""):
+    st, _, b = call("POST", "/kube/patch-key", {**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": v})
+    ok(st == 200 and CM["data"]["DEMO_LOGINS"] == v, f"unlocked: any one line is stored as written ({v!r} -> {st})")
 # Refused only after READING the live value, so the apiserver is asked - but never written to.
 _before = len(SEEN)
-st, _, b = call("POST", "/kube/patch-key", {**PK, "key": "OTLP_ENDPOINT", "confirm": "OTLP_ENDPOINT", "value": "http://x"})
-ok(st == 403 and not any(x[0] == "PATCH" for x in SEEN[_before:]) and CM["data"]["OTLP_ENDPOINT"] == "",
-   f"unlocked: a live value that is not one token is refused, and nothing was written ({st})")
+st, _, b = call("POST", "/kube/patch-key", {**PK, "key": "MULTI_LINE", "confirm": "MULTI_LINE", "value": "x"})
+ok(st == 403 and not any(x[0] == "PATCH" for x in SEEN[_before:]) and CM["data"]["MULTI_LINE"] == "a\nb",
+   f"unlocked: a multi-line live value is refused, and nothing was written ({st})")
 _set_unlocked()
 st, _, b = untouched("patch-key after relock", lambda: call(
     "POST", "/kube/patch-key", {**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "true"}))
@@ -961,6 +966,7 @@ call("GET", f"/kube/deployments?{NS}")
 ok(_asked == [], "views that change no key never ask the store")
 kube.cmlocks.unlocked = _real_unlocked
 CM["data"]["DEMO_LOGINS"] = "true"
+del CM["data"]["MULTI_LINE"]
 
 del CM["data"]["JOB_MAX_WORKERS"]
 SEEN.clear()

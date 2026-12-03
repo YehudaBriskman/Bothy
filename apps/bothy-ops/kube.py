@@ -998,7 +998,7 @@ def h_configmap(c: Ctx) -> dict:
                 row["reasonLabel"] = reason.label
                 row["reasonWhy"] = reason.meaning
                 if pk is not None:
-                    # Unlocked, but the live value is not one token: replacing
+                    # Open, but the live value is several lines: replacing
                     # it with one would lose what it holds. It stays as it is.
                     row["policyRefused"] = True
         rows.append(row)
@@ -1020,7 +1020,7 @@ def _patch_key(c: Ctx) -> tuple[dict, dict]:
     policy = CATALOG.policy if isinstance(CATALOG, guard.Catalog) else guard.Policy()
     pk = policy.policy_key(key, c.unlocked)
     if pk is not None and not _fits(pk, data[key]):
-        raise guard.Refused(f"{key} holds a value that is not one token, so an unlocked category "
+        raise guard.Refused(f"{key} holds a value of several lines or over 256 characters, so an open category "
                             "cannot replace it here - it changes in the manifests", status=403)
     # resourceVersion in a merge patch is a precondition: a ConfigMap changed
     # since the read above is a 409 instead of a lost update.

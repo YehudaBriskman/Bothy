@@ -290,13 +290,17 @@ IMAGE_RE = re.compile(
 IMAGE_MAX = 255
 CONFIG_VALUE_MAX = 256
 
-# The rule for a key that is editable because an admin unlocked its CATEGORY in
-# Settings > Locks (cmlocks.py), rather than because it is in [configmap_keys].
-# Generic by necessity - nobody has read this key's code - so it is the same
-# narrow shape the compose-value policy uses (updates.POLICY_PATTERN): one token,
-# at most 64 characters, no space, quote, `#`, `$` or newline, and not a bare
-# twelve-digit number. A key's own [configmap_keys] rule always wins over this.
-POLICY_PATTERN = r"(?![0-9]{12})[A-Za-z0-9._:/@,+=%-]{1,64}"
+# The rule for a key that is editable because its CATEGORY is open in Settings >
+# Locks (cmlocks.py), rather than because it is in [configmap_keys]. A key's own
+# [configmap_keys] rule always wins over this.
+#
+# WIDENED 2026-12-03 (owner): a ConfigMap is the user's PROJECT configuration, not
+# Bothy's, and a value reaches the apiserver as a JSON string - nothing here
+# interpolates it, so `$`, quotes, `#` and spaces are as harmless as letters. The
+# compose rule's narrowness exists for .env interpolation and does not apply. So:
+# any ONE line of up to 256 characters, empty included, with no control character
+# but tab. A multi-line value stays refused (one table cell, one line).
+POLICY_PATTERN = r"[^\x00-\x08\x0a-\x1f\x7f]{0,256}"
 _POLICY_RE = re.compile(POLICY_PATTERN)
 
 
@@ -386,7 +390,7 @@ class Policy:
         if reason is None or reason.name not in unlocked:
             return None
         return ConfigKey(key, POLICY_PATTERN, _POLICY_RE,
-                         f"{reason.label}: unlocked in Settings > Locks. One token, up to 64 characters.")
+                         f"{reason.label}: open in Settings > Locks. Any one line, up to 256 characters.")
 
     def rule_for(self, key: str, unlocked: frozenset[str] | set[str] = frozenset()) -> ConfigKey | None:
         """The rule a new value for `key` is checked against, or None: not editable."""

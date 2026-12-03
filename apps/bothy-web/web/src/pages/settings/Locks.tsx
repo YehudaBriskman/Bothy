@@ -66,9 +66,10 @@ function LocksBody() {
   return (
     <>
       <p className="set-note">
-        A locked category is never offered for editing, whatever role you hold. Unlocking one lets an
-        operator change those values under a strict one-line pattern: compose values from Settings ›
-        Updates, ConfigMap keys from Control › Cluster › Config. Every switch is recorded in the settings
+        A locked category is never offered for editing, whatever role you hold. BothyBox's own
+        configuration starts locked; unlocking a category lets an operator change those compose values
+        from Settings › Updates, under a strict one-line pattern. Your projects' ConfigMap keys start
+        open - any one line, from Control › Cluster › Config - and an admin may lock a category. Every switch is recorded in the settings
         audit trail. A compose change reaches the Updates page at the host's next check (Updates › Check
         now), and the host re-reads it before it writes anything; a ConfigMap change applies at once.
         {!roleLoading && !isAdmin && ' Your session does not hold admin, so the switches are read-only.'}
