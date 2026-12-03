@@ -349,8 +349,10 @@ ok(over["networks"]["thales-scc"].get("external") is True, "thales-scc is extern
 sec = [v for v in osvc.get("volumes", []) if isinstance(v, dict) and v.get("target") == "/secrets"]
 ok(len(sec) == 1 and sec[0].get("read_only") is True and sec[0].get("bind", {}).get("create_host_path") is False,
    "the token mount is read-only and never auto-created")
-ok(sec and sec[0].get("source") == "../bothy-ops/secrets",
-   "the token source is spelled so it resolves from apps/bothy AND apps/bothy-ops")
+# The default (unset BOTHY_OPS_SECRETS, scripts/lib/paths.tsv) is the spelling that
+# resolves from apps/bothy AND apps/bothy-ops; scripts/checks/live-paths.sh renders it.
+ok(sec and sec[0].get("source") == "${BOTHY_OPS_SECRETS:-../bothy-ops/secrets}",
+   "the token source defaults to the spelling that resolves from apps/bothy AND apps/bothy-ops")
 ok(not any("docker.sock" in str(v) for v in osvc.get("volumes", [])), "the overlay adds no docker socket")
 
 tr = yaml.safe_load(open(os.path.join(REPO, "edge/compose.yml")))["services"]["traefik"]

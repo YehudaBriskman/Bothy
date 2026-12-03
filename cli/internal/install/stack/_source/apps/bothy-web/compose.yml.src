@@ -34,4 +34,4 @@ services:
     pull_policy: never
     restart: unless-stopped
     volumes:
-      - ./data:/usr/share/nginx/html/data:ro
+      - ${BOTHY_WEB_DATA:-./data}:/usr/share/nginx/html/data:ro

@@ -34,8 +34,10 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The live-state paths (scripts/lib/paths.tsv) and the merged environment.
+. "$root/scripts/lib/env.sh"
 ctx="${KUBE_CONTEXT:-thales-scc}"
-out="$root/apps/bothy-ops/secrets"
+out="$BOTHY_OPS_SECRETS"
 sa="system:serviceaccount:bothy:bothy-kube"
 kc=(kubectl --context "$ctx")
 

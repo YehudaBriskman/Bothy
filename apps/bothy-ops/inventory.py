@@ -47,6 +47,8 @@ import sys
 import tempfile
 import time
 
+import livepaths
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 
@@ -253,10 +255,19 @@ def credentials(repo: str, env_path: str) -> dict:
             "purpose": meta.get("purpose"),
             "rotate": meta.get("rotate") if k["credential"] else None,
         })
+    # A live-state path moved by its variable (scripts/lib/paths.tsv, #531) is
+    # read - and shown - where it really is; unmoved, it stays repo-relative.
+    lenv = livepaths.merged_env(repo)
+
+    def where(rel: str) -> tuple[str, str]:
+        real = livepaths.locate(repo, rel, lenv)
+        return real, (rel if real == os.path.join(repo, rel) else real)
+
     files = []
     for f in FILES:
-        m = file_meta(os.path.join(repo, f["path"]))
-        files.append({**f, "expectMode": f["mode"], **{k: v for k, v in m.items() if k != "mode"},
+        real, shown = where(f["path"])
+        m = file_meta(real)
+        files.append({**f, "path": shown, "expectMode": f["mode"], **{k: v for k, v in m.items() if k != "mode"},
                       "actualMode": m.get("mode")})
     for f in files:
         f.pop("mode", None)
@@ -269,8 +280,9 @@ def credentials(repo: str, env_path: str) -> dict:
             row.update({"where": f".env {c['secret']['env']}", "set": bool(k and k["set"]),
                         "changed": env_meta.get("changed"), "changedScope": "file"})
         else:
-            m = file_meta(os.path.join(repo, c["secret"]["file"]))
-            row.update({"where": c["secret"]["file"], "set": bool(m.get("present")),
+            real, shown = where(c["secret"]["file"])
+            m = file_meta(real)
+            row.update({"where": shown, "set": bool(m.get("present")),
                         "changed": m.get("changed"), "changedScope": "file"})
         clients.append(row)
     return {

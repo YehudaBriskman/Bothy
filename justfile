@@ -250,8 +250,9 @@ up-monitoring: network
     if docker network inspect thales-scc >/dev/null 2>&1; then
       files+=(-f monitoring/compose.cluster.yml)
       # The mount source must be a directory before compose creates it as root.
-      mkdir -p monitoring/kube-auth
-      [ -f monitoring/kube-auth/token ] || echo "note: no monitoring/kube-auth/token - run 'just k8s-monitoring' (kubelet jobs stay DOWN until then)"
+      . scripts/lib/env.sh   # BOTHY_MONITORING_SECRETS, from scripts/lib/paths.tsv
+      mkdir -p "$BOTHY_MONITORING_SECRETS/kube-auth"
+      [ -f "$BOTHY_MONITORING_SECRETS/kube-auth/token" ] || echo "note: no $BOTHY_MONITORING_SECRETS/kube-auth/token - run 'just k8s-monitoring' (kubelet jobs stay DOWN until then)"
     fi
     # --wait: healthy where a healthcheck exists (cadvisor's comes from its
     # image), merely RUNNING for loki, which has none - so this proves loki
@@ -341,16 +342,17 @@ up-apps *services: network
     # ...and its socket directory, which compose.cluster.yml mounts read-only into
     # bothy-ops for the ConfigMap lock policy. Yours and 700, as the store requires.
     mkdir -p -m 700 "$state/bothy/settings/run"
+    . scripts/lib/env.sh   # BOTHY_OPS_SECRETS, from scripts/lib/paths.tsv
     files=({{BOTHY}})
     # The Users & roles page: only once `just admin-client` has written a secret.
-    if [ -f apps/bothy-ops/secrets/keycloak-admin-client-secret ]; then
+    if [ -f "$BOTHY_OPS_SECRETS/keycloak-admin-client-secret" ]; then
       files+=(-f apps/bothy-ops/compose.admin.yml)
     fi
     if docker network inspect thales-scc >/dev/null 2>&1; then
-      if [ -d apps/bothy-ops/secrets ]; then
+      if [ -d "$BOTHY_OPS_SECRETS" ]; then
         files+=(-f apps/bothy-ops/compose.cluster.yml)
       else
-        echo "note: thales-scc exists but apps/bothy-ops/secrets does not - run 'just kube-token', then 'just up-apps' again (kube verbs answer 503 until then)"
+        echo "note: thales-scc exists but $BOTHY_OPS_SECRETS does not - run 'just kube-token', then 'just up-apps' again (kube verbs answer 503 until then)"
       fi
     fi
     # BUILD FIRST, every time. bothy-web, bothy-files and bothy-ops are `build:`
@@ -501,6 +503,12 @@ verify mode="":
 # Count the paths and addresses baked in that exist on only one machine.
 portability:
     @bash scripts/checks/portability.sh
+
+# Every live-state path (secrets, audit, portal data) is one variable in
+# scripts/lib/paths.tsv, and every compose default renders the same as the table.
+# Check that every live-state path is one variable with an unchanged default.
+live-paths:
+    @bash scripts/checks/live-paths.sh
 
 # Re-apply the mechanical half of docs/brand/patterns/dataviz.md to
 # monitoring/dashboards/*.json - one datasource syntax, one refresh interval,
@@ -812,7 +820,8 @@ up-headlamp:
     set -euo pipefail
     docker network inspect thales-scc >/dev/null 2>&1 || {
       echo "no docker network thales-scc - start the cluster first: minikube start -p thales-scc" >&2; exit 1; }
-    [ -f apps/headlamp/secrets/kubeconfig ] || ./scripts/gen-headlamp-token.sh
+    . scripts/lib/env.sh   # BOTHY_HEADLAMP_SECRETS, from scripts/lib/paths.tsv
+    [ -f "$BOTHY_HEADLAMP_SECRETS/kubeconfig" ] || ./scripts/gen-headlamp-token.sh
     ./scripts/keycloak-headlamp-client.sh
     env -u HEADLAMP_OAUTH2_CLIENT_SECRET -u HEADLAMP_OAUTH2_COOKIE_SECRET \
       just _up-headlamp

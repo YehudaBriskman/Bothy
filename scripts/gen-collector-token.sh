@@ -43,9 +43,11 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The live-state paths (scripts/lib/paths.tsv) and the merged environment.
+. "$root/scripts/lib/env.sh"
 ctx="${KUBE_CONTEXT:-thales-scc}"
 api="${BOTHY_COLLECTOR_KUBE_API:-https://192.168.49.2:8443}"
-out="$root/apps/bothy-collector/secrets"
+out="$BOTHY_COLLECTOR_SECRETS"
 sa="system:serviceaccount:bothy:bothy-collector"
 kc=(kubectl --context "$ctx")
 

@@ -97,12 +97,23 @@ PROJECT_ROOTS = [Path.home() / "projects"]
 SCAN_DEPTH = 3
 DECL_NAME = "project.dev.yml"
 
+# The repo this file runs from, not a guessed ~/stacks: the checkout can move.
+REPO = Path(__file__).resolve().parents[2]
+
+# Live-state paths (scripts/lib/paths.tsv, #531): BOTHY_WEB_DATA and
+# BOTHY_COLLECTOR_SECRETS move them; an override must be absolute, as in
+# scripts/lib/env.sh. Unset, each is its place in the checkout.
+def _live(var: str, default: Path) -> Path:
+    v = os.environ.get(var) or ""
+    return Path(v) if os.path.isabs(v) else default
+
+
 OUT = Path(
     # PORTAL_COLLECTOR_* are the pre-rename (2026-09) names, still honoured.
     os.environ.get("BOTHY_COLLECTOR_OUT")
     or os.environ.get(
         "PORTAL_COLLECTOR_OUT",
-        str(Path.home() / "stacks/apps/bothy-web/data/projects.json"),
+        str(_live("BOTHY_WEB_DATA", REPO / "apps/bothy-web/data") / "projects.json"),
     )
 )
 
@@ -813,7 +824,7 @@ K8S_TIMEOUT = float(os.environ.get("BOTHY_COLLECTOR_K8S_TIMEOUT") or os.environ.
 # how a privilege gets left in place for a year.
 KUBECONFIG = Path(
     os.environ.get("BOTHY_COLLECTOR_KUBECONFIG")
-    or str(Path(__file__).resolve().parent / "secrets/kubeconfig")
+    or str(_live("BOTHY_COLLECTOR_SECRETS", Path(__file__).resolve().parent / "secrets") / "kubeconfig")
 )
 
 # What the collector may ask the cluster, and the only source of its Role -

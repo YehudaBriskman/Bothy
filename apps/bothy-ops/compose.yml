@@ -105,10 +105,10 @@ services:
       # mounted unwritable - and the audit writer swallows that by design (a full
       # disk must not block a legitimate restart). The symptom would be a
       # silently empty audit trail, the worst way for one to be broken.
-      - ./audit:/audit:rw
+      - ${BOTHY_OPS_AUDIT:-./audit}:/audit:rw
       # bothy-files' write and patch logs, READ-ONLY, for the Settings audit
       # viewer. bothy-files stays the only writer of its own trail.
-      - ../bothy-files/audit:/audit-files:ro
+      - ${BOTHY_FILES_AUDIT:-../bothy-files/audit}:/audit-files:ro
       # The credential and backup inventory, METADATA ONLY, written on the host
       # by apps/bothy-ops/inventory.py (`just admin-inventory`, and the
       # bothy-inventory timer). Mounted instead of .env and ~/backups on purpose:

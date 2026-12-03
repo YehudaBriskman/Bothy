@@ -284,8 +284,16 @@ fi
 # forms. Members are stored relative to their roots - apps/... under the repo,
 # bothy/... under $STATE_ROOT - so a restore can put them back anywhere.
 state_args=()
-repo_parts=(); for p in apps/bothy-ops/audit apps/bothy-files/audit; do
-  [ -d "$root/$p" ] && repo_parts+=("$p"); done
+# The audit dirs are BOTHY_OPS_AUDIT / BOTHY_FILES_AUDIT (scripts/lib/paths.tsv).
+# Inside the checkout - the default - they are archived as before, relative to
+# it. Moved elsewhere they are NOT archived yet, and that is said every night
+# rather than discovered at a restore: backing up the install root is #537.
+repo_parts=(); for d in "$BOTHY_OPS_AUDIT" "$BOTHY_FILES_AUDIT"; do
+  case "$d" in
+    "$root"/*) p="${d#"$root"/}"; [ -d "$root/$p" ] && repo_parts+=("$p") ;;
+    *) fail "state: $d is outside the checkout and is not backed up (#537)" ;;
+  esac
+done
 # bothy/tokens is the bearer-token store (tokens.json, tokens.lock, audit.log;
 # 0700 dir, 0600 files). Nothing else holds it, and a lost store means every
 # minted token must be re-issued by hand (data-and-state.md R6).

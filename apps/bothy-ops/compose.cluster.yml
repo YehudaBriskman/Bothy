@@ -36,7 +36,7 @@ services:
       # says what to run. Directory, not files: the token is replaced by rename,
       # and kube.py re-reads it on every request, so a rotation needs no restart.
       - type: bind
-        source: ../bothy-ops/secrets
+        source: ${BOTHY_OPS_SECRETS:-../bothy-ops/secrets}
         target: /secrets
         read_only: true
         bind:

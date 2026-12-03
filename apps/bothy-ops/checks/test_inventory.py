@@ -150,6 +150,45 @@ ok("purpose" not in k0 or k0["purpose"] is None or isinstance(k0["purpose"], str
 ok(c["env"].get("mode") == "600", "the .env mode survives the allow-list")
 
 print()
+print("── live-state paths (#531): a moved secret dir is read where it is ──")
+import livepaths  # noqa: E402
+import shutil  # noqa: E402
+os.makedirs(os.path.join(repo, "scripts", "lib"), exist_ok=True)
+shutil.copy(os.path.join(os.path.dirname(os.path.dirname(SVC)), "scripts", "lib", "paths.tsv"),
+            os.path.join(repo, "scripts", "lib", "paths.tsv"))
+ok(("BOTHY_OPS_SECRETS", "apps/bothy-ops/secrets") in livepaths.table(repo), "the twin reads the shell's table")
+_env0 = {"HOME": "/nonexistent"}
+ok(livepaths.locate(repo, "apps/bothy-ops/secrets/token", _env0) == os.path.join(repo, "apps/bothy-ops/secrets/token"),
+   "unset: a live path is where it always was")
+moved = os.path.join(tmp, "elsewhere", "ops-secrets")
+os.makedirs(moved)
+with open(os.path.join(moved, "token"), "w") as fh:
+    fh.write("t")
+os.chmod(os.path.join(moved, "token"), 0o600)
+_envm = {**_env0, "BOTHY_OPS_SECRETS": moved}
+ok(livepaths.locate(repo, "apps/bothy-ops/secrets/token", _envm) == os.path.join(moved, "token"),
+   "set: the same name resolves under the variable")
+ok(livepaths.locate(repo, "apps/bothy-ops/secrets", _envm) == moved, "the directory itself resolves too")
+ok(livepaths.locate(repo, "apps/bothy-ops/secrets/token", {**_env0, "BOTHY_OPS_SECRETS": "rel/x"})
+   == os.path.join(repo, "apps/bothy-ops/secrets/token"), "a relative override is ignored, as env.sh refuses it")
+ok(livepaths.locate(repo, "monitoring/prometheus.yml", _envm) == os.path.join(repo, "monitoring/prometheus.yml"),
+   "a path under no moved row stays the repo's")
+_old = os.environ.get("BOTHY_OPS_SECRETS")
+os.environ["BOTHY_OPS_SECRETS"] = moved
+try:
+    doc2 = inventory.build(repo=repo, env_path=os.path.join(repo, ".env"), backup_root=bk)
+finally:
+    if _old is None:
+        os.environ.pop("BOTHY_OPS_SECRETS", None)
+    else:
+        os.environ["BOTHY_OPS_SECRETS"] = _old
+kt = next(f for f in doc2["credentials"]["files"] if f["id"] == "kube-token")
+ok(kt.get("present") is True and kt["path"] == os.path.join(moved, "token"),
+   f"build(): the moved token is found and shown where it is ({kt.get('path')})")
+os.environ.pop("BOTHY_OPS_SECRETS", None)
+ok(livepaths.table(os.path.join(tmp, "no-such-repo")) == [], "no table: nothing moved, no crash")
+
+print()
 if fails:
     print(f"FAILED: {len(fails)}")
     sys.exit(1)

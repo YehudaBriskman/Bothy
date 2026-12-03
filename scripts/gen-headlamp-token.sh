@@ -32,9 +32,11 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The live-state paths (scripts/lib/paths.tsv) and the merged environment.
+. "$root/scripts/lib/env.sh"
 ctx="${KUBE_CONTEXT:-thales-scc}"
 api="${HEADLAMP_KUBE_API:-https://192.168.49.2:8443}"
-out="$root/apps/headlamp/secrets"
+out="$BOTHY_HEADLAMP_SECRETS"
 sa="system:serviceaccount:bothy:bothy-browse"
 kc=(kubectl --context "$ctx")
 

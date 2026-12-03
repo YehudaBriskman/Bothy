@@ -1,0 +1,26 @@
+# Every live-state path BothyBox keeps, one row each (#531).
+#
+# Live state = something a running box WRITES or generates and git does not hold:
+# credentials, audit trails, generated data. Today all of it sits in the checkout;
+# the binary install (#544) puts it under the install root instead. Each path is
+# one variable so that can happen without editing a compose file or a script.
+#
+# Columns, tab-separated: VARIABLE, default (relative to the repo root), what it holds.
+# An override must be an ABSOLUTE path (scripts/lib/env.sh refuses a relative one:
+# compose would resolve it against a compose file's directory and a script against
+# the repo root, and they would silently disagree).
+#
+# Read by scripts/lib/env.sh (shell) and apps/bothy-ops/livepaths.py (python).
+# Compose files carry the same default inline, as ${VAR:-<path>};
+# scripts/checks/live-paths.sh proves each one renders identically to this table.
+#
+# NOT here yet, deliberately: .env itself (it becomes the settings store, #324),
+# edge/dynamic/bothy-prom.yml (generated edge config; moves with the edge files,
+# #532), STATE_ROOT and friends (already variables, in env.sh).
+BOTHY_OPS_SECRETS	apps/bothy-ops/secrets	bothy-ops credentials: the kube token and CA, the Keycloak admin client secret
+BOTHY_HEADLAMP_SECRETS	apps/headlamp/secrets	Headlamp's kubeconfig
+BOTHY_COLLECTOR_SECRETS	apps/bothy-collector/secrets	the collector's kubeconfig
+BOTHY_MONITORING_SECRETS	monitoring	prom-username.txt, prom-password.txt, prometheus-web.yml, oci-auth.env, kube-auth/
+BOTHY_OPS_AUDIT	apps/bothy-ops/audit	bothy-ops audit logs (actions, admin)
+BOTHY_FILES_AUDIT	apps/bothy-files/audit	Bothy Files write log
+BOTHY_WEB_DATA	apps/bothy-web/data	data the portal serves: projects.json, custom themes

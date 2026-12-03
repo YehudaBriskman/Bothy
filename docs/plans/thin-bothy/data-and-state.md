@@ -50,12 +50,20 @@ Columns are many, so the table is split in two halves over the same row numbers.
 | 7 | **Generated stack files** (compose, edge routes, policy) | `bothy install`/`update` from the embedded release | the repo itself (tracked) | `$DATA/stack/` **[V]** | YAML/TOML, regenerated |
 | 8 | **Bothy Files user notes** (the thing a user actually writes) | the Files editor (`bothy-files`) | `$NOTES_ROOT` (`~/claude-notes`), a git repo; edits arrive from the editor as uncommitted files **[V]** (`backup.sh` notes step) | `$DATA/stack/bothy-files/notes` mounted **read-only** in the container **[V]** (`compose.yml.tmpl:49`): so mini today can show notes but not edit them **[V]** | markdown in a git repo (checkout) or plain files (installed) |
 | 9 | **Undo snapshots** (file trash, config trash) | `bothy-files` | `$STATE_ROOT/bothy/trash`, `.../config-trash` **[V]** | not present in mini (notes are read-only) **[V]** | files |
-| 10 | **Audit logs** (who changed what via the console and Files) | `bothy-ops`, `bothy-files` | `apps/bothy-ops/audit`, `apps/bothy-files/audit` in the checkout **[V]** | n/a in mini; `$STATE/tokens/audit.log` for tokens **[V]** | JSON lines |
+| 10 | **Audit logs** (who changed what via the console and Files) | `bothy-ops`, `bothy-files` | `$BOTHY_OPS_AUDIT`, `$BOTHY_FILES_AUDIT`; default `apps/bothy-ops/audit`, `apps/bothy-files/audit` in the checkout **[V]** (`scripts/lib/paths.tsv`, #531) | n/a in mini; `$STATE/tokens/audit.log` for tokens **[V]** | JSON lines |
 | 11 | **SSO / identity** (Keycloak realm, users, password hashes, clients) | Keycloak, in a `keycloak` database inside the shared Postgres | Postgres volume **[V]** (`backup.sh` pg comment) | **not in mini** (D5: outside mini and standard) **[V]** (README D5); a later module **[P]** | PostgreSQL |
 | 12 | **Shared Postgres** (the projects' dev database + Keycloak's DB) | Postgres; projects | Docker named volume | module, not in mini **[P]** | PostgreSQL; major upgrade = new volume (`pgmajor.py`) **[V]** per `updates-and-rollback.md` s7 |
 | 13 | **Metrics, logs, dashboards, alert state** (VictoriaMetrics 15 d, Loki 7 d, Grafana `grafana.db`, Alloy positions) | their containers | Docker volumes | modules (Grafana full only, D5) **[P]** | TSDB parts; SQLite (Grafana); positions file |
 | 14 | **Logs** (host-process logs, container logs) | the processes; Alloy ships to Loki | `$STATE_ROOT/bothy/*` and Loki | docker's json logs; `$STATE/tokens/audit.log` | text |
-| 15 | **Other generated secrets** (`apps/bothy-ops/secrets`, `headlamp/secrets`, `bothy-collector/secrets`, `monitoring/kube-auth`) | `gen-*.sh` scripts | in the checkout, git-ignored **[V]** | n/a | tokens bound to one cluster |
+| 15 | **Other generated secrets** (`apps/bothy-ops/secrets`, `headlamp/secrets`, `bothy-collector/secrets`, `monitoring/kube-auth`) | `gen-*.sh` scripts | `$BOTHY_OPS_SECRETS`, `$BOTHY_HEADLAMP_SECRETS`, `$BOTHY_COLLECTOR_SECRETS`, `$BOTHY_MONITORING_SECRETS`; default in the checkout, git-ignored **[V]** (`scripts/lib/paths.tsv`, #531) | n/a | tokens bound to one cluster |
+
+Every checkout path in rows 10 and 15, plus the portal's data directory
+(`$BOTHY_WEB_DATA`, `apps/bothy-web/data`: `projects.json` and custom themes), is
+one variable in `scripts/lib/paths.tsv` (#531). Unset, it is the checkout path
+above. Set, it must be absolute. `scripts/checks/live-paths.sh` renders every
+compose stack both ways and requires identical output. Not yet a variable: `.env`
+(row 3, becomes the store, #324) and `edge/dynamic/bothy-prom.yml` (generated edge
+config, #532).
 
 ### 1b. Who may touch it, how big, how bad to lose, how well covered
 

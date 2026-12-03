@@ -28,8 +28,10 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The live-state paths (scripts/lib/paths.tsv) and the merged environment.
+. "$root/scripts/lib/env.sh"
 env_file="${ENV_FILE:-$root/.env}"
-secret_dir="${ADMIN_SECRET_DIR:-$root/apps/bothy-ops/secrets}"
+secret_dir="${ADMIN_SECRET_DIR:-$BOTHY_OPS_SECRETS}"
 secret_file="$secret_dir/keycloak-admin-client-secret"
 mode="${1:-}"
 

@@ -37,7 +37,7 @@ services:
       # `just kube-prom-token` (scripts/gen-kube-prom-token.sh), gitignored.
       # VM runs as root in its container, so the token's 600/uid-65534 mode
       # (set for Prometheus' `nobody`) still reads.
-      - ./kube-auth:/etc/prometheus/kube-auth:ro
+      - ${BOTHY_MONITORING_SECRETS:-.}/kube-auth:/etc/prometheus/kube-auth:ro
     networks: [devnet, thales-scc]
 
 networks:

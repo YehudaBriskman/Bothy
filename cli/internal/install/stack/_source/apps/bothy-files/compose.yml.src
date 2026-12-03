@@ -40,6 +40,6 @@ services:
       - ${NOTES_ROOT:-${HOME}/claude-notes}:/repos/notes:rw
       - ${PROJECTS_ROOT:-${HOME}/projects}:/repos/projects:ro
       - ${HOME_ROOT:-${HOME}}:/repos/home:ro
-      - ./audit:/audit:rw
+      - ${BOTHY_FILES_AUDIT:-./audit}:/audit:rw
       - ${STATE_ROOT:-${HOME}/.local/state}/bothy/trash:/var/lib/bothy/trash:rw
       - ${STATE_ROOT:-${HOME}/.local/state}/bothy/config-trash:/var/lib/bothy/config-trash:rw

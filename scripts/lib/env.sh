@@ -73,3 +73,30 @@ fi
 : "${STATE_ROOT:=$HOME/.local/state}"
 : "${BACKUP_ROOT:=$HOME/backups}"
 export NOTES_ROOT PROJECTS_ROOT HOME_ROOT STATE_ROOT BACKUP_ROOT
+
+# Live-state paths (#531): one variable per row of scripts/lib/paths.tsv, each an
+# ABSOLUTE path once this has run. Unset means today's place in the checkout.
+# A relative override is refused, not resolved: compose would read it against a
+# compose file's directory and this against the repo root, and the two would
+# disagree without a word.
+if [ ! -f "$BOTHY_ROOT/scripts/lib/paths.tsv" ]; then
+  printf 'env.sh: %s is missing - the live-state path variables are unset\n' "$BOTHY_ROOT/scripts/lib/paths.tsv" >&2
+else
+while IFS="$(printf '\t')" read -r _pv _pd _; do
+  case "$_pv" in ''|'#'*) continue ;; esac
+  eval "_pval=\${$_pv:-}"
+  if [ -z "$_pval" ]; then
+    _pval="$BOTHY_ROOT/$_pd"
+  else
+    case "$_pval" in
+      /*) ;;
+      *) printf 'env.sh: %s must be an absolute path (got %s)\n' "$_pv" "$_pval" >&2; exit 1 ;;
+    esac
+  fi
+  eval "$_pv=\$_pval"; export "${_pv?}"
+done < "$BOTHY_ROOT/scripts/lib/paths.tsv"
+unset _pv _pd _pval
+# The collector's output is a file inside BOTHY_WEB_DATA unless set on its own.
+: "${BOTHY_COLLECTOR_OUT:=$BOTHY_WEB_DATA/projects.json}"
+export BOTHY_COLLECTOR_OUT
+fi
