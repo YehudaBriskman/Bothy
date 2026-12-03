@@ -26,7 +26,7 @@
 #                         http   a path via the edge contains a given text
 #   overrides           adjust a repo service for an installed box (see `edge`):
 #                       command_remove/command_add/replace, volumes_remove/volumes_add,
-#                       tmpfs_add, env_remove, env_set (KEY=value), drop_keys,
+#                       tmpfs_add, tmpfs_remove, env_remove, env_set (KEY=value), drop_keys,
 #                       labels_remove, labels_set, networks_remove (repo networks
 #                       the service must not join), healthcheck (set the compose
 #                       check, e.g. the one the image carries; never `disable`)
@@ -86,6 +86,12 @@
 #                       namespaces: a comma list of Kubernetes namespace names
 #                       (at most 16, none repeated, none of kube-system,
 #                       kube-public, kube-node-lease, bothy, monitoring)
+#                       directory: an existing folder bound in place of a
+#                       module's own (a volume ${NAME:-./rel}:/target:ro). Always
+#                       :ro, except that ANOTHER module's overlay may re-mount
+#                       the same ${NAME:-./rel} :rw (files-write, #580). The
+#                       installer refuses the install root or config dir, a
+#                       folder inside them, or one above them
 #   overlays            {service: <override rows>}: adjust a service ANOTHER module
 #                       runs, while this module is in the set (#561) - the same
 #                       vocabulary as overrides, applied after the owner's
@@ -265,7 +271,8 @@ modules:
   # ONE root, `notes`, a single folder under the install dir (<root>/stack/
   # bothy-files/notes), READ-ONLY (policy `writable = false`, a `:ro` mount, and
   # no write route at the edge, because this install has no login). Policy file:
-  # stack/installed/bothy-files.policy.toml. Not exposed: /write, /delete,
+  # stack/installed/bothy-files.policy.toml. (With a login, the files-write
+  # module below overlays it writable for operators, #580.) Not exposed: /write, /delete,
   # /config/* (no auth to gate them) and /raw, /archive (they are served from
   # the :8100 sandbox origin, which an installed box does not publish).
   files:
@@ -321,6 +328,47 @@ modules:
           - traefik.http.middlewares.files-deidentify.headers.customRequestHeaders.X-Auth-Request-Preferred-Username=
           - traefik.http.middlewares.files-deidentify.headers.customRequestHeaders.X-Forwarded-User=
           - traefik.http.middlewares.files-deidentify.headers.customRequestHeaders.X-Forwarded-Email=
+
+  # Editing the notes, for operators (#580): what the dev box's Files offers,
+  # behind the same kind of gate, and only where there is a login to gate with
+  # (requires `login`; in full's preset). It runs nothing: it OVERLAYS the files
+  # module's service, so mini and standard - and any set without a login - keep
+  # the read-only reader byte for byte, and removing the login removes this too.
+  # In a set that has it:
+  #   - the files module's notes bind is re-mounted :rw - the SAME folder: the
+  #     files module's NOTES_DIR input (--notes-dir; `bothy migrate` sets it to
+  #     the dev box's original notes folder, one source of truth), else the
+  #     stack's bothy-files/notes;
+  #   - the policy is stack/installed/bothy-files-write.policy.toml (the same
+  #     file with `writable = true`), by POLICY_FILE;
+  #   - the snapshot net and the write log are real stack dirs, not tmpfs, and
+  #     both are in the backup set;
+  #   - /write and /delete are routed (stack/installed/traefik/bothy-files-write.yml),
+  #     each behind sso-operator after the identity-header strip. Config forms,
+  #     /raw and /archive stay unrouted.
+  files-write:
+    description: Edit the notes in Files - write and delete for the operator role, behind the login; every overwrite is snapshotted first, and the snapshots are backed up.
+    requires: [notes, login]
+    modes: [full]
+    files:
+      - {from: stack/installed/bothy-files-write.policy.toml, to: bothy-files/policy/policy-write.toml}
+    edge_files:
+      - {from: stack/installed/traefik/bothy-files-write.yml}
+    # proved at every apply: without a login, the write route answers 401
+    health:
+      http:
+        - {path: /-/api/files/write, contains: "\"error\""}
+    backup:
+      dirs: [bothy-files/trash, bothy-files/audit]
+    overlays:
+      bothy-files:
+        volumes_remove: [/repos/notes]
+        volumes_add:
+          - ${NOTES_DIR:-./notes}:/repos/notes:rw
+          - ./trash:/var/lib/bothy/trash:rw
+          - ./audit:/audit:rw
+        tmpfs_remove: [/audit, /var/lib/bothy/trash]
+        env_set: [POLICY_FILE=/etc/bothy-files/policy-write.toml]
 
   # The THIRD module, and the proof that a module is data: it is the repo's own
   # prom/node-exporter service from monitoring/compose.yml, unchanged, with an

@@ -35,7 +35,10 @@ type InputRow struct {
 //	directory     an absolute path to an existing directory on the host, bound
 //	              READ-ONLY in place of a module's own folder: a volume written
 //	              ${NAME:-./rel}:/target:ro (bothy migrate binds the checkout's
-//	              notes this way, so there is one copy of them)
+//	              notes this way, so there is one copy of them). Only another
+//	              module's overlay may re-mount that same folder :rw (files-write
+//	              in a set with a login, #580); the installer also refuses the
+//	              install root or config dir, anything inside or above them
 //	namespaces    a comma list of Kubernetes namespace names (#576), at most 16,
 //	              none repeated and none of Kubernetes' or Bothy's own
 var InputKinds = map[string]bool{"address": true, "email": true, "kube-context": true, "docker-network": true, "directory": true, "namespaces": true}

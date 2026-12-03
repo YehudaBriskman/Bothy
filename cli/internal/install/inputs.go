@@ -140,6 +140,11 @@ func resolveInputs(o Options, st *Stack, rec *Receipt) (map[string]string, error
 		if err := CheckInput(in.Kind, v); err != nil {
 			return nil, &CodedError{ExitUsage, fmt.Sprintf("%s (from %s) %v", in.Name, from, err)}
 		}
+		if in.Kind == "directory" {
+			if err := pathOutsideInstall(v, o.DataDir, o.ConfigDir); err != nil {
+				return nil, &CodedError{ExitUsage, fmt.Sprintf("%s (from %s) %v", in.Name, from, err)}
+			}
+		}
 		out[in.Name] = v
 	}
 	if len(missing) > 0 {
@@ -157,6 +162,34 @@ func resolveInputs(o Options, st *Stack, rec *Receipt) (map[string]string, error
 		}
 	}
 	return out, nil
+}
+
+// pathOutsideInstall refuses a path input that would hand a container the
+// install itself: the install root or the config dir, anything inside them
+// (the stack's .env, the secrets, another module's state) or anything above
+// them (which contains them). Leaving the input unset is how the stack dir's own
+// folder is chosen. Symlinks are resolved on both sides first.
+func pathOutsideInstall(v string, dirs ...string) error {
+	real := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	within := func(a, b string) bool { // a is b or below it
+		rel, err := filepath.Rel(b, a)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+	}
+	p := real(v)
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		if d = real(d); within(p, d) || within(d, p) {
+			return fmt.Errorf("is %s or holds it, or is inside it: a folder outside the install is needed (leave it unset to use the stack's own)", d)
+		}
+	}
+	return nil
 }
 
 // inputEnv is the NAME=value block of the stack's .env.

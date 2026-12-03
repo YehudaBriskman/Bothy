@@ -21,11 +21,16 @@ type Override struct {
 	VolumesRemove []string     `yaml:"volumes_remove"` // by container path (the target)
 	VolumesAdd    []string     `yaml:"volumes_add"`
 	TmpfsAdd      []string     `yaml:"tmpfs_add"`
-	EnvRemove     []string     `yaml:"env_remove"`
-	EnvSet        []string     `yaml:"env_set"`       // KEY=value; replaces the key, or adds it
-	DropKeys      []string     `yaml:"drop_keys"`     // whole compose keys (extra_hosts, ...)
-	LabelsRemove  []string     `yaml:"labels_remove"` // by key prefix
-	LabelsSet     []string     `yaml:"labels_set"`    // key=value; replaces the key, or adds it
+	// TmpfsRemove drops tmpfs mounts by container path: an overlay that puts a
+	// real directory where the owner keeps a scratch tmpfs (a snapshot net that
+	// must outlive the container) removes the tmpfs first, since one target
+	// cannot be both.
+	TmpfsRemove  []string `yaml:"tmpfs_remove"`
+	EnvRemove    []string `yaml:"env_remove"`
+	EnvSet       []string `yaml:"env_set"`       // KEY=value; replaces the key, or adds it
+	DropKeys     []string `yaml:"drop_keys"`     // whole compose keys (extra_hosts, ...)
+	LabelsRemove []string `yaml:"labels_remove"` // by key prefix
+	LabelsSet    []string `yaml:"labels_set"`    // key=value; replaces the key, or adds it
 	// NetworksRemove detaches the service from repo networks it must not join on
 	// an installed box (a socket proxy the edge must not be able to reach).
 	NetworksRemove []string `yaml:"networks_remove"`
@@ -205,6 +210,30 @@ func applyOverride(in map[string]any, ov Override) (map[string]any, error) {
 			nv = append(nv, a)
 		}
 		def["volumes"] = nv
+	}
+	if len(ov.TmpfsRemove) > 0 {
+		var nt []string
+		removed := map[string]bool{}
+	tl:
+		for _, t := range strList(def["tmpfs"]) {
+			for _, r := range ov.TmpfsRemove {
+				if t == r || strings.HasPrefix(t, r+":") { // a tmpfs entry may carry options (/run:size=64m)
+					removed[r] = true
+					continue tl
+				}
+			}
+			nt = append(nt, t)
+		}
+		for _, r := range ov.TmpfsRemove {
+			if !removed[r] {
+				return nil, fmt.Errorf("tmpfs_remove %q matches no tmpfs mount", r)
+			}
+		}
+		if len(nt) == 0 {
+			delete(def, "tmpfs")
+		} else {
+			def["tmpfs"] = toAny(nt)
+		}
 	}
 	if len(ov.TmpfsAdd) > 0 {
 		def["tmpfs"] = toAny(append(strList(def["tmpfs"]), ov.TmpfsAdd...))

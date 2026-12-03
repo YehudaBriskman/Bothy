@@ -154,6 +154,13 @@ func (b *fbox) Run(ctx context.Context, name string, args ...string) ([]byte, er
 	return nil, fmt.Errorf("unexpected command in test: %s", k)
 }
 
+// filesWriteGated: the edge on disk routes /-/api/files/write behind the
+// operator gate (what the fake edge answers 401 for, as Traefik would).
+func (b *fbox) filesWriteGated() bool {
+	raw, err := os.ReadFile(filepath.Join(b.o.stackDir(), "traefik", "dynamic", "bothy-files-write.yml"))
+	return err == nil && strings.Contains(string(raw), "Path(`/-/api/files/write`)") && strings.Contains(string(raw), "sso-operator")
+}
+
 func newFbox(t *testing.T, mode string) *fbox {
 	t.Helper()
 	mp, cp := fullRelease(t, "2026.11.0")
@@ -168,6 +175,8 @@ func newFbox(t *testing.T, mode string) *fbox {
 		case strings.HasSuffix(u, "/version.json"):
 			return 200, []byte(`{"revision":"` + commit + `"}`), nil
 		case login && (strings.Contains(u, "/-/api/prom/") || strings.Contains(u, "/-/api/loki/")):
+			return 401, []byte("sign in"), nil
+		case strings.Contains(u, "/-/api/files/write") && b.filesWriteGated():
 			return 401, []byte("sign in"), nil
 		case strings.HasSuffix(u, ":80/"):
 			return 200, []byte("<html>portal</html>"), nil
@@ -385,7 +394,7 @@ func TestModeChangesKeepDataAndRollBack(t *testing.T) {
 	if kc, err := os.ReadFile(filepath.Join(b.o.ConfigDir, "kube", "kubeconfig")); err != nil || string(kc) != emptyKubeconfig {
 		t.Errorf("kubeconfig: %q %v", kc, err)
 	}
-	if !strings.Contains(out, "+dashboards,k8s-ui,postgres,sso") || !strings.Contains(out, "behind the login") {
+	if !strings.Contains(out, "+dashboards,files-write,k8s-ui,postgres,sso") || !strings.Contains(out, "behind the login") {
 		t.Errorf("mode change output:\n%s", out)
 	}
 
