@@ -94,6 +94,16 @@ def _locked(value: object) -> bool:
     return not (isinstance(value, dict) and value.get("locked") is False)
 
 
+def is_unlocked(store, scope: str, category: str) -> bool:
+    """True only for an explicit {"locked": false} on a known switch. Anything else -
+    never written, junk, an unknown category, a store error - is locked."""
+    try:
+        m = store.get_meta(MODULE, find(scope, category).key)
+    except Exception:  # noqa: BLE001 - every failure to read the switch is "locked"
+        return False
+    return bool(m.set) and not _locked(m.value)
+
+
 def read_all(store) -> list[dict]:
     metas = {m.key: m for m in store.list_meta(MODULE)}
     out = []

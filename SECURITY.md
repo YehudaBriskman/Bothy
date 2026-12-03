@@ -1025,16 +1025,18 @@ and `GET` and `PUT /-/api/settings/inbox`, behind `sso-viewer`;
 `POST /-/api/settings/secret/generate` and `/secret/delete`, and
 `GET /-/api/settings/audit` behind **`sso-operator`**.
 
-- **No route returns a secret's value, and none can.** The service imports no
-  decrypt function: the library's one decrypt path,
-  `Store.reveal_for_projection`, belongs to the host-side renderer (#318).
-  `apps/bothy-settings/checks/test_server.py` writes secrets over HTTP, calls
-  every GET route, and searches every answer for six spellings of each value.
+- **No route returns a secret's value, and none can.** No route calls a decrypt
+  function: the library's one decrypt path, `Store.reveal_for_projection`, is
+  reached only by the renderer (`bothy_settings/render.py`, below), which writes a
+  file and returns a status holding no value.
+  `apps/bothy-settings/checks/test_server.py` and `test_env.py` write secrets over
+  HTTP, call every route, and search every answer for six spellings of each value.
   The `/secrets` route returns metadata only: set, version, who, when and a keyed
   fingerprint.
 - **A key nobody registered cannot be written.** The store refuses a put to a
-  key outside its fields registry, and nothing is registered until a later slice
-  registers its own keys, so shipping this service writes nothing anywhere else.
+  key outside its fields registry. Registered today: the lock switches and module
+  `env` (below); on an empty store the only file it writes outside its database is
+  a header-only `run/rendered.env`, which merges as nothing.
 - **Its own network, holding exactly two.** `settingsnet` is traefik and
   `bothy-settings`, created `--internal`, so the service has no route out. It authenticates nobody, so
   reachability is authorisation (the `opsnet` precedent).
@@ -1066,6 +1068,33 @@ and `GET` and `PUT /-/api/settings/inbox`, behind `sso-viewer`;
   that: it serves only non-secret values, which the key and the database already
   give away. **Masking those paths in bothy-files' mounts must happen before #322
   adds writes over the socket.**
+- **Module `env` holds the stack's `.env` keys, and is rendered to a plaintext
+  file** (#318, store side; `apps/bothy-settings/bothy_settings/envkeys.py`,
+  `render.py`). Its fields are exactly the keys `.env.example` names
+  (`test_env.py` fails when the two drift). The four write routes refuse more
+  for it than for any other module: a key in `envkeys.NEVER_HTTP` is a **403
+  whatever any lock says** - the bootstrap-written keys (the five generated
+  credentials, `BOX_IP`, `PUID`, `PGID`), every host path (`*_ROOT`,
+  `BOTHY_BACKUP_MIRROR`) and the sign-in identities (`DEV_LOGIN_USER`,
+  `KEYCLOAK_ADMIN_USER`), the env lock's `boundary` idea; any other non-secret
+  is a 403 unless the `env-indirection` lock is explicitly unlocked, and any other
+  secret unless `secret` is (anything but `{"locked": false}` is locked). A value
+  is a string with no single quote, newline, CR or NUL (non-secrets at most 256
+  characters), refused at write time by the library itself, so it cannot break or
+  extend the file. After every write to the module, and at start, the service
+  writes `${STATE_ROOT:-~/.local/state}/bothy/settings/run/rendered.env` - one
+  `KEY='value'` per set field, **secrets decrypted** - 0600 in the 0700 `run/`,
+  by temp file, fsync and rename, keeping the file it replaces as
+  `rendered.env.prev` (0600). That is the same exposure as `~/stacks/.env`, which
+  it is merged over: plaintext on disk, readable by the host owner, and by
+  bothy-files' read-only home mount exactly as `.env` is through its repo mount.
+  It is **not in any backup**: `scripts/backup.sh` archives only the named
+  `bothy/trash`, `bothy/config-trash` and `bothy/tokens` from the state root
+  (`scripts/checks/backup-restore.sh` asserts no `settings/` member), and the
+  store's own backup is the SQLite file. A failed render never stops the service:
+  it is logged, leaves the previous file in place, and shows as `render.ok: false`
+  on `GET /-/api/settings/modules`. Each rendered secret writes a `projection`
+  audit row (key only).
 - **Per-person UI state is kept here, and is NOT audited per change** (added
   2026-12-02). `GET`/`PUT /-/api/settings/inbox` hold one JSON document per
   person - the inbox's read and dismissed marks - in the `user_state` table
