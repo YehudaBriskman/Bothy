@@ -438,16 +438,35 @@ func TestHostSwitchAndRollback(t *testing.T) {
 	if bb, _ := os.ReadFile(filepath.Join(o.hostDir(), "current", "f")); string(bb) != "1.1.0" {
 		t.Errorf("current/f = %q", bb)
 	}
-	if err := rollbackHost(o, prev); err != nil || o.hostLink("current") != "1.0.0" {
+	if err := rollbackHost(o, prev, ""); err != nil || o.hostLink("current") != "1.0.0" {
 		t.Fatalf("rollback: %v, current %q", err, o.hostLink("current"))
 	}
 	if bb, _ := os.ReadFile(filepath.Join(o.hostDir(), "current", "f")); string(bb) != "1.0.0" {
 		t.Errorf("after rollback current/f = %q", bb)
 	}
+	if _, err := os.Stat(filepath.Join(o.hostDir(), "1.1.0")); err == nil {
+		t.Error("the rolled-back copy 1.1.0 was kept")
+	}
+	unpack("1.1.0")
 	_, _ = switchHost(o, "1.1.0")
 	unpack("1.2.0")
+	// a failed switch to a third version: current AND previous go back, and the
+	// copy that previous named before the switch is still there to roll back to
+	pp := o.hostLink("previous")
+	prev, _ = switchHost(o, "1.2.0")
+	if err := rollbackHost(o, prev, pp); err != nil || o.hostLink("current") != "1.1.0" || o.hostLink("previous") != "1.0.0" {
+		t.Fatalf("failed switch rolled back to %s/%s (%v), want 1.1.0/1.0.0", o.hostLink("current"), o.hostLink("previous"), err)
+	}
+	if _, err := os.Stat(filepath.Join(o.hostDir(), "1.0.0", "HOST.json")); err != nil {
+		t.Error("the older copy was pruned by a switch that was rolled back")
+	}
+	if _, err := os.Stat(filepath.Join(o.hostDir(), "1.2.0")); err == nil {
+		t.Error("the failed version's copy was kept after the rollback")
+	}
+	unpack("1.2.0")
 	_, _ = switchHost(o, "1.2.0")
-	// a third version prunes what no rollback can reach
+	pruneHost(o)
+	// a third version, once kept, prunes what no rollback can reach
 	if _, err := os.Stat(filepath.Join(o.hostDir(), "1.0.0")); err == nil {
 		t.Error("1.0.0 was kept, though neither current nor previous names it")
 	}

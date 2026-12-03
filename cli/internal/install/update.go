@@ -143,7 +143,7 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 	}
 	o.previous = &Previous{Version: rec.Version, Commit: rec.Commit, ManifestSHA256: rec.ManifestSHA256, Images: rec.Images}
 	acts := buildPlan(h, o, st, m, msha, rec, images)
-	hostSwitched, hostPrev := false, ""
+	hostSwitched, hostPrev, hostPrevPrev := false, "", o.hostLink("previous")
 	if o.HostInstalled() {
 		acts = append([]Action{{"host", fmt.Sprintf("switch %s to %s (previous kept for rollback)", filepath.Join(o.hostDir(), "current"), hostTo), !hostNeeds,
 			func(context.Context) error {
@@ -194,7 +194,7 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 		recordFailure(o, cause)
 		p("\nupdate FAILED at %s: %v", step, cause)
 		if hostSwitched {
-			if herr := rollbackHost(o, hostPrev); herr != nil {
+			if herr := rollbackHost(o, hostPrev, hostPrevPrev); herr != nil {
 				p("host layer: could not switch %s back to %s: %v", filepath.Join(o.hostDir(), "current"), hostPrev, herr)
 			} else {
 				p("host layer: current -> %s again", versionOrNone(hostPrev))
@@ -265,6 +265,9 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 				}
 			}
 		}
+	}
+	if hostSwitched {
+		pruneHost(o) // the switch is kept: drop what neither current nor previous names
 	}
 	p("\nupdated: release %s -> %s. The previous release stays in %s (and its images are kept) until the next update.", rec.Version, m.Version, prevDir)
 	return nil

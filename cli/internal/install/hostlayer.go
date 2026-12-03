@@ -395,6 +395,7 @@ func HostInstall(ctx context.Context, h Host, ho HostOptions, out io.Writer) err
 			return err
 		}
 		p("   current -> %s%s", strings.TrimPrefix(rec.Version, "v"), map[bool]string{true: "", false: " (previous -> " + prevV + ")"}[prevV == ""])
+		pruneHost(ho.Options)
 	}
 	p("-> files")
 	for _, n := range sortedKeys(files) {

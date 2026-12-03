@@ -294,7 +294,10 @@ func pointHost(o Options, name, version string) error {
 // switchHost makes `current` name version and `previous` name what current
 // named before. Returns that previous version ("" when there was none). Each
 // link changes with one rename, `current` last, so a crash in between leaves
-// the units running a complete copy (old or new), never a half.
+// the units running a complete copy (old or new), never a half. It prunes
+// nothing: until the switch is kept (pruneHost), a rollback must still reach
+// what `previous` named before it (lab acceptance, #544: a failed update left
+// current = previous = the running version, and the older copy deleted).
 func switchHost(o Options, version string) (string, error) {
 	old := o.hostLink("current")
 	if old == version {
@@ -308,16 +311,23 @@ func switchHost(o Options, version string) (string, error) {
 	if err := pointHost(o, "current", version); err != nil {
 		return old, err
 	}
-	pruneHost(o)
 	return old, nil
 }
 
-// rollbackHost puts `current` back on prev (the value switchHost returned).
-func rollbackHost(o Options, prev string) error {
-	if prev == "" {
-		return pointHost(o, "current", "")
+// rollbackHost puts `current` back on prev (the value switchHost returned) and
+// `previous` back on prevPrev (what it named before the switch; "" leaves it),
+// then prunes the copy the failed switch unpacked.
+func rollbackHost(o Options, prev, prevPrev string) error {
+	if err := pointHost(o, "current", prev); err != nil {
+		return err
 	}
-	return pointHost(o, "current", prev)
+	if prevPrev != "" && prevPrev != prev {
+		if err := pointHost(o, "previous", prevPrev); err != nil {
+			return err
+		}
+	}
+	pruneHost(o)
+	return nil
 }
 
 // pruneHost keeps the two copies a rollback can reach (current, previous) and
