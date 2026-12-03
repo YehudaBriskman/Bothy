@@ -3336,6 +3336,43 @@ mutant "a mirror inside a git work tree is allowed" \
   -- "${BKR_CHECK[@]}"
 
 echo
+echo "── the updater on an installed box (#538) ─────────────────────────"
+# No checkout, so no git; the release, not a pin; bothy update's own rollback.
+REL_CHECK=(python3 apps/bothy-ops/checks/test_release.py)
+
+mutant "an installed box runs git after all" \
+  apps/bothy-ops/updater/hostio.py \
+  'if os.path.basename(argv[0]) == "git" and _layout_installed():' \
+  'if False:' \
+  -- "${REL_CHECK[@]}"
+
+mutant "a third-party component gets its own plan on an installed box" \
+  apps/bothy-ops/updater/plans.py \
+  '        raise release.follows_release(comp.id)' \
+  '        pass' \
+  -- "${REL_CHECK[@]}"
+
+mutant "a release bothy update rolled back is offered again" \
+  apps/bothy-ops/updater/release.py \
+  '    if b and norm(b.get("tag")) == to:' \
+  '    if False:' \
+  -- "${REL_CHECK[@]}"
+
+mutant "a receipt left in-progress is recorded as a success" \
+  apps/bothy-ops/updater/release.py \
+  '    if after["status"] != "complete":' \
+  '    if False:' \
+  -- "${REL_CHECK[@]}"
+
+mutant "the installed night job reads the checkout's backup unit" \
+  apps/bothy-ops/updater/auto.py \
+  '    if cfg.installed:
+        return INSTALLED_BACKUP_UNIT, "state"' \
+  '    if False:
+        return INSTALLED_BACKUP_UNIT, "state"' \
+  -- "${REL_CHECK[@]}"
+
+echo
 echo "── the host layer (#537) ───────────────────────────────────────────"
 # scripts/checks/host-asset.sh and backup-installed.sh, and release-order.sh's
 # host rows. Each row removes one thing they claim to prove.
@@ -3353,6 +3390,13 @@ mutant "the host asset's timestamps follow the build, not the commit" \
 mutant "the host asset drops a listed path" \
   host/asset.list \
   'apps/bothy-ops/livepaths.py' \
+  '' \
+  -- "${HA_CHECK[@]}"
+
+# The catalog left out of the asset: an installed box's updater cannot plan.
+mutant "the host asset drops the update catalog" \
+  host/asset.list \
+  'apps/bothy-ops/updates.toml' \
   '' \
   -- "${HA_CHECK[@]}"
 

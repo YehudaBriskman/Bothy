@@ -1598,6 +1598,10 @@ def status(catalog: Catalog) -> dict:
     p = catalog.policy
     queue = _queued()
     return {"discovery": meta, "summary": summary,
+            # #538: "checkout" (the pins main holds) or "installed" (the release
+            # the receipt names), and on an installed box what is newer.
+            "layout": "installed" if (doc or {}).get("layout") == "installed" else "checkout",
+            "release": _release_block(doc),
             "policy": {"windowStart": p.window_start, "windowEnd": p.window_end,
                        "requireBackup": p.require_backup, "requireDoctor": p.require_doctor,
                        "maxAutoPerNight": p.max_auto_per_night, "pauseOnFailure": p.pause_on_failure,
@@ -1745,12 +1749,13 @@ def _plan(p: object) -> dict | None:
         "procedure": _strs_list(p.get("procedure"), 12, 400),
         **({"cluster": _cluster(p["cluster"])} if isinstance(p.get("cluster"), dict) else {}),
         **({"pgMajor": _pg_major(p["pgMajor"])} if isinstance(p.get("pgMajor"), dict) else {}),
+        **({"release": _release_plan(p["release"])} if isinstance(p.get("release"), dict) else {}),
     }
 
 
 _SNAPSHOT_KINDS = ("image", "victoriametrics", "loki", "grafana", "keycloak", "git", "helm", "daemonset",
                    "pg-dumpall")
-PLAN_KINDS = ("cluster", "postgres-major")
+PLAN_KINDS = ("cluster", "postgres-major", "release")
 NOTE_MIN, NOTE_MAX = 10, 500
 
 
@@ -1776,6 +1781,39 @@ def _pg_major(g: dict) -> dict:
             "dataBytes": _num(g.get("dataBytes")), "databases": _strs_list(g.get("databases"), 32, 63),
             "keycloakDb": _s(g.get("keycloakDb"), 63), "stops": _strs_list(g.get("stops"), 8, 63),
             "deleteOld": _s(g.get("deleteOld"), 200)}
+
+
+_RELVER = re.compile(r"\d{1,5}\.\d{1,5}\.\d{1,5}")
+
+
+def _relver(v: object) -> str | None:
+    return v if isinstance(v, str) and _RELVER.fullmatch(v) else None
+
+
+def _release_plan(r: dict) -> dict:
+    """An installed box's release plan (#538, updater/release.py): which release,
+    to which, and what the receipt says - copied field by field."""
+    return {"from": _relver(r.get("from")), "to": _relver(r.get("to")),
+            "tag": r["tag"] if isinstance(r.get("tag"), str) and _TAG.fullmatch(r["tag"]) else None,
+            "mode": _s(r.get("mode"), 40), "root": _s(r.get("root"), 200),
+            "lastUpdateError": _s(r.get("lastUpdateError"), 300), "previous": _relver(r.get("previous")),
+            "watchAfter": _num(r.get("watchAfter"))}
+
+
+def _release_block(doc: dict | None) -> dict | None:
+    """available.json's `release` block (an installed box), through an allow-list."""
+    r = (doc or {}).get("release")
+    if not isinstance(r, dict):
+        return None
+    rec = r.get("receipt") if isinstance(r.get("receipt"), dict) else {}
+    return {"checkedAt": _iso_or_none(r.get("checkedAt")), "current": _relver(r.get("current")),
+            "binary": _relver(r.get("binary")), "latest": _relver(r.get("latest")),
+            "tag": r["tag"] if isinstance(r.get("tag"), str) and _TAG.fullmatch(r["tag"]) else None,
+            "updateAvailable": r.get("updateAvailable") is True, "error": _s(r.get("error"), 300),
+            "errorKind": r.get("errorKind") if r.get("errorKind") in ("rate-limited", "offline", "other",
+                                                                       "receipt") else None,
+            "status": _s(rec.get("status"), 20), "mode": _s(rec.get("mode"), 40),
+            "lastUpdateError": _s(rec.get("lastUpdateError"), 300), "previous": _relver(rec.get("previous"))}
 
 
 def _pins(v: object) -> list[dict]:

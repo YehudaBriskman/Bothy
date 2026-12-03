@@ -7,7 +7,8 @@
 #      HOST.json, and HOST.json's sums match the members;
 #   3. it is self-sufficient: the updater, discovery, inventory and collector
 #      import inside the unpacked tree with nothing from a checkout on the path,
-#      and every shell script parses and finds what it sources;
+#      and every shell script parses and finds what it sources; on an installed
+#      layout (#538) discovery from the asset alone writes a release plan, no git;
 #   4. every path the updater copies of itself (updater/install.py UPDATER_PATHS)
 #      is in the list;
 #   5. with an existing checksums.txt, the asset's line is added once, sorted.
@@ -85,6 +86,35 @@ for m in list(sys.modules.values()):
         sys.exit("imported from outside the asset: " + f)
 ' "$T/x" 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "updater, discovery, inventory and collector import from the asset alone${out:+ ($out)}" || bad "an import needs something outside the asset" "$out"
+# 3b. #538: on an installed box the updater discovers the RELEASE from the
+# unpacked asset alone - its catalog included - and never runs git. A fake
+# `bothy` answers the release check; a fake `git` first on PATH would leave a mark.
+mkdir -p "$T/ib/bin" "$T/ib/root"
+cat >"$T/ib/bin/bothy" <<'SH'
+#!/bin/sh
+case "$1 $2 $3" in
+  "--json update --check") echo '{"schema":1,"current":"0.1.0","latest":"0.2.0","tag":"v0.2.0","updateAvailable":true}' ;;
+  "version  ") echo "bothy 0.1.0 (fake)" ;;
+  *) exit 64 ;;
+esac
+SH
+printf '#!/bin/sh\ntouch "%s/ib/git-ran"\nexit 1\n' "$T" >"$T/ib/bin/git"
+chmod +x "$T/ib/bin/bothy" "$T/ib/bin/git"
+printf '{"status":"complete","mode":"full","version":"0.1.0","updated_at":"x"}\n' >"$T/ib/root/receipt.json"
+out=$(cd "$T" && env -i PATH="$T/ib/bin:/usr/bin:/bin" HOME="$T" BOTHY_LAYOUT=installed \
+  BOTHY_INSTALL_ROOT="$T/ib/root" BOTHY_BIN="$T/ib/bin/bothy" BOTHY_UPDATES_STATE="$T/ib/state" \
+  python3 -I "$T/x/apps/bothy-ops/discover_updates.py" --quiet 2>&1); rc=$?
+if [ "$rc" = 0 ] && [ ! -e "$T/ib/git-ran" ] && python3 -I - "$T/ib/state" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1] + "/plans/bothy.json"))
+g = json.load(open(sys.argv[1] + "/plans/grafana.json"))
+sys.exit(0 if p["ok"] and p["plan"]["kind"] == "release" and p["plan"]["to"]["tag"] == "v0.2.0"
+         and not g["ok"] and "follows the Bothy release" in g["reason"] else 1)
+PY
+then ok "installed layout: discovery from the asset alone writes a release plan, and runs no git"
+else bad "installed-layout discovery from the asset" "rc=$rc git-ran=$([ -e "$T/ib/git-ran" ] && echo yes || echo no) $out"
+fi
+
 sh_ok=1
 for f in $(cd "$T/x" && find . -name '*.sh' | sort) ./host/wsl/sbin/wsl-fix-mtu; do
   bash -n "$T/x/$f" 2>"$T/err" || { sh_ok=0; bad "$f does not parse" "$(cat "$T/err")"; }

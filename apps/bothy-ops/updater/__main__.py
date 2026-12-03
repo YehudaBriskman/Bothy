@@ -127,24 +127,31 @@ def upgrade(cfg: Config, yes: bool) -> int:
         available = plans.load_available(cfg)
     except plans.PlanRefused:
         available = {"version": 1, "generatedAt": None, "components": {}}
-    print("== planning (git fetch, then the newest green release) ==")
+    print("== planning (the newest release) ==" if cfg.installed else
+          "== planning (git fetch, then the newest green release) ==")
     try:
         p = plans.plan(cid, cfg=cfg, catalog=catalog, available=available)
     except plans.PlanRefused as e:
         print(f"  {e}")
         return 0 if str(e).startswith("nothing to deploy") else 3
-    o = p["own"]
-    print(f"  {p['from']['tag']} ({o['fromSha'][:12]}) -> {o['tag']} ({o['toSha'][:12]}), {p['level']}, "
-          f"{o['commits']} commits: {o['diffstat'] or ''}")
-    print(f"  release notes  {p['changelog']}")
-    print(f"  CI             {o['ci']['detail']} (via {o['ci']['via']})")
-    print(f"  rebuilds       {', '.join(o['apps']) or 'no app source changed'} (all three are recreated)")
-    for k, what in (("compose", "compose changes applied"), ("edge", "edge routes that change on checkout"),
-                    ("elsewhere", "other stacks' files NOT applied")):
-        if o[k]:
-            print(f"  {what}: {', '.join(o[k][:6])}{' …' if len(o[k]) > 6 else ''}")
-    if o["updater"]:
-        print("  the updater itself changes: its new copy is STAGED; `just install-updater` switches afterwards")
+    if p.get("kind") == "release":
+        # An installed box (#538): the release, through `bothy update`.
+        print(f"  release {p['from']['version']} -> {p['to']['version']}, {p['level']}")
+        print(f"  release notes  {p['changelog']}")
+        print(f"  runs           `bothy update --to {p['to']['tag']}`, which rolls itself back on any failure")
+    else:
+        o = p["own"]
+        print(f"  {p['from']['tag']} ({o['fromSha'][:12]}) -> {o['tag']} ({o['toSha'][:12]}), {p['level']}, "
+              f"{o['commits']} commits: {o['diffstat'] or ''}")
+        print(f"  release notes  {p['changelog']}")
+        print(f"  CI             {o['ci']['detail']} (via {o['ci']['via']})")
+        print(f"  rebuilds       {', '.join(o['apps']) or 'no app source changed'} (all three are recreated)")
+        for k, what in (("compose", "compose changes applied"), ("edge", "edge routes that change on checkout"),
+                        ("elsewhere", "other stacks' files NOT applied")):
+            if o[k]:
+                print(f"  {what}: {', '.join(o[k][:6])}{' …' if len(o[k]) > 6 else ''}")
+        if o["updater"]:
+            print("  the updater itself changes: its new copy is STAGED; `just install-updater` switches afterwards")
     want = cid if p["confirm"] == "type-name" else True
     if not yes:
         prompt = "Update? [y/N] " if want is True else f"Type {cid} to update: "

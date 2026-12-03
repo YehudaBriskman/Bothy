@@ -99,6 +99,8 @@ ACTOR = "auto"
 # stacks-backup.timer's OnCalendar (host/systemd/stacks-backup.timer). The window
 # must open after it; checks/wiring_auto.py holds the two together.
 BACKUP_AT = (3, 0)
+# An installed box's nightly backup (cli/internal/install/hostunits, 03:00 too).
+INSTALLED_BACKUP_UNIT = "bothy-backup.service"
 UNPAUSE_KEYS = {"v", "kind", "id", "component", "requestedBy", "requestedAt"}
 NIGHTS_KEEP = 14
 HANDLED_KEEP = 20
@@ -319,9 +321,24 @@ def _local_now() -> dt.datetime:
     return dt.datetime.now().astimezone()
 
 
+def backup_gate(cfg: Config, policy: updates.Policy) -> tuple[str, str]:
+    """(unit, directory under BACKUP_ROOT) the night's backup gate reads.
+
+    A checkout box: the catalog's require_backup (stacks-backup.service, a system
+    unit) and a fresh Postgres dump. An installed box (#538): the user unit
+    `bothy host install` writes, bothy-backup.service, and a fresh state archive -
+    the one file every installed box's backup writes, whatever its modules."""
+    if cfg.installed:
+        return INSTALLED_BACKUP_UNIT, "state"
+    return policy.require_backup, "postgres"
+
+
 def systemd_props(unit: str) -> dict[str, str]:
-    """`systemctl show` of the backup unit: the few properties the gate reads."""
-    rc, out, err = run(["systemctl", "show", unit, "--timestamp=unix", "-p", "LoadState", "-p", "ActiveState",
+    """`systemctl show` of the backup unit: the few properties the gate reads.
+    An installed box's backup is a USER unit (`bothy host install`)."""
+    from . import layout
+    scope = ["--user"] if layout.installed() else []
+    rc, out, err = run(["systemctl", *scope, "show", unit, "--timestamp=unix", "-p", "LoadState", "-p", "ActiveState",
                         "-p", "Result", "-p", "ExecMainStatus", "-p", "ExecMainExitTimestamp"], timeout=20)
     if rc != 0:
         return {"error": tail(err or out, 200) or f"systemctl exited {rc}"}
@@ -384,7 +401,7 @@ def backup_ok(cfg: Config, props: dict, now: dt.datetime, unit: str) -> tuple[bo
     if props.get("Result") != "success" or props.get("ExecMainStatus") != "0":
         return False, (f"tonight's {unit} FAILED (Result={props.get('Result')}, exit "
                        f"{props.get('ExecMainStatus')}) - `journalctl -u {unit}`")
-    d = os.path.join(cfg.backups, "postgres")
+    d = os.path.join(cfg.backups, "state" if cfg.installed else "postgres")
     try:
         newest = max((os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d)
                       if not f.startswith(".") and os.path.isfile(os.path.join(d, f))), default=None)
@@ -392,7 +409,8 @@ def backup_ok(cfg: Config, props: dict, now: dt.datetime, unit: str) -> tuple[bo
         newest = None
     if newest is None or newest < cut:
         return False, f"{unit} succeeded, but the newest file in {d} is older than {at} today"
-    return True, f"{unit} succeeded at {time.strftime('%H:%M', time.localtime(ended))}, the dump is fresh"
+    return True, (f"{unit} succeeded at {time.strftime('%H:%M', time.localtime(ended))}, the "
+                  f"{'state archive' if cfg.installed else 'dump'} is fresh")
 
 
 # ── the night ──────────────────────────────────────────────────────────────────
@@ -486,7 +504,8 @@ def decide(cfg: Config, env: Env, catalog: updates.Catalog, *, dry_run: bool = F
         if busy:
             return _record(cfg, st, night, Decision("skipped", f"busy: {busy} - a night job never queues "
                                                                "behind a person's"), dry_run)
-        good, why = backup_ok(cfg, env.backup_props(pol.require_backup), now, pol.require_backup)
+        unit, _ = backup_gate(cfg, pol)
+        good, why = backup_ok(cfg, env.backup_props(unit), now, unit)
         if not good:
             return _record(cfg, st, night, Decision("skipped", f"backup: {why}"), dry_run)
 

@@ -21,7 +21,8 @@ import (
 
 func testParams() HostParams {
 	return HostParams{Root: "/srv/u/.local/share/bothy", Code: "/srv/u/.local/share/bothy/host/current",
-		EnvFile: "/srv/u/.local/share/bothy/host/host.env", StateRoot: "/srv/u/.local/state", User: "u", Group: "u",
+		EnvFile: "/srv/u/.local/share/bothy/host/host.env", StateRoot: "/srv/u/.local/state",
+		UpdatesState: "/srv/u/.local/share/bothy/stack/bothy-ops/state/updates", User: "u", Group: "u",
 		Home: "/srv/u", Path: "/usr/local/bin:/usr/bin:/bin", Python: "/usr/bin/python3", ClusterProfile: "dev"}
 }
 
@@ -520,5 +521,48 @@ func TestUpdateRefusesAReleaseWithoutHostAsset(t *testing.T) {
 	}
 	if snapshot(t, b.o.DataDir) != before {
 		t.Error("a refused update changed the install root")
+	}
+}
+
+// #538: the updater group on an installed box watches the spool the generated
+// compose file mounts into bothy-ops (<stack>/bothy-ops/state/updates), and
+// host.env tells the updater where that is, where the inventory goes and which
+// binary runs `bothy update`.
+func TestHostUpdaterFollowsTheStack(t *testing.T) {
+	ho := HostOptions{Options: Options{DataDir: "/srv/u/.local/share/bothy", ConfigDir: "/srv/u/.config/bothy"},
+		StateRoot: "/srv/u/.local/state", BackupRoot: "/srv/u/backups", Home: "/srv/u", User: "u", Group: "u",
+		Path: "/usr/bin:/bin", Python: "/usr/bin/python3", Binary: "/srv/u/.local/bin/bothy"}
+	units, err := RenderHostUnits(ho.params(), []string{HostUpdater})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spool := "PathExistsGlob=/srv/u/.local/share/bothy/stack/bothy-ops/state/updates/spool/*.json\n"
+	found := false
+	for _, u := range units {
+		if u.Name == "bothy-updater.path" {
+			found = strings.Contains(string(u.Content), spool)
+			if strings.Contains(string(u.Content), ho.StateRoot+"/bothy/updates") {
+				t.Errorf("the path unit watches the checkout's spool:\n%s", u.Content)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("bothy-updater.path does not watch %s", spool)
+	}
+	env := string(hostEnv(ho))
+	for _, want := range []string{
+		"BOTHY_LAYOUT=installed\n",
+		"BOTHY_INSTALL_ROOT=/srv/u/.local/share/bothy\n",
+		"BOTHY_UPDATES_STATE=/srv/u/.local/share/bothy/stack/bothy-ops/state/updates\n",
+		"INVENTORY_OUT=/srv/u/.local/share/bothy/stack/bothy-ops/state/inventory/inventory.json\n",
+		"BOTHY_BIN=/srv/u/.local/bin/bothy\n",
+	} {
+		if !strings.Contains(env, want) {
+			t.Errorf("host.env lacks %q:\n%s", want, env)
+		}
+	}
+	ho.Binary = "/srv/u/my bin/bothy" // a space cannot go into an EnvironmentFile line: left out
+	if strings.Contains(string(hostEnv(ho)), "BOTHY_BIN=") {
+		t.Error("a binary path with a space was written to host.env")
 	}
 }

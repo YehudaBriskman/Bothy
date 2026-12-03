@@ -40,8 +40,8 @@ binary, no checkout) gets its units from `bothy host install` instead:
 - The units are templates inside the binary (`cli/internal/install/hostunits/`),
   rendered with the install root, the state root and the user. Core
   (`bothy-backup`, `bothy-collector`) are USER units, enabled with
-  `systemctl --user` - no root. Opt-in groups (`--with`): `updater` (needs
-  #538 on an installed box), `cluster` (`bothy-minikube.service`,
+  `systemctl --user` - no root. Opt-in groups (`--with`): `updater` (the
+  release, through `bothy update`: see below), `cluster` (`bothy-minikube.service`,
   `--cluster-profile NAME`), `windows-host` (`bothy-wsl-fix-mtu.service`).
 - bothy never runs sudo. For the two system units it writes the file under
   `<root>/host/units/` and prints `sudo install ... /etc/systemd/system/` and
@@ -53,6 +53,20 @@ binary, no checkout) gets its units from `bothy host install` instead:
 - `scripts/backup.sh` reads `<root>/host/host.env` (`BOTHY_LAYOUT=installed`)
   and backs up what the modules declare (`<root>/host/backup.tsv`, from
   stack.json `backup`).
+- The `updater` group (#538) reads the same `host.env`. `BOTHY_LAYOUT=installed`
+  switches it to the release source (`apps/bothy-ops/updater/release.py`):
+  discovery asks `bothy --json update --check` instead of git and the
+  registries; the Bothy row's plan is "receipt release -> newest release"; every
+  other component is refused as following the release. An Update click runs
+  `bothy update --to <tag>` in its own transient user unit, with a watch timer
+  around it, and records what the receipt says afterwards (succeeded,
+  rolled back by `bothy update` itself, aborted, or interrupted). No code path
+  runs git there: `hostio.run` refuses it. The spool and state are where the
+  generated compose file mounts them into bothy-ops
+  (`<root>/stack/bothy-ops/state/updates`, `BOTHY_UPDATES_STATE`), and the
+  binary is `BOTHY_BIN`. The night job reads `bothy-backup.service` (a user
+  unit) and a fresh state archive, and applies nothing on its own: no release
+  marks a component `auto` yet, and Bothy itself is never automatic.
 
 ## dnsmasq stays, even though the names are gone
 

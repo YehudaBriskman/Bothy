@@ -34,6 +34,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tarfile
 
 from . import hostio
@@ -203,6 +204,11 @@ def stage(cfg: Config, sha: str, job: str | None = None) -> dict:
 
 
 def main_install(cfg: Config) -> int:
+    if cfg.installed:
+        print("an installed box has no checkout to copy the updater from: its code is <root>/host/current, "
+              "which `bothy update` switches with the release (`bothy host install --with updater` writes the units)",
+              file=sys.stderr)
+        return 2
     rc, dirty = git(cfg.repo, "status", "--porcelain", "--", *UPDATER_PATHS)
     if rc == 0 and dirty:
         print("note: the updater's files have local changes; installing HEAD as committed, not the working tree")

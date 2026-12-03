@@ -1003,6 +1003,15 @@ def main_timer(path: str) -> int:
         print(f"not an armed rollback: {path}", file=sys.stderr)
         return 2
     try:
+        peek = hostio.read_json(real, 64 * 1024)
+    except (OSError, ValueError, HostError) as e:
+        print(f"nothing to do: {e}")
+        return 0
+    from . import release
+    if release.is_spec(peek):
+        # An installed box's release watch (#538): `bothy update` owns the rollback.
+        return release.main_timer(real, peek)
+    try:
         spec = read_spec(real)
     except (OSError, ValueError, HostError) as e:
         print(f"nothing to do: {e}")

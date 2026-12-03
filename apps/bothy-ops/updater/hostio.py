@@ -25,6 +25,11 @@ class HostError(Exception):
     """A command or file operation failed. The message is written for a person."""
 
 
+def _layout_installed() -> bool:
+    from . import layout
+    return layout.installed()
+
+
 def iso(ts: float | None = None) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if ts is None else ts))
 
@@ -33,6 +38,10 @@ def run(argv: list[str], *, timeout: float = 120, env: dict | None = None, cwd: 
         stdin: str | None = None) -> tuple[int, str, str]:
     if not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv):
         raise TypeError("run() takes an argv list of str - never a shell string")
+    if os.path.basename(argv[0]) == "git" and _layout_installed():
+        # An installed box has no checkout (updater/layout.py): every git call
+        # here would be a code path that forgot that. Refused, never run.
+        return 127, "", "git is never run on an installed box (BOTHY_LAYOUT=installed): there is no checkout"
     try:
         p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env, cwd=cwd,
                            input=stdin if stdin is not None else "", check=False)

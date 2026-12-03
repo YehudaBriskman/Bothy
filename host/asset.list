@@ -25,12 +25,16 @@ apps/bothy-collector/collect.py
 apps/bothy-collector/placement.yml
 apps/bothy-collector/reads.toml
 
-# updater (opt-in until #538): bothy-updater.{path,service},
+# updater (opt-in, `--with updater`): bothy-updater.{path,service},
 # bothy-updater-auto.{service,timer}, bothy-updates-discover.{service,timer},
 # bothy-inventory.{service,timer}. The updater's own copy list is
 # apps/bothy-ops/updater/install.py UPDATER_PATHS; every entry of it is here.
+# updates.toml is the catalog it reads (#538): on an installed box every
+# component but Bothy itself is refused as "follows the release", and the
+# policy (window, night limit) comes from here.
 apps/bothy-ops/updater
 apps/bothy-ops/updates.py
+apps/bothy-ops/updates.toml
 apps/bothy-ops/discover_updates.py
 apps/bothy-ops/inventory.py
 apps/bothy-ops/livepaths.py
