@@ -414,6 +414,16 @@ func (m *migration) readCluster(ctx context.Context, h Host) {
 		m.mo.Inputs = map[string]string{}
 	}
 	m.addModules = append(m.addModules, "cluster")
+	// bothy-ops' scope (#576): the namespaces the checkout's kube catalog acts
+	// in, carried as --cluster-namespaces. A flag wins; a file that does not
+	// read or holds a value the input refuses leaves it unset (the input is
+	// optional: kube verbs off, nothing else lost) rather than guessing.
+	if m.mo.Inputs["KUBE_NAMESPACES"] == "" {
+		if ns := checkoutNamespaces(m.mo.From); ns != "" {
+			m.mo.Inputs["KUBE_NAMESPACES"] = ns
+			m.inputs["KUBE_NAMESPACES"] = "the checkout's kube catalog (" + kubeCatalogFile + ")"
+		}
+	}
 	if m.mo.Inputs["KUBE_NETWORK"] != "" && m.mo.Inputs["KUBE_NODE"] != "" {
 		m.clusterFrom = "flags"
 		return
@@ -449,6 +459,31 @@ func (m *migration) readCluster(ctx context.Context, h Host) {
 		}
 	}
 	m.refuse("the checkout runs its cluster overlay, but no cluster node was found on the networks its containers joined: pass --cluster-network and --cluster-address, or --without-cluster to migrate without it")
+}
+
+// kubeCatalogFile is the checkout's kube catalog as GET /kube/catalog serves it:
+// scripts/gen-ops-wiring.py renders it from apps/bothy-ops/guard.py's scope and
+// catalog.toml, and CI's --check holds it to them.
+const kubeCatalogFile = "apps/bothy-web/web/src/lib/kube-catalog.dev.json"
+
+// checkoutNamespaces is the checkout's kube scope as a --cluster-namespaces
+// value, or "" when it cannot be read or is not a valid one.
+func checkoutNamespaces(from string) string {
+	b, err := os.ReadFile(filepath.Join(from, filepath.FromSlash(kubeCatalogFile)))
+	if err != nil {
+		return ""
+	}
+	var doc struct {
+		Namespaces []string `json:"namespaces"`
+	}
+	if json.Unmarshal(b, &doc) != nil || len(doc.Namespaces) == 0 {
+		return ""
+	}
+	v := strings.Join(doc.Namespaces, ",")
+	if CheckInput("namespaces", v) != nil {
+		return ""
+	}
+	return v
 }
 
 func (m *migration) checkoutVar(k, def string) string {
