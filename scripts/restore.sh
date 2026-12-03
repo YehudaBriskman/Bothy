@@ -30,6 +30,7 @@ set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/env.sh"
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/backup-lib.sh"
+bk_resolve_installed
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 umask 077
 

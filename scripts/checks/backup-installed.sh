@@ -122,6 +122,20 @@ else bad "restore of the installed archive: exit $rc" "$(tail -3 "$T/r.out")"; f
   bash "$CODE/scripts/restore.sh" state "$s" --yes) > "$T/r2.out" 2>&1
 [ $? = 2 ] && grep -q "set BOTHY_STACK_DIR" "$T/r2.out" && ok "restore refuses stack/ members with nowhere to put them" || bad "stack/ members restored with no target"
 
+# 4b. restore.sh on the installed layout finds the container by its declared
+# volume (bothy-loki-1), not the checkout's name `loki`; an explicit BK_LOKI wins.
+# The stub lists no container as existing, so the refusal names what it resolved.
+: > "$T/loki.tar.gz"
+rinst() { (cd / && env -i PATH="$T/bin:/usr/bin:/bin" HOME="$T/home" BOTHY_LAYOUT=installed \
+  BOTHY_BACKUP_TSV="$TSV" BACKUP_ROOT="$T/bk4" STATE_ROOT="$STATE" "$@" \
+  bash "$CODE/scripts/restore.sh" loki "$T/loki.tar.gz" --yes) 2>&1; }
+out=$(rinst)
+printf '%s' "$out" | grep -q "container 'bothy-loki-1' does not exist" \
+  && ok "installed restore resolves loki to its project container" || bad "installed restore did not resolve loki" "$(printf '%s' "$out" | tail -2)"
+out=$(rinst BK_LOKI=my-loki)
+printf '%s' "$out" | grep -q "container 'my-loki' does not exist" \
+  && ok "an explicit BK_LOKI still wins" || bad "explicit BK_LOKI overridden" "$(printf '%s' "$out" | tail -2)"
+
 # 5. a checkout whose audit dir moved outside it
 C=$T/checkout
 mkdir -p "$C/scripts/lib" "$C/apps/bothy-ops/audit" "$T/elsewhere/files-audit"
