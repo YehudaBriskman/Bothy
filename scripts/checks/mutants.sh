@@ -1917,7 +1917,7 @@ mutant "an addable module needs an image no release carries" \
 mutant "a mode is declared that the release check does not cover" \
   stack/modes.yml \
   $'modes:\n  mini:' \
-  $'modes:\n  standard:\n    title: Bothy\n  mini:' \
+  $'modes:\n  uncovered:\n    title: Uncovered\n  mini:' \
   -- bash scripts/checks/release-modes.sh
 
 echo
