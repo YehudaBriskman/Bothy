@@ -471,6 +471,42 @@ in `baseline`) and the VAP for what PSA cannot say or what a relabel could undo;
 policies. Not tested: the 6.2 Job and Namespace-label policies, ephemeral containers, `MutatingAdmissionPolicy`, the config surviving a k3s upgrade, a `HelmChart`
 installed into a non-exempt namespace, and k3s versions other than this one.
 
+## Lab acceptance of standard, full, mode set and the host layer (2026-12-03)
+
+The "Remaining / lab acceptance" lists of #549, #550, #555, #560 and #562, run on real QEMU guests (Ubuntu 24.04, Docker 29.1.3,
+Compose 2.40.3), never on the live box. **Release:** built from `origin/main` at c867421 (plus the fixes named below), three
+versions 0.9.0 / 0.9.1 / 0.9.2 (`scripts/build-cli.sh`, `scripts/build-host.sh`, `scripts/gen-release-manifest.py`). The four own
+images were built inside the guest and served from a registry on the guest's `127.0.0.1:5000`; third-party images were pulled by
+digest from their real registries. 0.9.1's web image differs in `index.html` and `/version.json`; 0.9.2's web image never turns
+healthy (the forced failure). Local `--manifest`/`--checksums`, so attestation was skipped by design.
+
+| # | Item | Result | Evidence |
+|---|---|---|---|
+| 1 | `standard` on lab-mid (2 vCPU, 4 GiB) | **PASS after #564** | Before: every install rolled back (`bothy-alloy-1 is unhealthy`; the installed alloy config had a stray uncommented line). After: exit 0 in 39 s (images cached; 152 s first pull), 12/12 containers up (loki has no healthcheck, the rest healthy), verify by bytes (portal 5193 B, `/version.json`, Loki labels, VM query, node metrics). Files: a note read through `/-/api/files/read` is byte-identical to the file. VM scrapes cadvisor, node-exporter, itself. |
+| 1 | bind guard | **PASS** | `--bind 0.0.0.0` without `--expose-unauthenticated`: exit 77, `refusing to bind 0.0.0.0: module(s) logs, metrics ...`, 0 containers created. Also refused on `mode set standard` from a full box on 0.0.0.0 (exit 77, nothing changed). |
+| 2 | `full`, fresh guest | **PASS on 8 GiB; FAIL on lab-std (6 GiB)** | lab-std: `fail memory 5372 MiB available, 6080 MiB needed` (#568). lab-full (4 vCPU, 8 GiB): exit 0 in 549 s (pulls; `up --wait` 3 m 17 s). |
+| 2 | Keycloak sign-in through oauth2-proxy | **PASS** | From the host with a curl cookie jar through the forwarded ports: `/-/api/prom/query` 401 -> `/oauth2/start` -> Keycloak 26 login form -> POST credentials -> callback -> 200 with data. `--skip-oidc-discovery` with the split login/redeem/jwks URLs works against Keycloak 26. |
+| 2 | Headlamp on :8110 behind login | **PASS** | 302 without a session; after the same Keycloak flow (client `headlamp`) 200 `<title>Headlamp`. Starts healthy with the empty kubeconfig. |
+| 2 | Grafana shows VictoriaMetrics data | **PASS** | `/api/ds/query` on the provisioned Prometheus data source (`http://victoriametrics:8428`): 4 series (cadvisor, node-exporter, postgres, victoriametrics); 5 dashboards provisioned. |
+| 2 | `compose up --wait` with the exited jobs | **PASS** | `keycloak-db-init` and `keycloak-init` `Exited (0)`; `up --wait` ok. |
+| 2 | VM with an empty `scrape.d` | **PASS** | After `mode set standard` `scrape.d/` is empty; VM healthy, verify query ok, no scrape.d error in its log. |
+| 3 | `mode set` standard -> full -> standard, data kept | **PASS** (one wart, #569) | On lab-full: full -> standard (51 s) -> full (92 s) -> standard (46 s). Kept: a postgres marker row, a Grafana folder, the notes, the Keycloak user (sign-in works again with the same password). Going back to full needed `--box-ip`/`--login-email` again (#569). |
+| 3 | forced failure rolls back | **PASS** | standard -> full with `grafana.db` made unreadable in its kept volume: `container bothy-grafana-1 is unhealthy`, rolled back to the 9 standard modules, verified by bytes, receipt `standard`/`complete`, no full container left. |
+| 4 | `bothy host install`, timers fire | **PASS** | Units only under `<root>/host/current` (no checkout path). Collector timer fired every ~30 s (exit 0). Backup timer shortened by a drop-in to `*:0/2`: fired, archived VM snapshot, Loki, alloy, `.env`, state. |
+| 4 | backup restores | **PASS after #565** | Before: `restore.sh victoriametrics` refused (`container 'victoriametrics' does not exist`). After: VictoriaMetrics (2392 series), Loki (labels answered) and state (5 files byte-identical) restored with no overrides. Notes folder is in no backup set (#570). |
+| 4 | `bothy update` swaps `host/current` | **PASS after #566** | Before: `fail memory 2920 MiB available, 3072 MiB needed` (the gate counted the running stack again). After: 0.9.0 -> 0.9.1 in 7 s, `current=0.9.1 previous=0.9.0`, portal carries 0.9.1's marker. |
+| 4 | forced failed update rolls back | **PASS, bookkeeping bug (#567)** | 0.9.1 -> 0.9.2 failed at verify (502) after 109 s, rolled back to 0.9.1 verified by bytes, `current -> 0.9.1`. But `previous` was left on 0.9.1 and the 0.9.0 copy deleted; fixed in #567 (unit-tested, not re-run in the lab). |
+| 4 | `bothy host remove` leaves no unit | **PASS** | 0 unit files, 0 timers, 0 `*bothy*` files under the systemd user dir; host code and backups kept. |
+
+**Memory measured.** standard on lab-mid: guest `used` ~900 MiB, container RSS sum 278 MiB against 2048 MiB of limits;
+`MemAvailable` 3295 MiB before install, ~2950-3000 after. full on lab-full: guest `used` 2043 MiB; keycloak 588 MiB (limit 1024),
+grafana 416 (512, already 81%), postgres 69 (1024), alloy 68, VM 59, loki 57, headlamp 44, the rest under 25 each. Host cost per VM
+is the profile's RAM plus QEMU overhead (lab.sh's gate).
+
+**Lab changes:** `lab-full` (4 vCPU, 8 GiB, ssh 2225) is the smallest profile `full` installs on. Not proven here: a `postgres`
+restore on an installed full box; `bothy update` of a full box; the first real GitHub release (#538's updater); a release raising a
+running service's limit (#566 does not count it).
+
 ## Follow-up spikes these results raise (2026-11-16; S5d, S6b and S16 have since been run, see above)
 
 | ID | Question | Why |

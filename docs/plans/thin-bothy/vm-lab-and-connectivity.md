@@ -64,7 +64,8 @@ speed; fine for this workload.
 |---|---|---|---|
 | `lab-mini` | 1 | 2 GB | does mini fit with headroom? |
 | `lab-oci` | 2 | 12 GB (cap ~8 GB here) | the OCI A1 shape |
-| `lab-std` | 4 | 6 GB | standard/full with Docker modules |
+| `lab-std` | 4 | 6 GB | standard with Docker modules (full is refused here by its own RAM gate, #568) |
+| `lab-full` | 4 | 8 GB | full (added 2026-12-03; results in `spike-results.md`) |
 
   The VM's RAM comes out of WSL's 24 GB, so the **sum of running VMs plus the live
   stack must stay under the cap**; the lab script refuses to start a VM that does not
