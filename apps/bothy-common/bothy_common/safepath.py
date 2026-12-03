@@ -94,6 +94,16 @@ def _load_policy(path: str) -> dict:
             raise PolicyError(
                 f"root {name!r} points at {cfg['path']}, which is not a directory "
                 f"- is it mounted in compose.yml?")
+        # deny_paths are ROOT-RELATIVE globs, matched component by component, so
+        # a malformed one must not load as "matches nothing": an absolute path or
+        # a `..` could never match a resolved relpath, and a rule that silently
+        # never fires is a hole that reads like a wall.
+        dp = cfg.get("deny_paths", [])
+        if (not isinstance(dp, list)
+                or not all(isinstance(p, str) and p.strip("/") and not p.startswith("/")
+                           and not ({"..", ".", ""} & set(p.strip("/").split("/")))
+                           for p in dp)):
+            raise PolicyError(f"root {name!r} has a malformed deny_paths list")
 
     for section, key in (("deny", "components"),
                          ("sensitive", "file_patterns")):
@@ -171,7 +181,8 @@ ALIAS_ROOTS = frozenset(
     k for k, v in POLICY["roots"].items() if v.get("aliases") is True)
 ROOT_POLICY: dict[str, dict] = {
     k: {"deny_toplevel_dots": v.get("deny_toplevel_dots", False),
-        "deny_toplevel": frozenset(v.get("deny_toplevel", []))}
+        "deny_toplevel": frozenset(v.get("deny_toplevel", [])),
+        "deny_paths": tuple(p.strip("/") for p in v.get("deny_paths", []))}
     for k, v in POLICY["roots"].items()
 }
 
@@ -286,6 +297,214 @@ GIT_ROOTS: dict[str, str] = {
 # grow into a declared policy rather than stay a Python constant.
 def root_policy(root_key: str) -> dict:
     return ROOT_POLICY.get(root_key, {})
+
+
+# ── one file, every root that reaches it (#540) ─────────────────────────────
+#
+# A root's own rules (deny_toplevel*, deny_paths) used to be judged ONLY through
+# that root. That was sound while no two roots overlapped except `home`, and
+# `home` happens to reach the stack repo at `stacks/...`, where none of the
+# stack's top-level rules can be spelled. Once the repo moves under ~/projects
+# (#544), it is reachable as `stacks/.env`, `projects/bothy/.env` and
+# `home/projects/bothy/.env` - three names for one file, and a rule written for
+# the first said nothing about the other two.
+#
+# So a root's rules now follow its FILES, not its name: a path that lands inside
+# ANOTHER root's directory is also judged by that root's rules, relative to that
+# root. "The parent inherits the child's deny set", from the issue, mechanically.
+# Only that direction: a child does not inherit its parent's rules - a notes root
+# that happens to sit under a `home` dot directory was mounted on purpose, and
+# `home`'s top-level rules are a survey of $HOME, not of every folder in it.
+#
+# WHERE THE CONTAINMENT COMES FROM. Not from comparing container paths: compose
+# mounts each root separately at /repos/<name>, so /repos/projects does not
+# contain /repos/stacks by any path test this process can run - policy.toml's
+# [roots.home] comment records that this was tried once and failed. It comes from
+# the MOUNT TABLE the container runtime wrote: /proc/self/mountinfo names, for
+# every bind mount, the filesystem it is on and the path INSIDE that filesystem
+# it maps (the host path). That is the configuration compose applied, read back
+# from the kernel - not a guess - and it cannot drift from the mounts because it
+# IS the mounts. Each FILE is placed the same way (filesystem, host path), and
+# every other root whose host directory holds it lends its rules - which also
+# covers a separate filesystem mounted inside a root (~/projects on its own disk
+# under $HOME), where comparing the roots alone would see two unrelated trees.
+# Outside a container the same table answers for plain directories too, which
+# is what lets the checks build a nested fixture without mounting.
+#
+# FAILS CLOSED: on Linux an unreadable mount table, or a root no mount covers,
+# stops the service at start (and refuses the path at request time), because the
+# alternative is a service that silently cannot see an overlap.
+MOUNTINFO = "/proc/self/mountinfo"
+_MOUNTS_CACHE: dict[str, list[tuple[str, str, str]] | None] = {}
+
+
+def _unescape_mount(s: str) -> str:
+    # mountinfo escapes space, tab, newline and backslash as \ooo octal.
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), s)
+
+
+def _mounts() -> list[tuple[str, str, str]] | None:
+    """[(mount point, filesystem id, path inside that filesystem)], in table order."""
+    if MOUNTINFO not in _MOUNTS_CACHE:
+        try:
+            with open(MOUNTINFO, encoding="utf-8", errors="surrogateescape") as fh:
+                lines = fh.read().splitlines()
+        except OSError:
+            _MOUNTS_CACHE[MOUNTINFO] = None
+        else:
+            out = []
+            for line in lines:
+                f = line.split()
+                # id parent major:minor root mountpoint ... - fstype source opts
+                if len(f) >= 5:
+                    out.append((_unescape_mount(f[4]), f[2], _unescape_mount(f[3])))
+            _MOUNTS_CACHE[MOUNTINFO] = out
+    return _MOUNTS_CACHE[MOUNTINFO]
+
+
+def host_location(path: str, *, is_real: bool = False) -> tuple[str, str]:
+    """(filesystem id, host path) of a path, from the mount table.
+
+    The host path is the path within its filesystem - for a bind mount, the
+    directory compose mounted. Raises PolicyError when it cannot be placed.
+    `is_real` skips the realpath for a caller that has just computed it.
+    """
+    real = path if is_real else os.path.realpath(path)
+    mounts = _mounts()
+    if mounts is None:
+        if os.name == "posix" and os.path.exists("/proc/self"):
+            raise PolicyError(f"cannot read {MOUNTINFO} - root overlap would be invisible")
+        return ("", real)   # no /proc at all (not Linux): container paths are host paths
+    best: tuple[str, str, str] | None = None
+    for mp, dev, root in mounts:
+        inside = mp == "/" or real == mp or real.startswith(mp.rstrip("/") + "/")
+        # The LAST of equally long mount points wins: a later mount hides an
+        # earlier one at the same place, and the table is in mount order.
+        if inside and (best is None or len(mp) >= len(best[0])):
+            best = (mp, dev, root)
+    if best is None:
+        raise PolicyError(f"no mount covers {real} - cannot tell which roots overlap it")
+    mp, dev, root = best
+    rest = os.path.relpath(real, mp)
+    return dev, (root if rest == "." else os.path.normpath(os.path.join(root, rest)))
+
+
+_LOC_CACHE: dict[tuple, dict[str, tuple[str, str]]] = {}
+
+
+def _place(path: str, *, is_real: bool = False) -> tuple[str, str]:
+    try:
+        return host_location(path, is_real=is_real)
+    except PolicyError as e:
+        # The detail (container paths) is for the startup error, not a browser.
+        raise PathRefused("cannot tell which roots overlap, so nothing is served") from e
+
+
+def root_locations() -> dict[str, tuple[str, str]]:
+    """{root: (filesystem id, host path)} for every declared root.
+
+    Keyed on the mount table AND the whole ROOTS table, because the checks rebind
+    roots at runtime and a stale answer here would be a stale security decision.
+    """
+    key = (MOUNTINFO, tuple(sorted(ROOTS.items())))
+    locs = _LOC_CACHE.get(key)
+    if locs is None:
+        locs = {k: _place(p) for k, p in ROOTS.items()}
+        _LOC_CACHE.clear()
+        _LOC_CACHE[key] = locs
+    return locs
+
+
+def _within(dev: str, path: str, outer: tuple[str, str]) -> str | None:
+    """`path` relative to `outer`'s directory when it lies inside it (or IS it)
+    on the same filesystem, else None. The trailing separator is the
+    name-prefix trap again: /x/projects-old is not inside /x/projects."""
+    odev, opath = outer
+    if dev != odev:
+        return None
+    if path == opath:
+        return "."
+    base = opath.rstrip("/") + "/"
+    return path[len(base):] if path.startswith(base) else None
+
+
+def nested_roots(root_key: str) -> tuple[tuple[str, str], ...]:
+    """((inner root, its path relative to `root_key`), ...) for every OTHER root
+    whose directory sits strictly inside this one's on the host. Descriptive -
+    the enforcement places each FILE (see refuse_by_root_rules), which also sees
+    a root reached through a separate filesystem mounted inside this one."""
+    locs = root_locations()
+    me = locs[root_key]
+    out = []
+    for k, (dev, path) in locs.items():
+        rel = None if k == root_key else _within(dev, path, me)
+        if rel not in (None, "."):
+            out.append((k, rel))
+    return tuple(sorted(out))
+
+
+def _deny_paths_match(patterns: tuple[str, ...], parts: list[str]) -> bool:
+    """Does any root-relative glob cover this path?
+
+    Matched COMPONENT BY COMPONENT, so `*` never crosses a `/`, and a pattern
+    covers everything below what it names: `apps/*/secrets` refuses the directory
+    and every file in it, at any depth. A name in [sensitive].allow_files (a
+    committed `.env.example`) is exempt when it is the matched file itself - the
+    template is safe by construction, exactly as it is for the label.
+    """
+    for pat in patterns:
+        pp = pat.split("/")
+        if len(parts) < len(pp):
+            continue
+        if all(fnmatch.fnmatchcase(a, b) for a, b in zip(parts, pp)):
+            if len(parts) == len(pp) and parts[-1] in NOT_SENSITIVE:
+                continue
+            return True
+    return False
+
+
+def _refuse_by_root_rules(rule_root: str, parts: list[str], *, via: str | None = None) -> None:
+    """Apply one root's own rules to a path relative to THAT root."""
+    if not parts or parts[0] == ".":
+        return
+    pol = root_policy(rule_root)
+    where = f" (it is inside the {rule_root!r} root, whose rules apply through every root)" if via else ""
+    head = parts[0]
+    if head in pol.get("deny_toplevel", ()):
+        raise PathRefused(
+            "that directory is excluded - it holds credentials or backups" + where)
+    if pol.get("deny_toplevel_dots") and head.startswith("."):
+        raise PathRefused(
+            "top-level dot entries are excluded in this root - they are "
+            "config and credentials" + where)
+    if _deny_paths_match(pol.get("deny_paths", ()), parts):
+        raise PathRefused(
+            "this path is excluded - it is live state (credentials, audit "
+            "logs) of the stack" + where)
+
+
+def refuse_by_root_rules(root_key: str, relpath: str, abspath: str) -> None:
+    """Every root's own rules that reach this file: its own root's, and those of
+    every OTHER root whose directory the file lies in on the host - except a root
+    that contains this one (a child does not inherit its parent's rules; see the
+    header above). Raises PathRefused.
+
+    The FILE is placed, not just the roots, so a root reached through a separate
+    filesystem mounted inside another (~/projects on its own disk, under $HOME)
+    is still found: the mount table places the file on that filesystem too.
+    """
+    _refuse_by_root_rules(root_key, relpath.split(os.sep))
+    locs = root_locations()
+    if len(locs) < 2:
+        return
+    mine = locs.get(root_key) or _place(ROOTS[root_key])
+    dev, host = _place(abspath, is_real=True)
+    for k, loc in locs.items():
+        if k == root_key or _within(*mine, loc) is not None:
+            continue
+        rel = _within(dev, host, loc)
+        if rel is not None:
+            _refuse_by_root_rules(k, rel.split("/"), via=root_key)
 
 
 def prune_dirs(root_key: str, rel_dir: str, dirnames: list[str]) -> list[str]:
@@ -608,6 +827,15 @@ ARCHIVE_WALK_SECONDS = 20            # phase-1 wall clock
 
 class PathRefused(Exception):
     """A path was not proven safe. The message is safe to show a user."""
+
+
+# The overlap between roots is decided at START, like every other part of the
+# policy: a root the mount table cannot place stops the service rather than
+# leaving it blind to an overlap (see refuse_by_root_rules()).
+try:
+    root_locations()
+except PathRefused as _e:
+    raise PolicyError(f"{_e}: {_e.__cause__}") from None
 
 
 # Patterns that describe a WORD in a filename rather than a file format, and so
@@ -1010,18 +1238,11 @@ def resolve(root_key: str, rel: str, *, for_write: bool = False) -> Resolved:
     if set(parts) & DENY_COMPONENTS:
         raise PathRefused("path is in a denied directory")
 
-    # Top-level rules, per root. Checked on the RESOLVED relpath, so a symlink
-    # that lands in ~/.ssh is caught by where it points, not by what it is named.
-    if parts and parts[0] != ".":
-        pol = root_policy(root_key)
-        head = parts[0]
-        if head in pol.get("deny_toplevel", ()):
-            raise PathRefused(
-                "that directory is excluded - it holds credentials or backups")
-        if pol.get("deny_toplevel_dots") and head.startswith("."):
-            raise PathRefused(
-                "top-level dot entries are excluded in this root - they are "
-                "config and credentials")
+    # Per-root rules (top-level and deny_paths). Checked on the RESOLVED relpath,
+    # so a symlink that lands in ~/.ssh is caught by where it points, not by what
+    # it is named - and by EVERY root whose directory the path lands in, not only
+    # the one it was asked through (#540): see refuse_by_root_rules().
+    refuse_by_root_rules(root_key, relpath, candidate)
 
     # The FILENAME is no longer a refusal. It used to be - a name matching the
     # secret patterns was excluded outright - and [sensitive] in policy.toml

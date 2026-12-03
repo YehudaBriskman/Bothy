@@ -340,6 +340,174 @@ open(os.path.join(root, ".github", "ci.yml"), "w").write("on: push\n")
 check("repo root: .gitignore is served",  R(".gitignore"),        expect_refused=False)
 check("repo root: .github/ is served",    R(".github/ci.yml"),    expect_refused=False)
 
+print("\n── one file, every root: a root NESTED in another (#540) ───────────")
+# The stack repo moves to ~/projects/bothy (#544), so the same `.env` is reachable
+# as stacks/.env, projects/bothy/.env and home/projects/bothy/.env. A root's rules
+# used to be judged only through that root, so the second and third names served
+# what the first refused. The fixture is that layout, on disk, with the SHIPPED
+# stacks deny_paths - a fixture list would agree with the code by construction.
+import tomllib as _tl0
+
+
+def truth(label, ok, detail=""):
+    global bad
+    bad += 0 if ok else 1
+    print(f"{'PASS' if ok else 'FAIL'}  {label:<52} {detail}")
+
+
+with open(os.path.join(_SVC, "policy.toml"), "rb") as _f0:
+    _SHIP_STACKS = _tl0.load(_f0)["roots"]["stacks"]
+_SHIP_DENY = tuple(p.strip("/") for p in _SHIP_STACKS.get("deny_paths", []))
+nest = os.path.join(tmp, "nest")              # plays $HOME
+nproj = os.path.join(nest, "projects")        # plays ~/projects
+nrepo = os.path.join(nproj, "bothy")          # plays the checkout, ~/projects/bothy
+for d in ("apps/bothy-ops/secrets", "apps/bothy-files/audit", "monitoring/kube-auth",
+          "edge/dynamic", "docs"):
+    os.makedirs(os.path.join(nrepo, d), exist_ok=True)
+os.makedirs(os.path.join(nproj, "other"), exist_ok=True)
+_NEST_FILES = {
+    ".env": "OAUTH2_COOKIE_SECRET=xxxxxxxxxxxxxxxxxxxxxxxx\n",
+    ".env.backup": "POSTGRES_PASSWORD=xxxxxxxxxxxxxxxx\n",
+    ".env.example": "POSTGRES_PASSWORD=changeme\n",
+    "apps/bothy-ops/secrets/token": "xxxx.xxxx.xxxx\n",
+    "apps/bothy-files/audit/writes.log": "who wrote what\n",
+    "monitoring/prom-password.txt": "xxxxxxxx\n",
+    "monitoring/oci-auth.env": "TOKEN=xxxxxxxx\n",
+    "monitoring/kube-auth/config": "token: xxxx\n",
+    "edge/dynamic/bothy-prom.yml": "headers: xxxx\n",
+    "docs/index.md": "# docs\n",
+    "README.md": "# bothy\n",
+}
+for rel, body in _NEST_FILES.items():
+    open(os.path.join(nrepo, rel), "w").write(body)
+open(os.path.join(nproj, "other", ".env"), "w").write("A=1\n")
+
+safepath.ROOTS.update({"nstacks": nrepo, "nprojects": nproj, "nhome": nest})
+safepath.ROOT_POLICY["nstacks"] = {"deny_toplevel_dots": False, "deny_toplevel": frozenset(),
+                                   "deny_paths": _SHIP_DENY}
+safepath.ROOT_POLICY["nprojects"] = {}
+safepath.ROOT_POLICY["nhome"] = {"deny_toplevel_dots": True,
+                                 "deny_toplevel": frozenset({"backups"})}
+_VIA = {"nstacks": "", "nprojects": "bothy/", "nhome": "projects/bothy/"}
+N = lambda r, p, w=False: (lambda: safepath.resolve(r, p, for_write=w))  # noqa: E731
+
+truth("the shipped stacks root declares the live secrets",
+      {".env", ".env.*", "apps/*/secrets", "apps/*/audit", "monitoring/kube-auth",
+       "monitoring/prom-*.txt", "monitoring/oci-auth.env"} <= set(_SHIP_DENY), str(_SHIP_DENY[:3]))
+truth("nesting is SEEN: projects contains the checkout",
+      ("nstacks", "bothy") in safepath.nested_roots("nprojects"),
+      str(safepath.nested_roots("nprojects")))
+truth("...and home contains both",
+      {("nstacks", "projects/bothy"), ("nprojects", "projects")} <= set(safepath.nested_roots("nhome")),
+      str(safepath.nested_roots("nhome")))
+for _secret in (".env", ".env.backup", "apps/bothy-ops/secrets/token",
+                "apps/bothy-files/audit/writes.log", "monitoring/prom-password.txt",
+                "monitoring/oci-auth.env", "monitoring/kube-auth/config",
+                "monitoring/kube-auth", "edge/dynamic/bothy-prom.yml"):
+    for _r, _pre in _VIA.items():
+        check(f"{_r[1:]}: {_pre}{_secret}"[:52], N(_r, _pre + _secret), expect_refused=True)
+check("stacks: .env refused for WRITE too",       N("nstacks", ".env", True), expect_refused=True)
+for _ok in ("README.md", "docs/index.md", ".env.example"):
+    for _r, _pre in _VIA.items():
+        check(f"{_r[1:]}: {_pre}{_ok} is served"[:52], N(_r, _pre + _ok), expect_refused=False)
+# The inherited rules are the CHECKOUT's, and only inside it: another project's
+# .env keeps the ordinary treatment - served and marked, not refused.
+check("projects: ANOTHER project's .env is served",  N("nprojects", "other/.env"), expect_refused=False)
+check("home: ANOTHER project's .env is served",      N("nhome", "projects/other/.env"), expect_refused=False)
+# Through the walks too, not only resolve(): a listing must not offer the name,
+# and an archive of the parent must not carry the bytes.
+_ls = {e.res.relpath for e in safepath.list_dir("nprojects", "bothy")[1]}
+truth("projects: a listing of bothy/ omits .env",
+      "bothy/.env" not in _ls and "bothy/README.md" in _ls, str(sorted(_ls)[:4]))
+_arc = {m.res.relpath for m in safepath.collect("nhome", "projects")[0]}
+truth("home: an archive of projects/ carries no secret",
+      not ({"projects/bothy/" + s for s in _NEST_FILES} - {"projects/bothy/README.md",
+            "projects/bothy/docs/index.md", "projects/bothy/.env.example"}) & _arc
+      and "projects/bothy/README.md" in _arc, f"{len(_arc)} members")
+
+# SEPARATE MOUNTS, as in the container: /repos/stacks and /repos/projects are two
+# directories that do not contain each other, and only the mount table knows they
+# are the same host tree. Simulated with a mount table naming both as bind mounts
+# of one filesystem, over two real copies of the tree (which is what a container
+# sees: the same bytes, under two unrelated paths).
+mnt = os.path.join(tmp, "mnt")
+m_stacks, m_proj = os.path.join(mnt, "repos-stacks"), os.path.join(mnt, "repos-projects")
+shutil.copytree(nrepo, m_stacks)
+shutil.copytree(nproj, m_proj)
+
+
+def _mountinfo(name, rows):
+    p = os.path.join(tmp, name)
+    with open(p, "w") as fh:
+        fh.write("".join(r + "\n" for r in rows))
+    return p
+
+
+_ROOTFS = "1 0 0:1 / / rw - overlay overlay rw"
+_saved_roots = {k: safepath.ROOTS.pop(k) for k in ("nstacks", "nprojects", "nhome")}
+safepath.ROOTS.update({"mstacks": m_stacks, "mprojects": m_proj})
+safepath.ROOT_POLICY["mstacks"] = safepath.ROOT_POLICY["nstacks"]
+safepath.ROOT_POLICY["mprojects"] = {}
+_real_mi = safepath.MOUNTINFO
+safepath.MOUNTINFO = _mountinfo("mountinfo.same", [
+    _ROOTFS,
+    f"2 1 8:48 /srv/box/u/projects/bothy {m_stacks} rw - ext4 /dev/sdd rw",
+    f"3 1 8:48 /srv/box/u/projects {m_proj} ro - ext4 /dev/sdd rw"])
+check("mounts: projects/bothy/.env refused",           N("mprojects", "bothy/.env"), expect_refused=True)
+check("mounts: projects/bothy/.../secrets refused",    N("mprojects", "bothy/apps/bothy-ops/secrets/token"), expect_refused=True)
+check("mounts: stacks/.env refused",                   N("mstacks", ".env"), expect_refused=True)
+check("mounts: projects/bothy/README.md served",       N("mprojects", "bothy/README.md"), expect_refused=False)
+# The control: the same two directories on DIFFERENT filesystems are not nested,
+# so the projects copy is served - proving the refusals above came from the
+# mount table and not from something else.
+safepath.MOUNTINFO = _mountinfo("mountinfo.diff", [
+    _ROOTFS,
+    f"2 1 8:48 /srv/box/u/projects/bothy {m_stacks} rw - ext4 /dev/sdd rw",
+    f"3 1 8:64 /srv/box/u/projects {m_proj} ro - ext4 /dev/sde rw"])
+check("mounts: different filesystems are NOT nested",  N("mprojects", "bothy/.env"), expect_refused=False)
+# ...and a host path that merely shares a PREFIX is not nested either.
+safepath.MOUNTINFO = _mountinfo("mountinfo.prefix", [
+    _ROOTFS,
+    f"2 1 8:48 /srv/box/u/projects-old/bothy {m_stacks} rw - ext4 /dev/sdd rw",
+    f"3 1 8:48 /srv/box/u/projects {m_proj} ro - ext4 /dev/sdd rw"])
+check("mounts: a name-prefix sibling is NOT nested",   N("mprojects", "bothy/.env"), expect_refused=False)
+# An escaped space in the mount table (\040) still places the root.
+safepath.MOUNTINFO = _mountinfo("mountinfo.space", [
+    _ROOTFS,
+    f"2 1 8:48 /srv/my\\040home/projects/bothy {m_stacks} rw - ext4 /dev/sdd rw",
+    f"3 1 8:48 /srv/my\\040home/projects {m_proj} ro - ext4 /dev/sdd rw"])
+check("mounts: an escaped space in a host path",       N("mprojects", "bothy/.env"), expect_refused=True)
+# A SEPARATE FILESYSTEM MOUNTED INSIDE A ROOT: ~/projects on its own disk, under
+# $HOME. Docker binds recursively, so /repos/home/projects is its own mount line,
+# and the projects disk's paths are relative to THAT filesystem - the home root
+# and the stacks root share no filesystem, so comparing the roots alone would
+# miss it. The file is placed, not just the roots.
+m_home = os.path.join(mnt, "repos-home")
+shutil.copytree(nproj, os.path.join(m_home, "projects"))
+safepath.ROOTS["mhome"] = m_home
+safepath.ROOT_POLICY["mhome"] = {"deny_toplevel_dots": True, "deny_toplevel": frozenset()}
+safepath.MOUNTINFO = _mountinfo("mountinfo.submount", [
+    _ROOTFS,
+    f"2 1 8:48 /srv/box/u {m_home} ro - ext4 /dev/sdd rw",
+    f"3 2 8:64 / {m_home}/projects ro - ext4 /dev/sde rw",
+    f"4 1 8:64 / {m_proj} ro - ext4 /dev/sde rw",
+    f"5 1 8:64 /bothy {m_stacks} rw - ext4 /dev/sde rw"])
+check("submount: home/projects/bothy/.env refused",    N("mhome", "projects/bothy/.env"), expect_refused=True)
+check("submount: projects/bothy/.env refused",         N("mprojects", "bothy/.env"), expect_refused=True)
+check("submount: home/projects/bothy/README.md served", N("mhome", "projects/bothy/README.md"), expect_refused=False)
+safepath.ROOTS.pop("mhome")
+# FAIL CLOSED: a mount table that cannot be read, or that covers no root, refuses
+# everything rather than serving with the overlap unknown.
+safepath.MOUNTINFO = os.path.join(tmp, "no-such-mountinfo")
+check("mounts: unreadable mount table refuses",        N("mprojects", "bothy/README.md"), expect_refused=True)
+safepath.MOUNTINFO = _mountinfo("mountinfo.partial", [
+    f"2 1 8:48 /srv/box/u/projects/bothy {m_stacks} rw - ext4 /dev/sdd rw"])
+check("mounts: a root no mount covers refuses",        N("mprojects", "bothy/README.md"), expect_refused=True)
+safepath.MOUNTINFO = _real_mi
+for _k in ("mstacks", "mprojects"):
+    safepath.ROOTS.pop(_k)
+safepath.ROOTS.update(_saved_roots)
+
 print("\n── the walk must not look where policy will refuse ─────────────────")
 # A performance bug expressed as a correctness invariant, because that is what it
 # actually is: policy and traversal drifted apart. listing() pruned
@@ -618,6 +786,16 @@ _load(_BASE + _CFG.replace('roots=["x"]', 'roots=["nowhere"]'),
       "[config].roots naming an undeclared root is refused", True)
 _load(_BASE + _CFG.replace('[config.snapshots]\npath="/tmp"', '[config.snapshots]\npath="/nope/not/here"'),
       "an unmounted config-trash is refused", True)
+# deny_paths (#540) must be relative globs a resolved relpath can match. One that
+# can never match - absolute, or with `..` - would load as a wall with no bricks.
+for _dp, _why in (('["/etc/x"]', "an absolute deny_paths entry is refused"),
+                  ('["a/../b"]', "a dot-dot deny_paths entry is refused"),
+                  ('[""]', "an empty deny_paths entry is refused"),
+                  ('".env"', "a deny_paths that is not a list is refused")):
+    _load(_BASE.replace('path="/tmp"\n', 'path="/tmp"\ndeny_paths=' + _dp + '\n', 1) + _CFG,
+          _why, True)
+_load(_BASE.replace('path="/tmp"\n', 'path="/tmp"\ndeny_paths=[".env", "apps/*/secrets"]\n', 1)
+      + _CFG, "a well-formed deny_paths loads", False)
 # ...and a valid one loads, or the cases above would pass for the wrong reason.
 _load(_BASE + _CFG, "a valid policy loads", False)
 

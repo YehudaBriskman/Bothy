@@ -69,7 +69,20 @@ store and a config that can carry a credential. The rest are volume: tens of
 thousands of files nobody browses, which make the explorer useless and the
 listing slow. Both reasons matter.
 
-**Served, but labelled:** files matching the sensitive patterns - `.env`, keys
+**Never, through any root that reaches it: the stack's own live state.**
+`[roots.stacks].deny_paths` in `policy.toml` lists what a running box writes
+into this checkout and git does not hold - `.env`, `apps/*/secrets`,
+`apps/*/audit`, `monitoring/prom-*.txt`, `monitoring/kube-auth`, the generated
+`edge/dynamic/bothy-prom.yml` and the rest (`scripts/lib/paths.tsv` is the list
+of record). A root's rules follow its **files**, not its name: the same `.env`
+is `stacks/.env`, `home/stacks/.env`, and - once the checkout moves to
+`~/projects/bothy` - `projects/bothy/.env`, and every one of those is refused.
+Which root sits inside which is read from the container's mount table (the host
+path compose mapped each root to), because the roots are separate mounts at
+`/repos/<name>` and do not contain each other by any path the service can
+compare. The service refuses to start if it cannot read that table.
+
+**Served, but labelled:** files matching the sensitive patterns - a project's `.env`, keys
 and certificates, `*secret*`, `*password*`, `realm-*.json` and the rest. This
 changed on 2026-08-17 from a refusal to a label, and the argument is worth
 reading before assuming it was careless. This is one box, reached over a
@@ -83,6 +96,8 @@ BothyBox cannot be trusted with the interesting half of the box.
 > as `operator`. That is fine while one person holds all four roles and it stops
 > being fine the moment a second person holds only `viewer`. If that day comes,
 > the answer is a role gate on the sensitive list, not a return to hiding files.
+> (Since #540 the stack's *own* `.env` is refused outright, as live state - see
+> above - so this no longer applies to it.)
 
 There is a second list for patterns that describe a *word* rather than a file
 format. A documentation page called "Change Password.md" was being marked as a
@@ -237,7 +252,6 @@ people to click past the ones that matter. A few, to give the shape:
 |---|---|
 | `edge/dynamic/*.yml` | a doubled brace, comments included, voids the whole file and nothing errors |
 | any `compose.yml` | a changed label or port does nothing until the container is **recreated**; editing is not applying |
-| `.env` | nothing is live until the stack is brought up again, and two values bite harder than the rest |
 | any `policy.toml` | this is the access model for the service about to write it, and it fails closed |
 | `scripts/**`, `justfile`, workflows | this is not configuration, it is code something will execute without asking again |
 | an HTML or SVG file | a script inside it runs in whatever application serves it, with that application's session |

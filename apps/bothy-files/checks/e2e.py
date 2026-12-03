@@ -154,17 +154,16 @@ check("...and /read says what running it costs",
       (rr.json().get("caution") or {}).get("level") == "critical",
       str((rr.json().get("caution") or {}).get("level")))
 
-# .env is READ here and never written. It holds 19 live secret values, and the
-# whole point of the paragraph above is that this endpoint would now happily
-# overwrite it - so the assertion is that the service MARKS it, not that it is
-# safe to prod.
+# .env is READ here and never written. It held 19 live secret values and was
+# served MARKED until #540, which made it live state the stacks root REFUSES
+# ([roots.stacks].deny_paths) - through every root that reaches it, so the
+# checkout moving under ~/projects cannot reopen it under another name.
 rr = s.get(f"{API}/read", params={"root": "stacks", "path": ".env"}, timeout=10)
-check("the real .env opens - marked, no longer hidden", rr.status_code == 200,
+check("the stack's own .env is refused (live state, #540)", rr.status_code == 403,
       f"got {rr.status_code}")
-d = rr.json() if rr.status_code == 200 else {}
-check("...and is flagged both by name and by caution",
-      bool(d.get("sensitive")) and (d.get("caution") or {}).get("level") == "critical",
-      f"sensitive={str(d.get('sensitive'))[:34]!r}")
+check("...and no byte of it comes back", "OAUTH2_COOKIE_SECRET" not in rr.text)
+# Through the OTHER roots is checks/nested_roots_http.py's job: where the repo
+# sits under $HOME differs per box, and that check builds the layout itself.
 
 print("\n── cleanup ─────────────────────────────────────────────────────────")
 # The files are untracked now (no commit), so reset --hard does not remove them.

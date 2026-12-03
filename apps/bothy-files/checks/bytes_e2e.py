@@ -87,7 +87,8 @@ with open(_KEY, "w") as _fh:
     _fh.write("planted by bytes_e2e.py - the policy matches on the .pem NAME, not on these bytes\n")
 
 for label, root, path, want in [
-    ("a secret, now SERVED (.env)", "stacks", ".env", 200),
+    # The stack's own .env is live state, refused through every root (#540).
+    ("the stack's .env, REFUSED", "stacks", ".env", 403),
     ("a private key, now SERVED", "projects", "_bytes_probe_key.pem", 200),
     ("traversal", "stacks", "../../etc/passwd", 403),
     ("the repo .git", "stacks", ".git/config", 403),

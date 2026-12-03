@@ -996,6 +996,34 @@ mutant "resolve() stops containing paths" \
   'if False:' \
   -- bash apps/bothy-files/checks/run.sh --offline
 
+# One file, every root (#540): a root's rules apply through every root whose
+# directory contains it. Without the loop, ~/projects/bothy/.env is served through
+# `projects` and `home` while `stacks/.env` is refused - three names for one file
+# and only one of them guarded. Both the unit fixture and the HTTP check plant it.
+mutant "a nested root's deny rules stop applying through its parent" \
+  apps/bothy-common/bothy_common/safepath.py \
+  '            _refuse_by_root_rules(k, rel.split("/"), via=root_key)' \
+  '            pass' \
+  -- bash apps/bothy-files/checks/run.sh --offline
+
+# Nesting is read from the mount table, and two mounts are nested only when they
+# are on the SAME filesystem. Dropping that test nests unrelated trees; the unit
+# fixture's "different filesystems are NOT nested" case is the one that notices.
+mutant "nesting stops checking the filesystem id" \
+  apps/bothy-common/bothy_common/safepath.py \
+  '    if dev != odev:
+        return None
+    if path == opath:' \
+  '    if path == opath:' \
+  -- bash apps/bothy-files/checks/run.sh --offline
+
+# The shipped list itself: the stack's own .env is the row that matters most.
+mutant "the shipped stacks root stops refusing its live .env" \
+  apps/bothy-files/policy.toml \
+  '  ".env", ".env.*",' \
+  '  ".env.*",' \
+  -- bash apps/bothy-files/checks/run.sh --offline
+
 # A directory listed as a folder has to BE a folder. resolve() answers for a PATH
 # and does not check the type, which is how listing `README.md` as a folder used to
 # reach os.walk and come back empty - a folder that renders as empty rather than as

@@ -35,6 +35,38 @@
 [roots.stacks]
 path = "/repos/stacks"
 writable = true
+# The stack's LIVE STATE: what a running box writes into this checkout and git
+# does not hold - credentials and audit trails. scripts/lib/paths.tsv is the list
+# of record; this is its git-ignored, credential-or-audit half, plus the
+# generated files that carry a secret. REFUSED, read and write, at any depth
+# below what each names (`apps/*/secrets` covers every file inside).
+#
+# REFUSED, NOT MARKED, and that is a change from [sensitive] below (#540). The
+# label made sense for a file you reach through one root you own. These files
+# are reachable through EVERY root whose directory contains this repo - `home`
+# today, `projects` once the checkout moves to ~/projects/bothy (#544) - and a
+# root's rules now apply through all of them (safepath.refuse_by_root_rules), so a rule
+# here is the one place to say "this is never served", whichever name it is
+# asked by. `.env` is the one that costs something: it is no longer opened in
+# Files at all, from any root. Its values are set in Settings (the settings
+# store, #324) or from a shell; and it held OAUTH2_COOKIE_SECRET, which made
+# `viewer` worth `operator` (see [sensitive]) - that hole closes here too.
+#
+# Matched component by component against the path relative to THIS root, `*`
+# never crossing a `/`. A name in [sensitive].allow_files (`.env.example`) is
+# exempt, as it is from the label: a committed template is safe by construction.
+deny_paths = [
+  ".env", ".env.*",
+  "apps/*/secrets",
+  "apps/*/audit",
+  "monitoring/prom-*.txt",
+  "monitoring/prometheus-web.yml",
+  "monitoring/oci-auth.env",
+  "monitoring/kube-auth",
+  "edge/dynamic/bothy-prom.yml",
+  "mgmt/dozzle-users.yml",
+  "backups",
+]
 
 [roots.notes]
 path = "/repos/notes"
@@ -65,6 +97,14 @@ writable = false
 # container /repos/home does not contain /repos/stacks at all. The containment
 # is real on the host and invisible to this process. It was written that way
 # first and the check caught it.
+#
+# THE DENY RULES DO NOT DEPEND ON THIS FLAG (#540). Which root sits inside which
+# is read from the container's mount table - the host path compose mapped each
+# root to, as the kernel records it - not by comparing /repos/* paths, so it sees
+# exactly the containment described above. A root's deny rules then apply
+# through every root that contains it: `home/stacks/.env` is refused by the
+# stacks rules, and so will `projects/bothy/.env` be once the checkout moves.
+# `aliases` remains only the search's "do not list everything twice".
 aliases = true
 # Every credential store in a home directory is a top-level dot entry, and
 # nothing worth browsing is. A survey of this one before mounting it found live
@@ -125,6 +165,9 @@ components = [
 # holds all four roles and it stops being fine the moment a second person holds
 # only `viewer`. If that day comes, the answer is a role gate on this list -
 # `operator` to read a marked file - not a return to hiding them.
+# (Superseded for the stack's OWN .env on 2026-12-03, #540: it is refused by
+# [roots.stacks].deny_paths, through every root. A project's .env is still
+# marked, not hidden, for the reasons above.)
 #
 # The second thing worth naming: ~ holds credentials to OTHER systems - SSH
 # keys, a GitHub token, Claude's OAuth credentials. Tailscale protects the wire,
@@ -266,16 +309,6 @@ note = """This defines containers. A YAML error stops the stack coming up, and a
 changed label or port does nothing until the container is RECREATED - editing \
 the file is not applying it. `docker compose up -d` on that file is the apply \
 step; `docker restart` is not, because a label is fixed at creation time."""
-
-[[write.caution]]
-match = [".env", "**/.env"]
-level = "critical"
-note = """Every service reads this at START, so nothing here is live until the \
-stack it belongs to is brought up again. Two values bite harder than the rest: \
-BOX_IP is baked into Keycloak's issuer and redirect URI, so changing it without \
-re-running `just up-auth` makes every login fail with a mismatch nobody can read \
-from the error; and OAUTH2_COOKIE_SECRET invalidates every existing session the \
-moment it changes."""
 
 [[write.caution]]
 match = ["**/policy.toml"]
