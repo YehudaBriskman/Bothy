@@ -100,7 +100,33 @@ func uninstall(ctx context.Context, h Host, o UninstallOptions, out io.Writer) e
 				}})
 			}
 		} else {
-			p("  (the host layer is kept: its units still run from %s; `bothy host remove` takes them away, `--purge` does too)", filepath.Join(io2.hostDir(), "current"))
+			// #574: a plain uninstall keeps the unit files but stops them, so
+			// the timers do not fire against a stack that is gone. A reinstall
+			// with the host layer (`bothy install --host`, `bothy host install`)
+			// enables them again.
+			user, sys, foreign, err := installedHostUnits(ctx, h, ho)
+			if err != nil {
+				return err
+			}
+			hostSys = sys
+			for _, f := range foreign {
+				p("  (leaving %s alone: not written by bothy for %s)", f, rec.DataDir)
+			}
+			var names []string
+			for _, u := range user {
+				if u.Enable {
+					names = append(names, u.Name)
+				}
+			}
+			if len(names) > 0 {
+				steps = append(steps, step{"disable and stop the host layer's user units " + strings.Join(names, ", ") + " (their files in " + ho.UserUnitDir + " and the host code are kept; `bothy install --host` enables them again)", func() error {
+					args := append([]string{"--user", "disable", "--now"}, names...)
+					if out, err := h.Run(ctx, "systemctl", args...); err != nil {
+						p("  note: systemctl --user disable --now: %s", strings.TrimSpace(string(out)))
+					}
+					return nil
+				}})
+			}
 		}
 	}
 	steps = append(steps, step{"docker compose down --remove-orphans (project " + rec.Project + "): removes the containers and the network, no volumes", func() error {
@@ -222,8 +248,10 @@ func uninstall(ctx context.Context, h Host, o UninstallOptions, out io.Writer) e
 		p("  - %s", s.desc)
 	}
 	if o.DryRun {
-		if len(hostSys) > 0 {
+		if len(hostSys) > 0 && o.Purge {
 			printRemoveSudo(p, hostSys)
+		} else if len(hostSys) > 0 {
+			printDisableSudo(p, hostSys)
 		}
 		p("\ndry run: nothing was changed.")
 		return nil
@@ -249,8 +277,22 @@ func uninstall(ctx context.Context, h Host, o UninstallOptions, out io.Writer) e
 		}
 	} else {
 		p("\nuninstalled. Kept: secrets and any data directories. `bothy uninstall --purge` deletes them (typed confirmation).")
+		if len(hostSys) > 0 {
+			printDisableSudo(p, hostSys)
+		}
 	}
 	return nil
+}
+
+// printDisableSudo: the system units of the host layer stay installed on a
+// plain uninstall (#574); stopping them needs root, so the command is printed.
+func printDisableSudo(p func(string, ...any), units []RenderedUnit) {
+	var names []string
+	for _, u := range units {
+		names = append(names, u.Name)
+	}
+	p("\nsystem units of the host layer are still enabled; stopping them needs root, bothy does not run sudo:")
+	p("  sudo systemctl disable --now %s", strings.Join(names, " "))
 }
 
 // guardedRemoveAll refuses anything that is not a real directory whose name is

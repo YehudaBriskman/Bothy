@@ -147,7 +147,7 @@ func (b *fbox) Run(ctx context.Context, name string, args ...string) ([]byte, er
 			return []byte(out.String()), nil
 		case strings.Contains(k, " exec -T bothy-web cat "):
 			return []byte("<html>portal</html>"), nil
-		case strings.Contains(k, " down "):
+		case strings.Contains(k, " down ") || strings.HasSuffix(k, " down"):
 			return nil, nil
 		}
 	}

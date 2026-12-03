@@ -526,6 +526,38 @@ docker network `labk8s`), kubectl v1.37.3, helm v3.19.0.
 Not proven here: bothy-ops' kube verbs on an installed box (its catalog names the dev box's `thales-*` namespaces, so its account was
 skipped), the `bothy-minikube` system unit at boot (printed, not installed), and a cluster rebuild re-minted by the timer.
 
+## Lab proof of `bothy migrate`, #539 (2026-12-04)
+
+A checkout-run box moved onto an installed `full` release and back, on lab-full (4 vCPU, 8 GiB, Ubuntu 24.04, Docker 29.1.3,
+`just` 1.56). **Checkout:** a clone of `origin/main` at 7d000dd in `~/stacks`, `.env` from `.env.example` with `BOX_IP=10.0.2.15`,
+brought up with `just up` (17 containers, 21 with the exited jobs). **Data seeded on the checkout:** a note in `~/claude-notes`, a
+postgres row (`lab_marker`), a Grafana folder (`lab-migrate-539`), and the Keycloak seed user (signed in through oauth2-proxy before
+and after each step). **Release:** 0.9.0 / 0.9.2 built from `feat/migrate` as in the sections above (own images in the guest
+registry, local `--manifest`/`--checksums`; 0.9.2's web image never turns healthy). No cluster overlay ran in this guest.
+
+| Step | Result | Evidence |
+|---|---|---|
+| `migrate --dry-run` | **PASS** | exit 0. Lists 17 running containers in 5 projects, 5 volumes to adopt (and `monitoring_promtail_positions` kept unused), 6 secrets to import and 2 to generate (names only), 6 live-state copies with sizes, ports 80/3000/8090 kept, 6 closed, 8110 new. A snapshot of the checkout's files, the state and config dirs, the notes, `docker ps -a`, volumes and user units is byte-identical before and after (sha256 `df05d87f`, 1108 lines). |
+| first real run | **FAIL, fixed** | install's preflight refused: `a Docker Compose project named "bothy" already exists` (the checkout's apps project has the installed stack's name). Migrate restored the checkout and verified it (17 running, portal the same 5193 bytes). Fix: after the stop, migrate removes that project's containers (containers only, never a volume); the way back recreates them with `just up-apps`. The run did take the backup first (`just backup`, none was fresh). |
+| second real run | **FAIL at sign-in, fixed** | exit 0 in 98 s and the data was there, but every sign-in died at Keycloak `invalid_redirect_uri`: the adopted realm (imported from the checkout's file) knows `http://BOX_IP/oauth2/callback`, the installed edge sends `http://BOX_IP:80/oauth2/callback`; and its `headlamp` client was disabled without a secret. Fix: after the install migrate adds the installed redirect URI (keeping the old one) and enables `headlamp` with the installed secret over Keycloak's admin API, records it, and the way back undoes it. |
+| migrate (from a reset install root) | **PASS** | exit 0 in 73 s: release verified, images pulled while the checkout served, fresh backup used, 17 stopped, 7 `bothy`-project containers removed, 6 copies each verified by sha256, `install --mode full --import-env`, realm reconciled, 5 volumes mounted by `bothy-*`, 6 secrets equal to `.env` by sha256, issuer `http://10.0.2.15:8090/realms/devbox`. Receipt `full`/`complete`, `migrated_from` set. |
+| data and sign-in on the installed box | **PASS** | postgres row from `bothy-postgres-1`; Grafana folder listed; the master key equal; Settings healthy on the copied store. Keycloak sign-in through oauth2-proxy (`redirect_uri=...:80/oauth2/callback`) -> 200, and the note read through `/-/api/files/read` is byte-identical to the file. Headlamp on :8110: sign-in (client `headlamp`) -> 200. |
+| `migrate --back` | **PASS** | exit 0 in 73 s: installed `compose down` (volumes kept), receipt aside, 11 containers `docker start`ed, 6 recreated by `BOTHY_UP_NO_BUILD=1 BOTHY_IMAGE_TAG=7d000dd... just up-apps`, 17 running and healthy, realm clients as before, portal the same 5193 bytes (sha256 `2baada77`). |
+| data and sign-in on the checkout again | **PASS** | postgres row, Grafana folder, sign-in with `redirect_uri=http://10.0.2.15/oauth2/callback` -> 200, note byte-identical. The checkout's files and notes are unchanged across migrate and back (the snapshot's file lines are equal). |
+| forced failure (0.9.2) | **PASS** | exit 1 in 150 s: `container bothy-bothy-web-1 is unhealthy`; install rolled its stack back, then migrate restored the checkout: 17 running and healthy, portal the same 5193 bytes, sign-in and data as before, the record `restored` with the error, and the receipt `--back` had put aside still the 0.9.0 one. |
+
+**Changed after this run (owner decision on #579):** the notes are no longer copied. The files module gained an optional
+`directory` input, `NOTES_DIR` (`--notes-dir`), bound `${NOTES_DIR:-./bothy-files/notes}:/repos/notes:ro`; migrate passes the
+checkout's `NOTES_ROOT`, records it (`notes_bound`), and `--back` has nothing to undo there. In the run above the notes row was a
+copy (`notes 1 file(s) ... ok`); the bind is proven by fake-daemon tests (the installed `.env` names the original folder, nothing
+is copied, the folder is byte-identical across migrate and back), not re-run in the lab. Reading a note through Files on the
+installed box therefore now reads the original file.
+
+Seen, not changed: Compose warns `volume "monitoring_loki_data" already exists but was created for project "monitoring"` for each
+adopted volume (a warning only; the install's adoption is by name). Not proven here: `--host` replacing the checkout's user units (no
+units ran in this guest; unit-tested), a checkout with a running cluster overlay (unit-tested; #575's own lab covers the module),
+system units (only printed), and a box whose Keycloak admin password differs from `DEV_LOGIN_PASSWORD` (refused, unit-tested).
+
 ## Follow-up spikes these results raise (2026-11-16; S5d, S6b and S16 have since been run, see above)
 
 | ID | Question | Why |

@@ -43,7 +43,7 @@ services:
       - /var/lib/bothy/config-trash
     user: ${PUID:-1000}:${PGID:-1000}
     volumes:
-      - ./bothy-files/notes:/repos/notes:ro
+      - ${NOTES_DIR:-./bothy-files/notes}:/repos/notes:ro
       - ./bothy-files/policy:/etc/bothy-files:ro
   bothy-web:
     deploy:

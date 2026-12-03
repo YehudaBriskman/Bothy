@@ -270,6 +270,31 @@ Everything the CLI does not implement natively is handed straight to the
 justfile; `scripts/checks/cli-commands.sh` asserts every subcommand resolves to
 something that exists, so a renamed recipe fails CI instead of failing a person.
 
+## Moving a checkout-run box onto the installed binary
+
+A box that runs from this checkout (`just up`) can become an installed `full`
+box without copying its databases: `bothy migrate` adopts the checkout's volumes
+by name, imports the secrets from its `.env` and copies its live state (audit
+logs, Settings and its master key, tokens) into the install root. The notes are
+not copied: the installed notes reader binds the checkout's own notes folder
+read-only (`--notes-dir`, by default the checkout's `NOTES_ROOT`), so there is
+one copy of them, and `--back` leaves that folder as it is.
+
+```sh
+bothy migrate --from ~/stacks --dry-run   # what would be adopted, copied, stopped; changes nothing
+bothy migrate --from ~/stacks             # backup, stop the checkout, install, verify; restores on failure
+bothy migrate --back --from ~/stacks      # the checkout runs the box again
+```
+
+The checkout's files and data are never edited or deleted. Its containers are
+stopped; the ones in its `bothy` project (the installed stack's name) are
+removed after the stop, containers only, and `--back` recreates them with
+`just up-apps` from the images they ran. Keycloak's realm comes with the adopted
+database, so migrate adds the installed edge's sign-in redirect to the
+`oauth2-proxy` client (the old one stays) and enables the `headlamp` client;
+`--back` undoes both. `bothy migrate --help` lists what it refuses and what it
+does not carry.
+
 ## Removing it
 
 The installer's three paths - `~/.local/bin/bothy`, the checkout, and the config

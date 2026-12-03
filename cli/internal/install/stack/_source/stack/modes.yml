@@ -268,6 +268,15 @@ modules:
     requires: [edge]
     provides: [notes]
     modes: [mini, standard, full]
+    # The notes folder is the install's own (<root>/stack/bothy-files/notes)
+    # unless --notes-dir names one on the host: `bothy migrate` passes the
+    # checkout's NOTES_ROOT, so the installed reader serves the ORIGINAL folder
+    # (one source of truth; read-only until #580) instead of a copy.
+    inputs:
+      - name: NOTES_DIR
+        flag: notes-dir
+        kind: directory
+        description: an existing folder on this machine to serve as the notes root, read-only, instead of the install's own bothy-files/notes (bothy migrate passes the checkout's notes folder).
     files:
       - {from: stack/installed/bothy-files.policy.toml, to: bothy-files/policy/policy.toml}
     # with a login installed, reading the notes needs the viewer role (as on the dev box)
@@ -281,7 +290,7 @@ modules:
         # the dev box's four roots, audit dir and two undo nets, by container path
         volumes_remove: [/repos/stacks, /repos/notes, /repos/projects, /repos/home, /audit, /var/lib/bothy/trash, /var/lib/bothy/config-trash]
         volumes_add:
-          - ./notes:/repos/notes:ro
+          - ${NOTES_DIR:-./notes}:/repos/notes:ro
           - ./policy:/etc/bothy-files:ro
         tmpfs_add: [/audit, /var/lib/bothy/trash, /var/lib/bothy/config-trash]   # nothing can write; the loader wants them
         # the installed policy; the image's own CMD (python3 -u app.py) runs as is

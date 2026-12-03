@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,10 +25,14 @@ func (SysHost) Getenv(k string) string { return os.Getenv(k) }
 // version, and `attestation verify`), the USER's systemd manager (`systemctl
 // --user`, for `bothy host`), two read-only system queries (`systemctl
 // is-enabled|is-active`) and `loginctl show-user`: the allow-list is here, not
-// at the call sites. Nothing that needs root is on it (I4).
+// at the call sites. `bothy migrate` (#539) adds three exact shapes on a
+// checkout: `git -C DIR status --porcelain` (read only), and the checkout's own
+// `just` recipes it may run (backup, and the bring-up recipes of the way back,
+// the apps one with BOTHY_UP_NO_BUILD/BOTHY_IMAGE_TAG through `env`). Nothing
+// that needs root is on it (I4).
 func (SysHost) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	if !allowedCommand(name, args) {
-		return nil, fmt.Errorf("install: refusing to run %q (only docker, gh attestation verify, systemctl --user, read-only systemctl queries and loginctl show-user are ever run)", name)
+		return nil, fmt.Errorf("install: refusing to run %q (only docker, gh attestation verify, systemctl --user, read-only systemctl queries, loginctl show-user, git status and a checkout's own just recipes are ever run)", name)
 	}
 	return exec.CommandContext(ctx, name, args...).CombinedOutput()
 }
@@ -44,8 +50,29 @@ func allowedCommand(name string, args []string) bool {
 		return len(args) == 2 && (args[0] == "is-enabled" || args[0] == "is-active")
 	case "loginctl":
 		return len(args) >= 1 && args[0] == "show-user"
+	case "git":
+		return len(args) == 4 && args[0] == "-C" && filepath.IsAbs(args[1]) && args[2] == "status" && args[3] == "--porcelain"
+	case "just":
+		return justAllowed(args)
+	case "env":
+		return len(args) == 8 && args[0] == "BOTHY_UP_NO_BUILD=1" && imageTagArg.MatchString(args[1]) && args[2] == "just" &&
+			justAllowed(args[3:]) && args[7] == "up-apps"
 	}
 	return false
+}
+
+var imageTagArg = regexp.MustCompile(`^BOTHY_IMAGE_TAG=[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
+
+// justAllowed: `just --justfile DIR/justfile --working-directory DIR RECIPE`,
+// with RECIPE one migrate runs (MigrateRecipes).
+func justAllowed(args []string) bool {
+	if len(args) != 5 || args[0] != "--justfile" || args[2] != "--working-directory" {
+		return false
+	}
+	if !filepath.IsAbs(args[1]) || filepath.Base(args[1]) != "justfile" || filepath.Dir(args[1]) != filepath.Clean(args[3]) {
+		return false
+	}
+	return contains(MigrateRecipes(), args[4])
 }
 
 func (SysHost) MemAvailableMiB() (int, error) {

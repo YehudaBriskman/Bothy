@@ -56,6 +56,19 @@ func CheckInput(kind, v string) error {
 		if !dockerNetRe.MatchString(v) {
 			return fmt.Errorf("is not a Docker network name")
 		}
+	case "directory":
+		// bound into a container (${NAME:-./rel}:/target:ro): absolute and
+		// clean, nothing Compose would read as syntax, and it must exist -
+		// Docker would otherwise create it, as root, empty.
+		if !filepath.IsAbs(v) || filepath.Clean(v) != v || v == "/" {
+			return fmt.Errorf("is not a clean absolute path to a directory")
+		}
+		if strings.ContainsAny(v, ":,$'\"`\\\n\r\t") {
+			return fmt.Errorf("has a character a Compose bind cannot carry (: , $ quotes, backslash, control)")
+		}
+		if fi, err := os.Stat(v); err != nil || !fi.IsDir() {
+			return fmt.Errorf("is not an existing directory")
+		}
 	default:
 		return fmt.Errorf("has an unknown kind %q", kind)
 	}

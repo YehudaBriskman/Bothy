@@ -250,12 +250,12 @@ func TestPurgeRemovesOnlyOurHostUnits(t *testing.T) {
 	_ = os.WriteFile(foreign, []byte("[Timer]\nOnCalendar=daily\n"), 0o644)
 	_ = os.WriteFile(other, []byte(hostMarker+" (group updater) for /srv/other/bothy - edits are overwritten.\n[Path]\n"), 0o644)
 
-	// plain uninstall: units kept, and it says so
+	// plain uninstall: unit files kept, the timers stopped (#574), and it says so
 	var out bytes.Buffer
 	if err := Uninstall(context.Background(), b.h, UninstallOptions{DataDir: b.o.DataDir, ConfigDir: b.o.ConfigDir, DryRun: true}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "the host layer is kept") || strings.Contains(out.String(), "PURGE") {
+	if !strings.Contains(out.String(), "disable and stop the host layer's user units bothy-backup.timer, bothy-collector.timer") || strings.Contains(out.String(), "PURGE") {
 		t.Errorf("plain uninstall:\n%s", out.String())
 	}
 
@@ -289,5 +289,52 @@ func TestPurgeRemovesOnlyOurHostUnits(t *testing.T) {
 	}
 	if _, err := os.Stat(b.o.DataDir); err == nil {
 		t.Error("purge left the install root")
+	}
+}
+
+// #574: a plain uninstall disables and stops the user units the host layer
+// wrote for this root and keeps their files; a system unit gets the printed
+// sudo command; `bothy install --host` afterwards enables them again.
+func TestPlainUninstallStopsOurHostUnits(t *testing.T) {
+	b := newBox(t)
+	ho := installHostLayer(t, b)
+	foreign := filepath.Join(ho.UserUnitDir, "bothy-inventory.timer")
+	_ = os.WriteFile(foreign, []byte("[Timer]\nOnCalendar=daily\n"), 0o644)
+	b.h.cmds["systemctl is-enabled bothy-minikube.service"] = "enabled\n"
+	b.h.cmds["systemctl is-enabled bothy-wsl-fix-mtu.service"] = "!not-found\n"
+	b.h.cmds[b.ca("down", "--remove-orphans")] = ""
+	b.h.cmds["systemctl --user disable --now bothy-backup.timer bothy-collector.timer"] = ""
+	b.h.ran = nil
+	var out bytes.Buffer
+	if err := Uninstall(context.Background(), b.h, UninstallOptions{DataDir: b.o.DataDir, ConfigDir: b.o.ConfigDir}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !ranAny(b.h, "systemctl --user disable --now bothy-backup.timer bothy-collector.timer") {
+		t.Errorf("plain uninstall did not stop the timers: %v\n%s", b.h.ran, out.String())
+	}
+	if ranAny(b.h, "bothy-inventory.timer") {
+		t.Errorf("plain uninstall touched a unit it did not write: %v", b.h.ran)
+	}
+	for _, n := range []string{"bothy-backup.service", "bothy-backup.timer", "bothy-collector.service", "bothy-collector.timer"} {
+		if _, err := os.Stat(filepath.Join(ho.UserUnitDir, n)); err != nil {
+			t.Errorf("plain uninstall removed %s: %v", n, err)
+		}
+	}
+	if _, err := os.Stat(foreign); err != nil {
+		t.Errorf("the foreign unit is gone: %v", err)
+	}
+	if !strings.Contains(out.String(), "sudo systemctl disable --now bothy-minikube.service") || strings.Contains(out.String(), "sudo rm") {
+		t.Errorf("the system unit's command is not printed (or a removal is):\n%s", out.String())
+	}
+
+	// a reinstall with the host layer enables them again
+	b.h.cmds["systemctl --user enable --now bothy-backup.timer bothy-collector.timer"] = ""
+	b.h.ran = nil
+	out.Reset()
+	if err := InstallWithHost(context.Background(), b.h, ho, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !ranAny(b.h, "systemctl --user enable --now bothy-backup.timer bothy-collector.timer") {
+		t.Errorf("install --host did not enable the timers again: %v\n%s", b.h.ran, out.String())
 	}
 }

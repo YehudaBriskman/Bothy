@@ -125,6 +125,10 @@ func run(args []string, io IO) error {
 				fmt.Fprint(io.Out, hostHelp)
 				return nil
 			}
+			if words[0] == "migrate" {
+				fmt.Fprint(io.Out, migrateHelp)
+				return nil
+			}
 			return help(io.Out)
 		default:
 			rest[k] = v
@@ -145,6 +149,8 @@ func run(args []string, io IO) error {
 		return cmdUninstall(words[1:], rest, g, io)
 	case "host":
 		return cmdHost(words[1:], rest, g, io)
+	case "migrate":
+		return cmdMigrate(words[1:], rest, g, io)
 	case "update":
 		// Bare `bothy update` updates an INSTALLED box (install_cmd.go). The box
 		// updater's own verbs (`update status|plan|history`, the catalog) keep
@@ -176,7 +182,8 @@ func run(args []string, io IO) error {
 func splitArgs(args []string) (words []string, flags map[string]string, err error) {
 	flags = map[string]string{}
 	boolFlags := map[string]bool{"json": true, "help": true, "h": true, "use": true, "write": true,
-		"dry-run": true, "purge": true, "allow-downgrade": true, "check": true, "require-attestation": true, "this-release": true, "yes": true, "local": true, "expose-unauthenticated": true, "host": true}
+		"dry-run": true, "purge": true, "allow-downgrade": true, "check": true, "require-attestation": true, "this-release": true, "yes": true, "local": true, "expose-unauthenticated": true, "host": true,
+		"back": true, "rollback": true, "allow-dirty": true, "without-cluster": true}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
@@ -286,6 +293,7 @@ func help(w io.Writer) error {
 	fmt.Fprintln(w, "  module list|add|remove|rollback                Change the modules of an INSTALLED box on this machine (see module --help)")
 	fmt.Fprintln(w, "  mode set MODE [--yes] [--dry-run]              Move an INSTALLED box to another mode: a module diff, rolled back on failure")
 	fmt.Fprintln(w, "  host install|status|remove                     The backup and collector units of an INSTALLED box (see host --help)")
+	fmt.Fprintln(w, "  migrate --from DIR [--dry-run] [--back]        Move a checkout-run box onto an installed full box, and back (see migrate --help)")
 	fmt.Fprintln(w, "  token create|list|revoke                       Mint bearer tokens on THIS machine (host-only; see token --help)")
 	fmt.Fprintln(w, "  mcp                                            Serve the read-only tools over stdio (MCP)")
 	fmt.Fprintln(w, "\nExit codes: 0 ok, 10 box unreachable, 64 bad usage or request, 66 not found,")

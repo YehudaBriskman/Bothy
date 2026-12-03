@@ -82,6 +82,9 @@
       "mkdirs": [
         "bothy-files/notes",
         "bothy-files/policy"
+      ],
+      "inputs": [
+        "NOTES_DIR"
       ]
     },
     {
@@ -748,6 +751,12 @@
       "flag": "kube-context",
       "kind": "kube-context",
       "description": "the kubeconfig context Headlamp shows (written alone to \u003cconfig dir\u003e/kube/kubeconfig). Without it Headlamp has no cluster."
+    },
+    {
+      "name": "NOTES_DIR",
+      "flag": "notes-dir",
+      "kind": "directory",
+      "description": "an existing folder on this machine to serve as the notes root, read-only, instead of the install's own bothy-files/notes (bothy migrate passes the checkout's notes folder)."
     }
   ],
   "kept_networks": [
