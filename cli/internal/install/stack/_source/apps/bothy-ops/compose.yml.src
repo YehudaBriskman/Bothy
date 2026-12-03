@@ -52,8 +52,8 @@ services:
       - /tmp
     user: ${PUID:-1000}:${PGID:-1000}
     volumes:
-      - ./audit:/audit:rw
-      - ../bothy-files/audit:/audit-files:ro
+      - ${BOTHY_OPS_AUDIT:-./audit}:/audit:rw
+      - ${BOTHY_FILES_AUDIT:-../bothy-files/audit}:/audit-files:ro
       - bind:
           create_host_path: false
         read_only: true

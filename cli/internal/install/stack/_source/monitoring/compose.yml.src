@@ -142,6 +142,6 @@ services:
     restart: unless-stopped
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./prom-username.txt:/etc/prometheus/prom-username.txt:ro
-      - ./prom-password.txt:/etc/prometheus/prom-password.txt:ro
+      - ${BOTHY_MONITORING_SECRETS:-.}/prom-username.txt:/etc/prometheus/prom-username.txt:ro
+      - ${BOTHY_MONITORING_SECRETS:-.}/prom-password.txt:/etc/prometheus/prom-password.txt:ro
       - victoriametrics_data:/victoria-metrics-data

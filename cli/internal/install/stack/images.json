@@ -24,12 +24,137 @@
       ],
       "addable": [
         {
+          "service": "alloy",
+          "module": "logs",
+          "image_key": "alloy",
+          "own": false
+        },
+        {
+          "service": "bothy-ops",
+          "module": "ops",
+          "image_key": "bothy-ops",
+          "own": true
+        },
+        {
+          "service": "bothy-settings",
+          "module": "settings",
+          "image_key": "bothy-settings",
+          "own": true
+        },
+        {
+          "service": "cadvisor",
+          "module": "metrics",
+          "image_key": "cadvisor",
+          "own": false
+        },
+        {
+          "service": "loki",
+          "module": "logs",
+          "image_key": "loki",
+          "own": false
+        },
+        {
           "service": "node-exporter",
           "module": "node-metrics",
           "image_key": "node-exporter",
           "own": false
+        },
+        {
+          "service": "socket-read",
+          "module": "socket-proxy",
+          "image_key": "docker-socket-proxy",
+          "own": false
+        },
+        {
+          "service": "socket-write",
+          "module": "socket-proxy",
+          "image_key": "docker-socket-proxy",
+          "own": false
+        },
+        {
+          "service": "victoriametrics",
+          "module": "metrics",
+          "image_key": "victoria-metrics",
+          "own": false
         }
       ]
+    },
+    "standard": {
+      "default": [
+        {
+          "service": "alloy",
+          "module": "logs",
+          "image_key": "alloy",
+          "own": false
+        },
+        {
+          "service": "bothy-files",
+          "module": "files",
+          "image_key": "bothy-files",
+          "own": true
+        },
+        {
+          "service": "bothy-ops",
+          "module": "ops",
+          "image_key": "bothy-ops",
+          "own": true
+        },
+        {
+          "service": "bothy-settings",
+          "module": "settings",
+          "image_key": "bothy-settings",
+          "own": true
+        },
+        {
+          "service": "bothy-web",
+          "module": "web",
+          "image_key": "bothy-web",
+          "own": true
+        },
+        {
+          "service": "cadvisor",
+          "module": "metrics",
+          "image_key": "cadvisor",
+          "own": false
+        },
+        {
+          "service": "loki",
+          "module": "logs",
+          "image_key": "loki",
+          "own": false
+        },
+        {
+          "service": "node-exporter",
+          "module": "node-metrics",
+          "image_key": "node-exporter",
+          "own": false
+        },
+        {
+          "service": "socket-read",
+          "module": "socket-proxy",
+          "image_key": "docker-socket-proxy",
+          "own": false
+        },
+        {
+          "service": "socket-write",
+          "module": "socket-proxy",
+          "image_key": "docker-socket-proxy",
+          "own": false
+        },
+        {
+          "service": "traefik",
+          "module": "edge",
+          "image_key": "traefik",
+          "own": false
+        },
+        {
+          "service": "victoriametrics",
+          "module": "metrics",
+          "image_key": "victoria-metrics",
+          "own": false
+        }
+      ],
+      "addable": []
     }
   }
 }
