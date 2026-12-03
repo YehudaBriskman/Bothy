@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io/fs"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -110,7 +111,114 @@ func (ms *Modes) validate() error {
 			return fmt.Errorf("mode %s: edge needs a service", mode)
 		}
 	}
+	return ms.validateVocabulary()
+}
+
+var (
+	envNameRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	volNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+)
+
+// validateVocabulary checks the rows a module brings beyond its services:
+// published ports, named volumes, edge files and host access. Every module can
+// join every mode, so uniqueness is over the whole catalogue.
+func (ms *Modes) validateVocabulary() error {
+	envOwner := map[string]string{}
+	portOwner := map[int]string{}
+	checkPub := func(who string, p PublishRow) error {
+		if !envNameRe.MatchString(p.Env) {
+			return fmt.Errorf("%s: publish env %q: upper case letters, digits and '_'", who, p.Env)
+		}
+		if p.Container < 1 || p.Container > 65535 || p.Default < 1 || p.Default > 65535 {
+			return fmt.Errorf("%s: publish %s: container and default must be ports", who, p.Env)
+		}
+		if o, dup := envOwner[p.Env]; dup {
+			return fmt.Errorf("%s: publish env %s is also used by %s", who, p.Env, o)
+		}
+		if o, dup := portOwner[p.Default]; dup {
+			return fmt.Errorf("%s: default host port %d is also used by %s", who, p.Default, o)
+		}
+		envOwner[p.Env], portOwner[p.Default] = who, who
+		return nil
+	}
+	modes := make([]string, 0, len(ms.Modes))
+	for n := range ms.Modes {
+		modes = append(modes, n)
+	}
+	sort.Strings(modes)
+	// The modes' rows may repeat across modes (each is a different box); a
+	// module's row must not collide with any mode's or any other module's.
+	modeEnv, modePort := map[string]string{}, map[int]string{}
+	for _, mn := range modes {
+		envOwner, portOwner = map[string]string{}, map[int]string{}
+		for _, p := range ms.Modes[mn].Publish {
+			if err := checkPub("mode "+mn, p); err != nil {
+				return err
+			}
+			modeEnv[p.Env], modePort[p.Default] = "mode "+mn, "mode "+mn
+		}
+	}
+	envOwner, portOwner = modeEnv, modePort
+	volOwner := map[string]string{}
+	for _, n := range ms.ModuleNames() {
+		m := ms.Modules[n]
+		who := "module " + n
+		for _, p := range m.Publish {
+			if !containsStr(m.Services, p.Service) {
+				return fmt.Errorf("%s: publish names %q, which it does not run", who, p.Service)
+			}
+			if err := checkPub(who, p); err != nil {
+				return err
+			}
+		}
+		for _, v := range sortedVolKeys(m.Volumes) {
+			name := "bothy-" + v
+			if x := m.Volumes[v].ExternalName; x != "" {
+				name = x
+			}
+			if !volNameRe.MatchString(v) || !volNameRe.MatchString(name) {
+				return fmt.Errorf("%s: volume %q (docker name %q) is not a valid volume name", who, v, name)
+			}
+			if o, dup := volOwner[name]; dup {
+				return fmt.Errorf("%s: volume %s is also declared by %s (a volume has one owner)", who, name, o)
+			}
+			volOwner[name] = who
+		}
+		for _, f := range m.EdgeFiles {
+			if f.From == "" {
+				return fmt.Errorf("%s: an edge_files row needs from", who)
+			}
+		}
+		seen := map[string]bool{}
+		for _, h := range m.HostAccess {
+			switch {
+			case !containsStr(m.Services, h.Service):
+				return fmt.Errorf("%s: host_access names %q, which it does not run", who, h.Service)
+			case seen[h.Service]:
+				return fmt.Errorf("%s: two host_access rows for %s", who, h.Service)
+			case strings.TrimSpace(h.Reason) == "":
+				return fmt.Errorf("%s: host_access for %s needs a reason (it is shown at install time)", who, h.Service)
+			case len(h.Binds) == 0 && !h.Privileged:
+				return fmt.Errorf("%s: host_access for %s grants nothing", who, h.Service)
+			}
+			seen[h.Service] = true
+			for _, b := range h.Binds {
+				if !strings.HasPrefix(b, "/") || path.Clean(b) != b {
+					return fmt.Errorf("%s: host_access bind %q: an absolute, clean host path", who, b)
+				}
+			}
+		}
+	}
 	return nil
+}
+
+func sortedVolKeys(m map[string]VolumeSpec) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (ms *Modes) cycleFrom(start string) string {

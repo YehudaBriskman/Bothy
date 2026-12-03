@@ -22,6 +22,7 @@ type Override struct {
 	VolumesAdd    []string     `yaml:"volumes_add"`
 	TmpfsAdd      []string     `yaml:"tmpfs_add"`
 	EnvRemove     []string     `yaml:"env_remove"`
+	EnvSet        []string     `yaml:"env_set"`       // KEY=value; replaces the key, or adds it
 	DropKeys      []string     `yaml:"drop_keys"`     // whole compose keys (extra_hosts, ...)
 	LabelsRemove  []string     `yaml:"labels_remove"` // by key prefix
 	LabelsSet     []string     `yaml:"labels_set"`    // key=value; replaces the key, or adds it
@@ -233,6 +234,33 @@ func applyOverride(in map[string]any, ov Override) (map[string]any, error) {
 			default:
 				return nil, fmt.Errorf("env_remove %q: the service has no environment", k)
 			}
+		}
+	}
+	for _, kv := range ov.EnvSet {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || k == "" {
+			return nil, fmt.Errorf("env_set %q: write KEY=value", kv)
+		}
+		switch e := def["environment"].(type) {
+		case nil:
+			def["environment"] = map[string]any{k: v}
+		case map[string]any:
+			ne := map[string]any{}
+			for kk, vv := range e {
+				ne[kk] = vv
+			}
+			ne[k] = v
+			def["environment"] = ne
+		case []any:
+			var ne []any
+			for _, x := range e {
+				if s, _ := x.(string); labelKey(s) != k {
+					ne = append(ne, x)
+				}
+			}
+			def["environment"] = append(ne, kv)
+		default:
+			return nil, fmt.Errorf("env_set %q: the service's environment is neither a map nor a list", kv)
 		}
 	}
 	for _, k := range ov.DropKeys {

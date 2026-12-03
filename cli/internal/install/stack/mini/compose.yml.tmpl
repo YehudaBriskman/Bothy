@@ -8,10 +8,6 @@ networks:
     name: bothy-filesnet
 services:
   bothy-files:
-    command:
-      - sh
-      - -c
-      - POLICY_FILE=/etc/bothy-files/policy.toml exec python3 -u app.py
     deploy:
       resources:
         limits:
@@ -20,6 +16,7 @@ services:
       AUDIT_LOG: /audit/writes.log
       CONFIG_AUDIT_LOG: /audit/patches.log
       HOME: /tmp
+      POLICY_FILE: /etc/bothy-files/policy.toml
       PORT: 8099
     healthcheck:
       interval: 30s
