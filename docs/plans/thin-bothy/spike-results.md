@@ -507,6 +507,25 @@ is the profile's RAM plus QEMU overhead (lab.sh's gate).
 restore on an installed full box; `bothy update` of a full box; the first real GitHub release (#538's updater); a release raising a
 running service's limit (#566 does not count it).
 
+## Lab acceptance of the cluster tier, #561 (2026-12-04)
+
+Release 0.9.0 built from `feat/cluster-tier` (b336e09 plus a VERSION commit) as in the section above: own images built in the guest
+and served from its `127.0.0.1:5000`, local `--manifest`/`--checksums`. Guest: lab-full (4 vCPU, 8 GiB), Ubuntu 24.04, Docker 29.1.3,
+**minikube v1.39.0 with the docker driver inside the guest** (profile `labk8s`, `--memory=2000 --cpus=2`, node 192.168.49.2 on
+docker network `labk8s`), kubectl v1.37.3, helm v3.19.0.
+
+| Step | Result | Evidence |
+|---|---|---|
+| `install --mode full` | **PASS** | exit 0 in 184 s, verified by bytes (the first try hit a registry TLS timeout during a parallel download and changed nothing). Installed before minikube: the RAM gate (6080 MiB) would not pass with the cluster running on 8 GiB. |
+| `module add cluster` without inputs | **PASS** | exit 64, lists `--cluster-network` and `--cluster-address`, nothing changed. |
+| `module add cluster --cluster-network labk8s --cluster-address 192.168.49.2` | **PASS** | exit 0 in 35 s, "0 MiB of limits, health verified by bytes". The installed `compose.yml` has 0 lines naming `thales-scc` or `192.168.49`; the network is `external` with `name: ${KUBE_NETWORK:?...}`, and `.env` has `KUBE_NETWORK=labk8s`, `KUBE_NODE=192.168.49.2`. VictoriaMetrics is on `devnet` and on `labk8s` (192.168.49.3). |
+| `host install --with cluster --cluster-profile labk8s` then the token unit | **PASS** | `bothy-cluster-auth.timer` enabled, the minikube system unit printed as `sudo install`. One start of `bothy-cluster-auth.service`: kube-state-metrics installed by helm, `bothy-browse` applied, kubeconfig written (server `https://192.168.49.2:8443`), kubelet token written (600, the user's). bothy-ops' account was skipped: `thales-dev thales-pre-prod` are not in this cluster. `bothy host status` exit 0. |
+| kube-state metrics reach VictoriaMetrics | **PASS** | `up{job=~"kube.*"}` = 1 for `kube-state-metrics`, `kubelet` and `kubelet-cadvisor`, all `cluster="labk8s"`. `count(kube_pod_info)` 9, node `labk8s` Ready=1, 27 pod cAdvisor series. (The kubelet jobs read 0 for one scrape before the token existed.) |
+| Headlamp shows the cluster | **PASS** | Before login, :8110 returns 302. After the Keycloak flow (client `headlamp`), `<title>Headlamp`, `/config` returns `["labk8s"]`, and `/clusters/labk8s/api/v1/namespaces` lists `bothy, default, kube-node-lease, kube-public, kube-system, monitoring`. Secrets in `bothy` return 403 (`view` role). |
+
+Not proven here: bothy-ops' kube verbs on an installed box (its catalog names the dev box's `thales-*` namespaces, so its account was
+skipped), the `bothy-minikube` system unit at boot (printed, not installed), and a cluster rebuild re-minted by the timer.
+
 ## Follow-up spikes these results raise (2026-11-16; S5d, S6b and S16 have since been run, see above)
 
 | ID | Question | Why |
