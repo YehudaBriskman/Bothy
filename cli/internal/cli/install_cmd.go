@@ -22,7 +22,7 @@ const installHelpText = `bothy install - install BothyBox on this machine from t
   bothy install [--mode MODE] [--modules a,b,c] [--yes] [--bind 127.0.0.1] [--port 80] [--dry-run]
                 [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
                 [--allow-downgrade] [--import-env FILE] [--expose-unauthenticated]
-                [--INPUT VALUE ...]
+                [--INPUT VALUE ...] [--host]
   bothy update [--check] [--to vX.Y.Z] [--this-release] [--dry-run] [--allow-downgrade]
                [--require-attestation] [--wait-timeout SECONDS] [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
   bothy uninstall [--purge] [--dry-run] [--root DIR] [--config-dir DIR]
@@ -48,6 +48,10 @@ plugin) and a user who can use it. Everything it would do is printed first;
              refused. Recorded: update and module changes keep the choice. A
              module whose routes are all behind a login in the set (full: the
              sso gates) does not count.
+  --host     after a complete install, also run ` + "`bothy host install`" + `: the
+             host layer's core units (the nightly backup, the collector), user
+             units with no root. Opt-in; groups an earlier ` + "`bothy host install --with`" + `
+             chose are kept. See ` + "`bothy host --help`" + `.
   --manifest, --checksums   a path or https URL (default: this version's GitHub release)
   --import-env FILE   take the secrets the modules declare from FILE (KEY=value
              lines, e.g. a checkout box's .env) verbatim instead of generating
@@ -85,7 +89,9 @@ rendered only into <root>/stack/.env (0600). A re-run, update or module change
 never regenerates them; they are never printed or put in receipt.json.
 
 uninstall removes the containers, network and generated files and keeps secrets
-and data. --purge also deletes them, after you type a confirmation phrase.
+and data. --purge also deletes them, after you type a confirmation phrase, and
+takes away the host layer's user units that bothy wrote for this root (never a
+unit it did not write; system units need root, so their commands are printed).
 `
 
 // installHelp is the help text with the modes this binary carries, read from
@@ -122,6 +128,16 @@ func cmdInstall(args []string, flags map[string]string, g globals, io IO) error 
 	}
 	ctx, cancel := signalContext()
 	defer cancel()
+	if flags["host"] == "true" {
+		ho, err := hostOptions(o, map[string]string{}, io)
+		if err != nil {
+			return err
+		}
+		return install.InstallWithHost(ctx, install.SysHost{}, ho, io.Out)
+	}
+	if v, ok := flags["host"]; ok {
+		return usagef("--host takes no value (got %q)", v)
+	}
 	return install.Install(ctx, install.SysHost{}, o, io.Out)
 }
 

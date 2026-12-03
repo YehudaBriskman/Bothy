@@ -72,6 +72,37 @@ func uninstall(ctx context.Context, h Host, o UninstallOptions, out io.Writer) e
 		run  func() error
 	}
 	var steps []step
+	// The host layer (#563). --purge takes away the user units bothy wrote for
+	// THIS root (marker and root checked: never a unit it did not write); the
+	// system units need root, so their commands are printed. Without --purge
+	// they stay, as the host code does.
+	var hostSys []RenderedUnit
+	if hs, herr := readHostState(HostOptions{Options: io2}); herr != nil {
+		return herr
+	} else if hs != nil {
+		ho := HostOptions{Options: io2, UserUnitDir: hs.UserUnitDir}
+		if o.Purge {
+			user, sys, foreign, err := installedHostUnits(ctx, h, ho)
+			if err != nil {
+				return err
+			}
+			hostSys = sys
+			for _, f := range foreign {
+				p("  (keeping %s: not written by bothy for %s)", f, rec.DataDir)
+			}
+			if len(user) > 0 {
+				var names []string
+				for _, u := range user {
+					names = append(names, u.Name)
+				}
+				steps = append(steps, step{"PURGE: disable and delete the host units this install wrote in " + ho.UserUnitDir + ": " + strings.Join(names, ", "), func() error {
+					return removeUserUnits(ctx, h, ho, user, p)
+				}})
+			}
+		} else {
+			p("  (the host layer is kept: its units still run from %s; `bothy host remove` takes them away, `--purge` does too)", filepath.Join(io2.hostDir(), "current"))
+		}
+	}
 	steps = append(steps, step{"docker compose down --remove-orphans (project " + rec.Project + "): removes the containers and the network, no volumes", func() error {
 		if _, err := os.Stat(filepath.Join(stackDir, "compose.yml")); err != nil {
 			return nil
@@ -191,6 +222,9 @@ func uninstall(ctx context.Context, h Host, o UninstallOptions, out io.Writer) e
 		p("  - %s", s.desc)
 	}
 	if o.DryRun {
+		if len(hostSys) > 0 {
+			printRemoveSudo(p, hostSys)
+		}
 		p("\ndry run: nothing was changed.")
 		return nil
 	}
@@ -209,6 +243,10 @@ func uninstall(ctx context.Context, h Host, o UninstallOptions, out io.Writer) e
 	}
 	if o.Purge {
 		p("\npurged.")
+		if len(hostSys) > 0 {
+			printRemoveSudo(p, hostSys)
+			return fmt.Errorf("%d system unit(s) of the host layer are still installed and now point at a deleted root: run the commands above (bothy does not run sudo)", len(hostSys))
+		}
 	} else {
 		p("\nuninstalled. Kept: secrets and any data directories. `bothy uninstall --purge` deletes them (typed confirmation).")
 	}

@@ -327,7 +327,9 @@ func TestHostInstallStatusRemove(t *testing.T) {
 		t.Fatalf("status: %v\n%s", err, out.String())
 	}
 	// a hand edit shows as STALE
-	_ = os.WriteFile(filepath.Join(ho.UserUnitDir, "bothy-backup.service"), []byte(hostMarker+" edited\n"), 0o644)
+	unit := filepath.Join(ho.UserUnitDir, "bothy-backup.service")
+	orig, _ := os.ReadFile(unit)
+	_ = os.WriteFile(unit, append(orig, "# edited by hand\n"...), 0o644)
 	out.Reset()
 	if err := HostStatus(ctx, b.h, ho, &out); err == nil || !strings.Contains(out.String(), "STALE") {
 		t.Errorf("status after an edit: %v\n%s", err, out.String())

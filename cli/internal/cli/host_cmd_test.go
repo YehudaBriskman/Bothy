@@ -31,4 +31,11 @@ func TestHostCommandHelpAndRefusals(t *testing.T) {
 	if code, s := run1("host", "install", "--dry-run", "--root", filepath.Join(home, "bothy")); code == 0 || !strings.Contains(s, "no receipt") {
 		t.Errorf("install with no receipt: %d\n%s", code, s)
 	}
+	// #563: `install --host` is a bare flag: it never swallows the next flag
+	if code, s := run1("install", "--host", "--mode", "bogus"); code == 0 || !strings.Contains(s, `mode "bogus" is not in this build`) {
+		t.Errorf("install --host --mode bogus: %d\n%s", code, s)
+	}
+	if code, s := run1("install", "--help"); code != 0 || !strings.Contains(s, "--host") || !strings.Contains(s, "bothy host install") {
+		t.Errorf("install --help does not document --host: %d\n%s", code, s)
+	}
 }

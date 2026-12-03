@@ -171,9 +171,9 @@ modes:
   full:
     title: Basecamp
     project: bothy
-    # The default set's limits add up to 5568 MiB, above the 5 GB hard budget of
-    # footprint-and-budgets.md s3 (an open question on #535); the reserve keeps
-    # the gate at limits + 512.
+    # The default set's limits add up to 5568 MiB; the reserve keeps the gate at
+    # limits + 512 = 6080 MiB of MemAvailable, so full's machine is 8 GB (decided
+    # on #568, footprint-and-budgets.md s3; a 6 GB machine has ~5.3 GB available).
     reserve_mib: 512
     publish:
       - {service: traefik, container: 80, env: BOTHY_HTTP_PORT, default: 80}
@@ -257,6 +257,10 @@ modules:
       - {from: stack/installed/bothy-files.policy.toml, to: bothy-files/policy/policy.toml}
     # with a login installed, reading the notes needs the viewer role (as on the dev box)
     gate: {when: [login], middlewares: [sso-viewer, sso-errors]}
+    # the notes folder it serves is the one user-written folder of an installed
+    # box (#570): in the state archive as stack/bothy-files/notes
+    backup:
+      dirs: [bothy-files/notes]
     overrides:
       bothy-files:
         # the dev box's four roots, audit dir and two undo nets, by container path

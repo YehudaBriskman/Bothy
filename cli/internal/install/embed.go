@@ -102,7 +102,7 @@ func ModeList() []ModeInfo {
 			mem += ms.Modules[m].MemoryMiB
 		}
 		out = append(out, ModeInfo{Name: n, Title: ms.Modes[n].Title,
-			Summary: fmt.Sprintf("%s (%d MiB of limits + %d MiB reserve)", strings.Join(set, ", "), mem, ms.Modes[n].ReserveMiB)})
+			Summary: fmt.Sprintf("%s (%d MiB of limits + %d MiB reserve; machine: %d GB)", strings.Join(set, ", "), mem, ms.Modes[n].ReserveMiB, machineGBFor(mem+ms.Modes[n].ReserveMiB))})
 	}
 	return out
 }

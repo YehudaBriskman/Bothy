@@ -389,6 +389,10 @@
   ],
   "backup": [
     {
+      "module": "files",
+      "dir": "bothy-files/notes"
+    },
+    {
       "module": "logs",
       "volume": "monitoring_loki_data"
     },

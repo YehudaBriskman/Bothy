@@ -10,6 +10,8 @@
 #   alloy/            tar of the positions volume                 keep 14
 #   state/            audit logs, two trash dirs, the token store keep 14
 #   notes/            git bundle of $NOTES_ROOT (+ uncommitted)   keep 14
+#                     (installed: only when NOTES_ROOT is set; the files
+#                     module's notes are its declared dir, in state/)
 # Optional second copy of the small sets: BOTHY_BACKUP_MIRROR=/path (see below).
 # Restoring: scripts/restore.sh, through `just restore-<kind> <file>`.
 #
@@ -31,6 +33,10 @@
 # portainer un-backed-up for six days without anything looking wrong.
 set -uo pipefail
 
+# Whether NOTES_ROOT was given, before env.sh supplies the checkout's default
+# ($HOME/claude-notes): an installed box keeps its notes in a declared stack dir
+# (files: bothy-files/notes), so it looks for a NOTES_ROOT only when one is set.
+notes_given=${NOTES_ROOT:+1}
 # shellcheck disable=SC1091
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/env.sh"
 # shellcheck disable=SC1091
@@ -100,8 +106,11 @@ if [ "$layout" = installed ]; then
       esac
     done < "$BOTHY_BACKUP_TSV"
   fi
-  # the sets this box has: the size report and rotation name nothing else
-  KINDS="env state notes"
+  # the sets this box has: the size report and rotation name nothing else. The
+  # notes folder the files module serves is a declared dir (in state); the
+  # `notes` set is only for a NOTES_ROOT given on purpose (#570).
+  KINDS="env state"
+  [ -n "$notes_given" ] && KINDS="$KINDS notes"
   [ "$want_pg" = 1 ] && KINDS="postgres $KINDS"
   [ "$want_grafana" = 1 ] && KINDS="$KINDS grafana"
   [ "$want_vm" = 1 ] && KINDS="$KINDS victoriametrics"
@@ -406,8 +415,11 @@ fi
 # newest work. Two artefacts: a `git bundle --all` (every branch, verified,
 # restored with `git clone`), plus a tar of whatever is modified or untracked
 # right now, only when there is any. Absent notes are not a fault: a fresh
-# install has none.
-if [ -d "$NOTES_ROOT/.git" ]; then
+# install has none. An installed box without a NOTES_ROOT has no such repo: its
+# notes are the declared stack dir bothy-files/notes, in the state archive.
+if [ "$layout" = installed ] && [ -z "$notes_given" ]; then
+  :
+elif [ -d "$NOTES_ROOT/.git" ]; then
   out="$BK/notes/notes-$ts.bundle"
   if git -C "$NOTES_ROOT" bundle create "$out" --all >/dev/null 2>&1 \
      && git -C "$NOTES_ROOT" bundle verify -q "$out" >/dev/null 2>&1; then
