@@ -44,8 +44,8 @@ func (ms *Modes) validateSecrets() error {
 			if !secretNameRe.MatchString(s.Name) {
 				return fmt.Errorf("module %s: secret %q: an env name (A-Z, 0-9, '_', starting with a letter)", n, s.Name)
 			}
-			if strings.HasPrefix(s.Name, "BOTHY_") || reserved[s.Name] {
-				return fmt.Errorf("module %s: secret %s: BOTHY_* and the publish variables are the installer's own", n, s.Name)
+			if strings.HasPrefix(s.Name, "BOTHY_") || s.Name == "PUID" || s.Name == "PGID" || reserved[s.Name] {
+				return fmt.Errorf("module %s: secret %s: BOTHY_*, PUID, PGID and the publish variables are the installer's own", n, s.Name)
 			}
 			if !SecretKinds[s.Kind] {
 				return fmt.Errorf("module %s: secret %s: kind %q is not one of password, hex32, cookie", n, s.Name, s.Kind)

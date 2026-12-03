@@ -48,3 +48,31 @@ func TestInstallOptionsImportEnv(t *testing.T) {
 		t.Errorf("update --import-env: %v", err)
 	}
 }
+
+// The modes come from the embedded stack/modes.yml (#534): standard is accepted,
+// an unknown mode names the ones this build has, and the help lists each with
+// its title, never a literal "the only mode in this build".
+func TestInstallModesComeFromTheCatalogue(t *testing.T) {
+	io := IO{Getenv: func(k string) string { return map[string]string{"HOME": "/home/u"}[k] }, Version: "2026.11.0"}
+	for _, m := range []string{"", "mini", "standard"} {
+		o, err := installOptions(map[string]string{"mode": m}, io)
+		want := m
+		if m == "" {
+			want = "mini"
+		}
+		if err != nil || o.Mode != want {
+			t.Errorf("--mode %q: %+v %v", m, o.Mode, err)
+		}
+	}
+	if _, err := installOptions(map[string]string{"mode": "huge"}, io); err == nil || !strings.Contains(err.Error(), "have: mini, standard") {
+		t.Errorf("--mode huge: %v", err)
+	}
+	for _, want := range []string{"mini      Bivvy - ", "standard  Bothy - ", "metrics", "--mode MODE"} {
+		if !strings.Contains(installHelp, want) {
+			t.Errorf("help lacks %q:\n%s", want, installHelp)
+		}
+	}
+	if strings.Contains(installHelp, "only mode") || strings.Contains(installHelp, "{{MODES}}") {
+		t.Errorf("help still hard-wires the mode list")
+	}
+}

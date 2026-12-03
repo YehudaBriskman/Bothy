@@ -166,6 +166,14 @@ func EnvFile(st *Stack, o Options, images map[string]string, held map[string]str
 	var b strings.Builder
 	b.WriteString("# Written by `bothy install`. Rewritten on every run: do not edit.\n")
 	fmt.Fprintf(&b, "BOTHY_BIND=%s\n", o.Bind)
+	// The config dir, for a bind a mode allow-lists (the settings store reads the
+	// master key there), and the installing user, whom services that write under
+	// the install root run as (user: ${PUID}:${PGID}): the installer created those
+	// directories as this user, so the container can write them on any uid.
+	if o.ConfigDir != "" {
+		b.WriteString(envLine("BOTHY_CONFIG_DIR", o.ConfigDir))
+	}
+	fmt.Fprintf(&b, "PUID=%d\nPGID=%d\n", os.Getuid(), os.Getgid())
 	for i, p := range st.Meta.Publish {
 		fmt.Fprintf(&b, "%s=%d\n", p.Env, rowPort(o.Port, i, p))
 	}

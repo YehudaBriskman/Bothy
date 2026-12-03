@@ -272,7 +272,7 @@ func help(w io.Writer) error {
 	fmt.Fprintln(w, "  modules                                        Alias of `module list`")
 	fmt.Fprintln(w, "  context add NAME URL [--token-file F] [--use]  Remember a box")
 	fmt.Fprintln(w, "  context list | use NAME                        List boxes, or choose the current one")
-	fmt.Fprintln(w, "  install [--dry-run] [--mode mini] ...          Install BothyBox on this machine (Docker Compose; see install --help)")
+	fmt.Fprintln(w, "  install [--dry-run] [--mode MODE] ...          Install BothyBox on this machine (Docker Compose; see install --help)")
 	fmt.Fprintln(w, "  uninstall [--purge] [--dry-run]                Remove it; data is kept unless --purge and you type the phrase")
 	fmt.Fprintln(w, "  update [--check] [--to vX] [--this-release]    Move the binary and the box to the latest release; a failure rolls back")
 	fmt.Fprintln(w, "  module list|add|remove|rollback                Change the modules of an INSTALLED box on this machine (see module --help)")

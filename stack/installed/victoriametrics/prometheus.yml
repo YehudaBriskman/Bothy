@@ -1,0 +1,24 @@
+# VictoriaMetrics' scrape config on an INSTALLED box (the `metrics` module in
+# stack/modes.yml; copied to <root>/stack/victoriametrics/config/prometheus.yml).
+#
+# Not monitoring/prometheus.yml, which is the dev box's: it scrapes a Postgres
+# exporter and Traefik's metrics entrypoint (loopback-only in an installed
+# edge), reads scrape.d/ for the cluster, and authenticates to VictoriaMetrics
+# with files bootstrap writes. Here VictoriaMetrics publishes no port and has no
+# login of its own; the edge routes only its two read endpoints.
+#
+# Targets are compose SERVICE names on the stack's own network. node-exporter is
+# the `node-metrics` module, which `metrics` requires.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: victoriametrics
+    static_configs:
+      - targets: ["localhost:8428"]
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]
