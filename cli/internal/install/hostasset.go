@@ -291,7 +291,6 @@ func pointHost(o Options, name, version string) error {
 	return syncDir(o.hostDir())
 }
 
-
 // switchHost makes `current` name version and `previous` name what current
 // named before. Returns that previous version ("" when there was none). Each
 // link changes with one rename, `current` last, so a crash in between leaves
