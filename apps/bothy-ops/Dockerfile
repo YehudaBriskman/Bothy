@@ -27,6 +27,11 @@ COPY bothy-ops/opscatalog.py bothy-ops/v1api.py bothy-ops/caller.py bothy-ops/to
 # only - checks/test_socket.py in bothy-settings holds that - so this is still
 # no pip step.
 COPY bothy-ops/cmlocks.py bothy-settings/hostclient.py ./
+# The .env keys Settings may hold, and the ones its web routes never take
+# (updates.env_keys()): bothy-ops re-derives a config row's `store` field against
+# THIS copy, so the list is the settings service's own file, not a second copy.
+# Standard library only when loaded by path, like hostclient.py.
+COPY bothy-settings/bothy_settings/envkeys.py ./
 
 # The Jobs run-template may create, from the `jobtemplates` build context
 # (compose.yml: additional_contexts -> ../../k8s/job-templates). BAKED IN, not

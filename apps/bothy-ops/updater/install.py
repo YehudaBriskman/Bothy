@@ -49,6 +49,9 @@ UPDATER_PATHS = (
     "apps/bothy-common/bothy_common",
     # The lock policy's reader (updater/lockpolicy.py): stdlib only, one file.
     "apps/bothy-settings/hostclient.py",
+    # The .env keys Settings may hold and the ones it never takes over HTTP
+    # (updates.env_keys(), read by envapply.py): stdlib only, loaded by path.
+    "apps/bothy-settings/bothy_settings/envkeys.py",
 )
 KEEP = 3
 _SHA = re.compile(r"[0-9a-f]{40}")

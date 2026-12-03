@@ -235,6 +235,23 @@ def container(name: str) -> dict | None:
     }
 
 
+def container_env(name: str) -> dict[str, str] | None:
+    """A container's environment as it RUNS (`docker inspect` Config.Env), or None.
+
+    It carries credentials. The one caller (envapply.py) keeps what it reads in
+    memory and in a 0600 snapshot file; nothing here logs or returns it elsewhere.
+    """
+    j = docker_json(["inspect", "--type", "container", name])
+    if not j:
+        return None
+    out: dict[str, str] = {}
+    for item in ((j[0].get("Config") or {}).get("Env") or []):
+        if isinstance(item, str) and "=" in item:
+            k, v = item.split("=", 1)
+            out.setdefault(k, v)
+    return out
+
+
 def image(ref: str) -> dict | None:
     """{id, repoDigests, size, labels} of a local image, or None."""
     j = docker_json(["image", "inspect", ref])

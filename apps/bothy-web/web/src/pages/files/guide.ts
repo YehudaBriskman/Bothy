@@ -31,6 +31,7 @@ export const GUIDE_ORDER: readonly string[] = [
   'the-console.md',
   'files.md',
   'settings.md',
+  'config-values.md',
   'roles.md',
   'themes.md',
   // Putting your own things on it.

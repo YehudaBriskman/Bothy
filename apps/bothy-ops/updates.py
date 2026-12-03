@@ -346,6 +346,91 @@ def policy_category(catalog: "Catalog", key: str, file: str) -> str | None:
     return r.name
 
 
+# ── values Settings holds (#318, the apply half) ──────────────────────────────
+#
+# A POLICY_NEEDS_STORE key is never spliced. Its compose line is ONE `${VAR}`
+# pointer; the value lives in the settings store's module `env`, which renders it
+# to run/rendered.env, which `just` merges over .env (scripts/lib/env-merge.sh).
+# So "editing" such a key is two separate acts: a person writes VAR in the store
+# (the settings service's own routes and gates), and the HOST applies it by
+# running the component's recipe (updater/envapply.py), with the old value held
+# to put back. Nothing here or on the host ever writes the store.
+#
+# WHICH VARS: a key of module `env` (envkeys.FIELDS) and never one the store's web
+# routes refuse (envkeys.NEVER_HTTP). Read from the settings package's own file,
+# loaded by path with nothing but the standard library (envkeys.py has a fallback
+# for its one relative import), so this list and the store's are ONE list. In the
+# image the file is copied beside this one; on the host it is installed beside the
+# updater (install.UPDATER_PATHS). Missing or broken: no var is eligible - closed.
+
+ENV_SOURCES = ("environment", "store", ".env", "default")
+# ${VAR}, ${VAR:-default}, ${VAR-default}: one pointer and nothing else on the
+# line. A default may not carry `$` or `}` (no nesting) or a quote; `:?` (required)
+# is not a shape this applies, because its "default" is an error message.
+STORE_POINTER = re.compile(r"\$\{([A-Z][A-Z0-9_]{0,63})(?:(:?-)([^$}'\"\n\r]{0,200}))?\}")
+
+
+def env_keys() -> tuple[dict[str, bool], frozenset[str]]:
+    """(envkeys.FIELDS, envkeys.NEVER_HTTP) - or ({}, frozenset()) when unreadable."""
+    import importlib.util
+    name = "bothy_settings_envkeys"
+    mod = sys.modules.get(name)
+    if mod is None:
+        for path in (os.path.join(HERE, "envkeys.py"),
+                     os.path.join(os.path.dirname(HERE), "bothy-settings", "bothy_settings", "envkeys.py")):
+            if not os.path.isfile(path):
+                continue
+            spec = importlib.util.spec_from_file_location(name, path)
+            if spec is None or spec.loader is None:
+                continue
+            m = importlib.util.module_from_spec(spec)
+            try:
+                spec.loader.exec_module(m)
+            except (OSError, ImportError, SyntaxError):
+                continue
+            sys.modules[name] = mod = m
+            break
+    fields = getattr(mod, "FIELDS", None)
+    never = getattr(mod, "NEVER_HTTP", None)
+    if not isinstance(fields, dict) or not isinstance(never, (set, frozenset)):
+        return {}, frozenset()
+    return ({k: v for k, v in fields.items() if isinstance(k, str) and isinstance(v, bool)},
+            frozenset(k for k in never if isinstance(k, str)))
+
+
+def store_pointer(raw: object) -> tuple[str, str | None, str | None] | None:
+    """(VAR, op, default) when `raw` is exactly one `${VAR...}` pointer, else None."""
+    if not isinstance(raw, str):
+        return None
+    m = STORE_POINTER.fullmatch(raw.strip())
+    return (m.group(1), m.group(2), m.group(3)) if m else None
+
+
+def store_category(catalog: "Catalog", key: str, file: str) -> str | None:
+    """The category of a key whose value Settings may hold, or None."""
+    if file in CONFIG_DENY_FILES or any(file.startswith(p) for p in CONFIG_DENY_PREFIXES):
+        return None
+    r = catalog.config_reason(key, file)
+    return r.name if r.name in POLICY_NEEDS_STORE else None
+
+
+def store_var(var: object) -> bool | None:
+    """True/False (is it secret) for a var this may apply; None for any other."""
+    fields, never = env_keys()
+    if not isinstance(var, str) or not _SHELLVAR.fullmatch(var) or var in never:
+        return None
+    return fields.get(var)
+
+
+def store_var_category(secret: bool) -> str:
+    """The env lock the store itself checks before it writes such a var (server._env_gate)."""
+    return "secret" if secret else "env-indirection"
+
+
+STORE_NEVER_TEXT = ("Settings will not take it from a browser: it is set on the host only (`just bootstrap`, "
+                    "a path on the box, or part of the sign-in), so it stays in .env.")
+
+
 def _strs(where: str, v: object, *, empty_ok: bool) -> tuple[str, ...]:
     if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
         raise CatalogError(f"{where} must be a list of non-empty strings")
@@ -989,12 +1074,21 @@ def _config_row(r: object, catalog: Catalog) -> dict | None:
     if ck is None:
         reason = r.get("reason") if isinstance(r.get("reason"), dict) else {}
         cat = catalog.config_reason(r["key"], r["file"])
-        return {**out, "editable": False,
-                "reason": {"name": cat.name, "label": cat.label, "meaning": cat.meaning},
-                # The host's own category name, when it agrees. A disagreement is
-                # itself worth showing rather than hiding: it means the image and
-                # the checkout are not the same commit.
-                "hostReason": _s(reason.get("name"), 40)}
+        locked = {**out, "editable": False,
+                  "reason": {"name": cat.name, "label": cat.label, "meaning": cat.meaning},
+                  # The host's own category name, when it agrees. A disagreement is
+                  # itself worth showing rather than hiding: it means the image and
+                  # the checkout are not the same commit.
+                  "hostReason": _s(reason.get("name"), 40)}
+        st = _store_field(r, catalog)
+        if st is not None:
+            locked["store"] = st
+        elif (isinstance(r.get("storeNever"), str) and store_category(catalog, r["key"], r["file"])
+              and r["storeNever"] in env_keys()[1]):
+            # The host says the pointer names a var the store refuses over HTTP, and
+            # this process's own copy of NEVER_HTTP agrees. The sentence is ours.
+            locked["storeReason"] = STORE_NEVER_TEXT
+        return locked
     return {**out, "editable": True, "pattern": ck.pattern, "meaning": ck.meaning,
             "policy": r.get("policy") if ck.pattern == POLICY_PATTERN else None,
             "value": _s(r.get("value"), CONFIG_MAX_VALUE),
@@ -1006,6 +1100,45 @@ def _config_row(r: object, catalog: Catalog) -> dict | None:
             "revert": _s((r.get("plan") or {}).get("revert"), 800),
             "downtime": _s((r.get("plan") or {}).get("downtime"), 800),
             "restarts": _strs_list((r.get("plan") or {}).get("restarts"), 16, 100)}
+
+
+def _store_field(r: dict, catalog: Catalog) -> dict | None:
+    """A host row's `store` field, every part re-derived here - or None.
+
+    The host offers one only when the lock policy has the category unlocked; this
+    process cannot read the policy and does not try (the host reads it again at
+    the claim). What it CAN check, it does: the category is one only the store
+    can carry and the one this catalog derives for the key; the var is a key of
+    module `env` and not one the store refuses over HTTP; whether it is secret
+    comes from THIS copy of envkeys.FIELDS, not from the row; and the row's
+    file, service and key are the ones the field claims.
+
+    A SECRET'S FIELD HAS NO VALUE, whatever the host wrote: not the value, not
+    its length, not a hash. A non-secret's effective value is served - it is not
+    a credential, and the person editing it needs to see what it is.
+    """
+    s = r.get("store")
+    if not isinstance(s, dict):
+        return None
+    cat = store_category(catalog, r["key"], r["file"])
+    if cat is None or s.get("category") != cat:
+        return None
+    var = s.get("var")
+    secret = store_var(var)
+    if secret is None or s.get("secret") is not secret:
+        return None
+    if (s.get("file"), s.get("service"), s.get("key")) != (r["file"], r["service"], r["key"]):
+        return None
+    pid = s.get("planId") if isinstance(s.get("planId"), str) and _PLAN.fullmatch(s["planId"]) else None
+    out = {"var": var, "secret": secret, "category": cat,
+           "source": s.get("source") if s.get("source") in ENV_SOURCES else None,
+           "planId": pid,
+           "reason": None if pid else (_s(s.get("reason"), 300) or "the host wrote no plan for it"),
+           "services": [x for x in _strs_list(s.get("services"), 16, 63) if _NAME.fullmatch(x)],
+           "revert": _s(s.get("revert"), 800)}
+    if not secret:
+        out["value"] = _s(s.get("value"), 256)
+    return out
 
 
 def config_read(h, cid: str) -> tuple[dict, str]:
@@ -1134,6 +1267,73 @@ def request_config(h, who: str, body: dict) -> tuple[dict, str]:
     return ({"jobId": job, "component": cid, "key": key, "value": value, "planId": pid},
             f"config {cid}.{key} plan {pid} job {job}: {old} -> {value} in "
             f"{_s(row.get('file'), 200)}:{row.get('line')}")
+
+
+ENV_APPLY_KIND = "env-apply"
+
+
+def request_env_apply(h, who: str, body: dict) -> tuple[dict, str]:
+    """POST /updates/request with `kind: "env-apply"`: put what Settings holds into effect.
+
+    The value is NOT in the request - it is already in the store, written there by
+    the settings service's own routes under its own gates. This asks the host to
+    run the component's recipe so the service picks it up, holding the value the
+    container runs now to put back if it does not come back healthy. Same route,
+    same `operator` gate, same CSRF check, same audit line as every other request;
+    one spool file, nothing run here. The audit line names the var, never a value.
+    """
+    if set(body) != {"kind", "component", "service", "key", "confirm"}:
+        raise Refused("the body is exactly {kind, component, service, key, confirm}", status=400)
+    cid, service, key, confirm = body["component"], body["service"], body["key"], body["confirm"]
+    if not isinstance(cid, str) or not _ID.fullmatch(cid):
+        raise Refused("component must be a catalog id", status=400)
+    if not isinstance(service, str) or not _NAME.fullmatch(service):
+        raise Refused("service must be a compose service name", status=400)
+    if not isinstance(key, str) or not _SHELLVAR.fullmatch(key):
+        raise Refused("key must be an environment key", status=400)
+    if flat(who) == AUTO_ACTOR:
+        # Nobody's night job applies a value a person typed into Settings.
+        raise Refused(f"{AUTO_ACTOR!r} names the night job, and it never applies a Settings value", status=403)
+    if cid not in CATALOG.components:
+        raise Refused(f"{cid} is not in updates.toml", status=404)
+    doc = _read_configs(cid)
+    raw = next((r for r in ((doc or {}).get("rows") or [])
+                if isinstance(r, dict) and r.get("key") == key and r.get("service") == service), None)
+    if doc is None or doc.get("ok") is not True or raw is None:
+        raise Refused(f"there is no config row for {cid}.{service}.{key} - run `just updates-discover` on "
+                      "the host", status=404)
+    served = _config_row({**raw, "component": cid}, CATALOG) or {}
+    st = served.get("store")
+    if not st:
+        raise Refused(f"{cid}.{key} is not a value Settings holds that this page may apply. "
+                      + (served.get("storeReason") or "Its category may be locked in Settings > Locks."),
+                      status=403)
+    if not st["planId"]:
+        raise Refused(f"{cid}.{key} cannot be applied right now: {st['reason']}", status=409)
+    avail, _ = _available()
+    if not avail or avail.get("generatedAt") != _iso_or_none(doc.get("discoveredAt")):
+        raise Refused("discovery ran again after these rows were written - reload and look again",
+                      status=409)
+    if confirm is not True:
+        raise Refused("confirm must be true", status=400)
+    _spool_ready()
+    queue = _queued()
+    if len(queue) >= MAX_QUEUE:
+        raise Refused(f"{len(queue)} requests are already waiting - is bothy-updater.path running?",
+                      status=429)
+    if any(q.get("component") == cid for q in queue):
+        raise Refused(f"a job for {cid} is already queued", status=409)
+    cur = _current_job()
+    if cur and cur["state"] == "running" and cur["component"] == cid:
+        raise Refused(f"a job for {cid} is running now", status=409)
+    job = secrets.token_hex(16)
+    pid = st["planId"]
+    req = {"v": 1, "jobId": job, "kind": ENV_APPLY_KIND, "component": cid, "service": service, "key": key,
+           "planId": pid, "confirm": True, "requestedBy": flat(who)[:200] or "unknown",
+           "requestedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    _spool_write(job, f"{job}.json", req)
+    return ({"jobId": job, "component": cid, "service": service, "key": key, "var": st["var"], "planId": pid},
+            f"env-apply {cid}.{service}.{key} from Settings {st['var']} ({st['source']}) plan {pid} job {job}")
 
 
 def _group_rows(catalog: Catalog) -> list[dict]:
@@ -1912,6 +2112,11 @@ def request_update(h, who: str) -> tuple[dict, str]:
     body = h.read_json_object(2048)
     if "group" in body:
         return request_group(h, who, body)
+    if body.get("kind") == ENV_APPLY_KIND:
+        # A value SETTINGS holds, put into effect (updater/envapply.py). Branched
+        # on its own `kind` before the config branch, because it carries a `key`
+        # too and is a different act: it names no value at all.
+        return request_env_apply(h, who, body)
     if "key" in body or "value" in body:
         # ONE ALLOWLISTED COMPOSE VALUE (updater/configvalue.py). Branched on
         # BOTH keys rather than on `key` alone, so a body carrying a value and no

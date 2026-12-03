@@ -73,6 +73,14 @@ GROUP_KIND = "group"
 CONFIG_KEYS = {"v", "jobId", "kind", "component", "key", "value", "planId", "confirm",
                "requestedBy", "requestedAt"}
 CONFIG_KIND = "config"
+# An ENV-APPLY request (updater/envapply.py): "put what Settings holds for this
+# key into effect". It carries NO VALUE - the value is in the settings store,
+# written by that service under its own gates - so every field is a lookup key,
+# and `service` is named because a row's identity is (service, key).
+ENV_APPLY_KEYS = {"v", "jobId", "kind", "component", "service", "key", "planId", "confirm",
+                  "requestedBy", "requestedAt"}
+ENV_APPLY_KIND = "env-apply"
+SERVICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 ENV_KEY = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 MAX_VALUE = 64
 # The one optional key (step 8): the maintenance note a postgres-major plan
@@ -163,6 +171,11 @@ def is_config(doc: object) -> bool:
     return isinstance(doc, dict) and doc.get("kind") == CONFIG_KIND
 
 
+def is_env_apply(doc: object) -> bool:
+    """An env-apply request, by its own `kind`. See is_group."""
+    return isinstance(doc, dict) and doc.get("kind") == ENV_APPLY_KIND
+
+
 def validate_shape(doc: dict, name: str) -> dict:
     """Exact keys, exact types, exact formats. Returns the request."""
     if is_group(doc):
@@ -184,6 +197,13 @@ def validate_shape(doc: dict, name: str) -> dict:
         if any(c in v for c in "\n\r\t#'\"") or " " in v:
             raise Invalid("the value carries a newline, tab, quote, `#` or space - none of which can "
                           "be a plain compose scalar on one line")
+    elif is_env_apply(doc):
+        if set(doc) != ENV_APPLY_KEYS:
+            raise Invalid(f"the env-apply request's keys are {sorted(doc)}, not {sorted(ENV_APPLY_KEYS)}")
+        if not isinstance(doc["key"], str) or not ENV_KEY.fullmatch(doc["key"]):
+            raise Invalid("the env-apply key is malformed")
+        if not isinstance(doc["service"], str) or not SERVICE.fullmatch(doc["service"]):
+            raise Invalid("the env-apply service is malformed")
     elif not KEYS <= set(doc) <= KEYS | OPTIONAL:
         raise Invalid(f"the request's keys are {sorted(doc)}, not {sorted(KEYS)} (+ an optional note)")
     if "note" in doc and (not isinstance(doc["note"], str) or not 0 < len(doc["note"]) <= MAX_NOTE):
@@ -328,6 +348,45 @@ def validate_against_config(doc: dict, catalog: updates.Catalog, config_doc: dic
     if doc["confirm"] is not True:
         raise Invalid("a config value is one click: confirm must be true")
     return row.get("plan") or {}
+
+
+def validate_against_env(doc: dict, catalog: updates.Catalog, config_doc: dict | None,
+                         unlocked: frozenset = frozenset()) -> dict:
+    """An env-apply request against the catalog and the host's own configs/<id>.json.
+
+    The "never trusts bothy-ops" half again. The row must be the host's own, for
+    (service, key), and carry a `store` field with this plan id; the category it
+    names must be unlocked in the policy read on THIS host just now - so a relock
+    between the row and the claim refuses here. The executor then recomputes the
+    whole plan (envapply.plan), which re-derives the pointer, the var list and
+    both lock switches from scratch. Never the night job, one click, no note.
+    """
+    cid, service, key = doc["component"], doc["service"], doc["key"]
+    comp = catalog.components.get(cid)
+    if comp is None:
+        raise Invalid(f"{cid!r} is not in updates.toml")
+    if comp.cls not in updates.CONFIG_CLASSES:
+        raise Invalid(f"{cid} is class {comp.cls}, which has no value this page may apply")
+    if doc.get("requestedBy") == updates.AUTO_ACTOR:
+        raise Invalid("applying a Settings value is never automatic: a person wrote it, a person applies it")
+    if "note" in doc:
+        raise Invalid("a maintenance note is only for a plan that asks for one")
+    from . import configvalue
+    row = configvalue.find_row(config_doc, service, key)
+    if not config_doc or config_doc.get("component") != cid or row is None:
+        raise Invalid(f"there is no config row for {cid}.{service}.{key}")
+    st = row.get("store")
+    if not isinstance(st, dict):
+        raise Invalid(f"{cid}.{key} is not a value Settings holds that may be applied from a browser")
+    if not st.get("planId"):
+        raise Invalid(f"there is no plan to apply {cid}.{key}: {st.get('reason') or 'none was written'}")
+    if st["planId"] != doc["planId"]:
+        raise Invalid(f"plan {doc['planId']} is not the current plan for {cid}.{key} (that is {st['planId']})")
+    if st.get("category") not in unlocked:
+        raise Invalid(f"{cid}.{key}: its category is locked in Settings > Locks")
+    if doc["confirm"] is not True:
+        raise Invalid("applying a Settings value is one click: confirm must be true")
+    return row
 
 
 def queued(spool: str) -> list[str]:

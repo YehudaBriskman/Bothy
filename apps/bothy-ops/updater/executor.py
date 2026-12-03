@@ -264,6 +264,30 @@ def run_one(cfg: Config, name: str) -> str:
                                        f"{fresh_c['from']['line']} {key} {fresh_c['from']['value']} -> "
                                        f"{doc['value']}, on the same image")
             return configvalue.ConfigExecution(cfg, rec, comp, fresh_c, doc["value"]).go()
+        if spool.is_env_apply(doc):
+            # A VALUE SETTINGS HOLDS, put into effect (updater/envapply.py). The
+            # request names no value. Validated against the host's own row, with
+            # the lock policy read NOW, then the plan is recomputed - pointer, var
+            # list, both lock switches, container, image, HEAD - and refused unless
+            # the id comes out the same.
+            from . import configvalue, envapply, lockpolicy
+            cid = doc["component"]
+            unlocked = lockpolicy.unlocked(cfg)
+            spool.validate_against_env(doc, catalog, configvalue.read_config(cfg, cid), unlocked)
+            try:
+                fresh_e = envapply.plan(cid, doc["service"], doc["key"], cfg=cfg, catalog=catalog,
+                                        unlocked=unlocked)
+            except plans.PlanRefused as e:
+                raise spool.Invalid(f"the plan to apply it no longer holds: {e}") from None
+            if fresh_e["id"] != doc["planId"]:
+                raise spool.Invalid(f"plan {doc['planId']} is stale - recomputed now it is {fresh_e['id']} "
+                                    "(the file, the container, the image or main changed); ask again")
+            rec.reshape(record.ENV_STEPS)
+            ref = {"image": fresh_e["image"], "version": None}
+            rec.set(**{"from": ref, "to": dict(ref)})
+            rec.step("validate", "ok", f"plan {fresh_e['id']}: {fresh_e['file']} {doc['key']} <- Settings "
+                                       f"{fresh_e['var']}, recreating {', '.join(fresh_e['refs'])} on the same image")
+            return envapply.EnvExecution(cfg, rec, catalog.components[cid], fresh_e).go()
         p = spool.validate_against(doc, catalog, plans.read_plan(cfg, doc["component"]))
         try:
             fresh = plans.plan(doc["component"], cfg=cfg, catalog=catalog)
@@ -473,16 +497,19 @@ class Execution:
         return img["id"]
 
     # ── apply: the component's own recipe (dependency order, .env, --wait) ──
-    def _recipe(self, timeout: int | None = None) -> None:
+    def _recipe(self, timeout: int | None = None, env: dict[str, str] | None = None) -> None:
         """`timeout` is a GROUP's longer budget (groups.py): one `docker compose up`
-        that recreates several services, each with its own `--wait`."""
+        that recreates several services, each with its own `--wait`. `env` is put
+        into the recipe's ENVIRONMENT on top of ours - which beats Settings and .env
+        (env-merge.sh) - and is how envapply.py runs the previous value back."""
         just = hostio.which("just")
         if not just:
             raise StepError("`just` is not on PATH")
         recipe = self.comp.apply.split()[1]
         rc, out, err = run([just, "--justfile", os.path.join(self.cfg.repo, "justfile"),
                             "--working-directory", self.cfg.repo, recipe],
-                           timeout=timeout or self.cfg.apply_timeout, cwd=self.cfg.repo)
+                           timeout=timeout or self.cfg.apply_timeout, cwd=self.cfg.repo,
+                           env={**os.environ, **env} if env else None)
         if rc != 0:
             raise StepError(f"`{self.comp.apply}` exited {rc}: {tail(err or out, 300)}")
 

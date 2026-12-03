@@ -32,6 +32,9 @@
 !bothy-ops/tokenstore.py
 !bothy-ops/clientaddr.py
 !bothy-ops/cmlocks.py
+# bothy-ops' copy of the .env key list (updates.env_keys()); the bothy_settings/*.py
+# line below covers it for the settings image, this names it for bothy-ops'.
+!bothy-settings/bothy_settings/envkeys.py
 !bothy-settings/Dockerfile
 !bothy-settings/requirements.txt
 !bothy-settings/server.py

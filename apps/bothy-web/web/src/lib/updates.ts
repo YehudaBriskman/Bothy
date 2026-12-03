@@ -31,6 +31,7 @@
 // session cookie for it.
 
 import { apiFetch, statusOf } from './http';
+import { writeEnv, type EnvWrite, type FieldMeta } from './settings-env';
 
 export type Level = 'patch' | 'minor' | 'major';
 export type Channel = 'auto' | 'notify' | 'manual';
@@ -600,6 +601,33 @@ export interface ConfigRow {
   revert?: string | null;
   downtime?: string | null;
   restarts?: string[];
+  /** On a LOCKED row whose compose line is one `${VAR}` pointer the settings store
+   *  holds, and whose category is unlocked: the value is edited in Settings and
+   *  APPLIED by the host. Never a splice. Absent on every other row. */
+  store?: StoreRef | null;
+  /** On a locked pointer whose var Settings never takes from a browser: why. */
+  storeReason?: string | null;
+}
+
+/** A value Settings holds for a compose key (updater/envapply.py, re-derived by
+ *  updates.py _store_field). A SECRET'S HAS NO `value` - not the value, not its
+ *  length, not a hash; the service drops one if the host ever sent it. */
+export interface StoreRef {
+  /** The .env key the compose line points at: `GF_SMTP_HOST`. */
+  var: string;
+  secret: boolean;
+  /** The [config_reasons] category the row belongs to: `secret` or `env-indirection`. */
+  category: string;
+  /** Where the value the next `just up` reads comes from. */
+  source: 'environment' | 'store' | '.env' | 'default' | null;
+  /** The host's plan to APPLY it, or null with `reason` when it cannot right now. */
+  planId: string | null;
+  reason: string | null;
+  /** Every service of the compose project that points at the var - all are recreated. */
+  services: string[];
+  revert: string | null;
+  /** The effective value - non-secrets only. */
+  value?: string | null;
 }
 
 export interface ConfigAnswer {
@@ -652,6 +680,31 @@ export interface ConfigRequestAnswer { ok: true; jobId: string; component: strin
 export async function setConfigValue(body: { component: string; key: string; value: string; plan_id: string; confirm: true }): Promise<ConfigRequestAnswer> {
   if (import.meta.env.DEV) return (await import('./updates.dev')).configRequestMock(body);
   return apiFetch<ConfigRequestAnswer>('/-/api/updates/request', { method: 'POST', body, ...WIRE });
+}
+
+export interface EnvApplyAnswer {
+  ok: true; jobId: string; component: string; service: string; key: string; var: string; planId: string;
+}
+
+/** Ask the host to put what Settings holds for one key into effect.
+ *
+ *  The same route and the same `operator` gate as every other ask. The request
+ *  names NO VALUE: the value is in the store already. The host reads what the
+ *  container runs now, runs the component's recipe, and - if the service does not
+ *  come back healthy - runs it again with the previous value in its environment.
+ *  It never changes the store, so a rolled-back job leaves Settings holding the
+ *  new value, and the note says to set it back there. */
+export async function applyEnv(body: { component: string; service: string; key: string }): Promise<EnvApplyAnswer> {
+  if (import.meta.env.DEV) return (await import('./updates.dev')).envApplyMock(body);
+  return apiFetch<EnvApplyAnswer>('/-/api/updates/request', {
+    method: 'POST', body: { kind: 'env-apply', ...body, confirm: true }, ...WIRE,
+  });
+}
+
+/** Write one env key into the settings store (lib/settings-env.ts does the wire). */
+export async function saveEnvSetting(key: string, w: EnvWrite): Promise<FieldMeta | null> {
+  if (import.meta.env.DEV) return (await import('./updates.dev')).envSaveMock(key, w);
+  return writeEnv(key, w);
 }
 
 export interface UnpauseAnswer { ok: true; id: string; component: string }

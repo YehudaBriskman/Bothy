@@ -817,6 +817,34 @@ and `/job` behind `sso-viewer`, and `POST /-/api/updates/request`,
   and `auto._write_request` asserts the single-component key set, which carries
   no `kind` - four independent refusals.
 
+  **Values Settings holds are applied, never spliced (#318, 2026-12).** A
+  `secret` or `env-indirection` key whose compose line is exactly one
+  `${VAR}` / `${VAR:-d}` / `${VAR-d}` pointer, where VAR is a key of the store's
+  module `env` and not in `envkeys.NEVER_HTTP`, becomes appliable when BOTH its
+  row's category and the store's own switch for VAR (`secret` for a secret,
+  `env-indirection` otherwise) are unlocked. **Who writes:** only the settings
+  service, through its own `sso-operator` routes, its own NEVER_HTTP refusal and
+  lock check, with `if_version`; nothing in the updater or bothy-ops writes the
+  store. **Who applies:** the host, on a `kind: "env-apply"` spool request that
+  names component, service and key and **no value**, written by bothy-ops on the
+  same route and gate (never the `auto` actor) only for a host row whose `store`
+  field it re-derived against its own catalog and its own copy of envkeys.py
+  (loaded by path; one file, so the list cannot drift). The executor re-reads the
+  lock policy at the claim and again in pre-flight, recomputes the plan id, runs
+  the image job's pre-flight and scope rule (every service pointing at VAR may
+  change, any other drift refuses), and refuses "nothing to apply". **What the
+  rollback can do:** run the recipe again with VAR=<the value the container ran>
+  in its *environment*, which beats Settings for that run - so the service runs
+  the old value again. **What it cannot:** change the store; Settings still holds
+  the new value and the next `just up` applies it, which the note says. No data
+  restore exists on this path either. **Secrets:** a row carries a secret's
+  variable name and never its value, length or hash (bothy-ops drops one if a
+  host row carried it); the old value read from `docker inspect` is kept in
+  memory and in `<snapshot>/env.json` (0600, in the 0700 snapshot directory) and
+  nowhere else - every step detail, error and note is scrubbed of both values
+  before it is recorded. A secret leaves the store only into `rendered.env` (0600)
+  and that snapshot file.
+
   Its remaining levers are timing (a Loki snapshot stops Loki for seconds), disk (a
   pre-update snapshot, kept 3 per component, behind a free-space check) and
   noise (a refused request is a history line). It can edit none of the records:

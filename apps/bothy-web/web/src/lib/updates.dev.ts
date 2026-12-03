@@ -56,11 +56,12 @@
 
 import type {
   AskAnswer, AskRecord, Asks, AutorunAnswer, AutorunRecord, AutoDecision, Channel,
-  ConfigAnswer, ConfigRequestAnswer, ConfigRow, Discovered,
+  ConfigAnswer, ConfigRequestAnswer, ConfigRow, Discovered, EnvApplyAnswer,
   GroupAnswer, GroupMember, GroupPlan, GroupRequestAnswer, GroupRow, HistoryEntry, Job,
   JobState, JobStep, Level, Pause, Plan, PlanAnswer, PlanSummary,
   RequestAnswer, StepName, UnpauseAnswer, UpdateRow, UpdaterInfo, UpdatesStatus, VersionRef,
 } from './updates';
+import type { EnvWrite, FieldMeta } from './settings-env';
 
 const OUTCOME_KEY = 'bothy-dev-updates-outcome';
 const JOB_OUTCOME_KEY = 'bothy-dev-updates-job';
@@ -229,6 +230,18 @@ const CONFIG_KEY = 'bothy-dev-updates-config';
 const GF_FILE = 'monitoring/compose.yml';
 const DASH = '/var/lib/grafana/dashboards';
 
+const SECRET_REASON = { name: 'secret', label: 'A credential',
+  meaning: 'It is a credential, or it names where one is read from. Three refusals already stand '
+    + 'between a browser and these, and this interface does not become the fourth way in.' };
+const ENV_REASON = { name: 'env-indirection', label: 'Written in .env',
+  meaning: 'Its value is written in the gitignored `.env`, and the compose line only points at it. '
+    + 'Replacing the pointer with a literal would hard-code one box\'s answer into the repository and '
+    + 'quietly stop `.env` from being read at all.' };
+const STORE_REVERT = (v: string): string => 'AUTOMATIC, and the host\'s. If grafana is not healthy with every '
+  + 'canary green within 180s, `just up-monitoring` runs again with the value it runs NOW put back for '
+  + `${v}, so grafana runs the previous value again. Settings still holds the new one, so the next \`just up\` `
+  + 'would apply it - set it back in Settings. No data is restored.';
+
 const CONFIG_ROWS: Record<string, ConfigRow[]> = {
   grafana: [
     {
@@ -263,19 +276,29 @@ const CONFIG_ROWS: Record<string, ConfigRow[]> = {
       revert: 'AUTOMATIC, and it is the host\'s.',
     },
     ...(['GF_SECURITY_ADMIN_USER', 'GF_SECURITY_ADMIN_EMAIL', 'GF_SECURITY_ADMIN_PASSWORD',
-      'GF_SMTP_PASSWORD', 'DEV_LOGIN_USER', 'DEV_LOGIN_PASSWORD'] as const).map((key): ConfigRow => ({
+      'DEV_LOGIN_USER', 'DEV_LOGIN_PASSWORD'] as const).map((key): ConfigRow => ({
       key, service: 'grafana', file: GF_FILE, editable: false,
-      reason: { name: 'secret', label: 'A credential',
-        meaning: 'It is a credential, or it names where one is read from. Three refusals already stand '
-          + 'between a browser and these, and this interface does not become the fourth way in.' },
+      reason: SECRET_REASON,
+      // A pointer at a var the store never takes over HTTP (envkeys.NEVER_HTTP).
+      ...(key === 'DEV_LOGIN_PASSWORD' ? { storeReason: 'Settings will not take it from a browser: it is set on '
+        + 'the host only (`just bootstrap`, a path on the box, or part of the sign-in), so it stays in .env.' } : {}),
     })),
-    ...(['GF_SMTP_ENABLED', 'GF_SMTP_HOST', 'GF_SMTP_USER', 'GF_SMTP_FROM_ADDRESS', 'GF_SMTP_FROM_NAME',
+    // Unlocked in Settings > Locks (`secret` and `env-indirection`): one secret and
+    // one plain value Settings holds, edited there and APPLIED by the host.
+    {
+      key: 'GF_SMTP_PASSWORD', service: 'grafana', file: GF_FILE, editable: false, reason: SECRET_REASON,
+      store: { var: 'GF_SMTP_PASSWORD', secret: true, category: 'secret', source: '.env',
+        planId: 'ef56ab78cd90ef12ab12cd34', reason: null, services: ['grafana'], revert: STORE_REVERT('GF_SMTP_PASSWORD') },
+    },
+    {
+      key: 'GF_SMTP_HOST', service: 'grafana', file: GF_FILE, editable: false, reason: ENV_REASON,
+      store: { var: 'GF_SMTP_HOST', secret: false, category: 'env-indirection', source: 'store',
+        value: 'smtp.example.org:587', planId: 'ab78cd90ef12ab12cd34ef56', reason: null,
+        services: ['grafana'], revert: STORE_REVERT('GF_SMTP_HOST') },
+    },
+    ...(['GF_SMTP_ENABLED', 'GF_SMTP_USER', 'GF_SMTP_FROM_ADDRESS', 'GF_SMTP_FROM_NAME',
       'GF_SMTP_STARTTLS_POLICY', 'ALERT_EMAIL_TO'] as const).map((key): ConfigRow => ({
-      key, service: 'grafana', file: GF_FILE, editable: false,
-      reason: { name: 'env-indirection', label: 'Written in .env',
-        meaning: 'Its value is written in the gitignored `.env`, and the compose line only points at it. '
-          + 'Replacing the pointer with a literal would hard-code one box\'s answer into the repository and '
-          + 'quietly stop `.env` from being read at all.' },
+      key, service: 'grafana', file: GF_FILE, editable: false, reason: ENV_REASON,
     })),
     {
       key: 'GF_USERS_ALLOW_SIGN_UP', service: 'grafana', file: GF_FILE, editable: false,
@@ -331,6 +354,44 @@ export async function configRequestMock(body: { component: string; key: string; 
   saveJobs([...jobs(), j]);
   return { ok: true, jobId: j.id, component: body.component, key: body.key, value: body.value,
     planId: row.planId! };
+}
+
+// ── a value Settings holds: the store write, then the apply ─────────────────
+// `localStorage['bothy-dev-updates-request']`: 'no-operator' refuses both with a
+// 403 from the edge; 'locked' refuses the store write with the service's own 403;
+// 'stale' refuses the store write with a 409, as a second person's save would.
+
+export async function envSaveMock(key: string, w: EnvWrite): Promise<FieldMeta | null> {
+  await new Promise((r) => setTimeout(r, 250));
+  const mode = read(REQUEST_KEY);
+  if (mode === 'no-operator') refuse(403, 'Forbidden', false);
+  if (mode === 'locked') refuse(403, "locked: 'A credential' is locked in Settings > Locks", true);
+  if (mode === 'stale') refuse(409, `version conflict on env.${key}`, true);
+  const row = Object.values(CONFIG_ROWS).flat().find((r) => r.store?.var === key);
+  if (!row?.store) refuse(403, 'not a known .env key', true);
+  if (w.kind === 'value' && row.store) row.store = { ...row.store, value: w.value, source: 'store' };
+  else if (row.store) row.store = { ...row.store, source: 'store' };
+  return { module: 'env', key, is_secret: w.kind !== 'value', set: true, version: 2 };
+}
+
+export async function envApplyMock(body: { component: string; service: string; key: string }): Promise<EnvApplyAnswer> {
+  await new Promise((r) => setTimeout(r, 300));
+  if (read(REQUEST_KEY) === 'no-operator') refuse(403, 'Forbidden', false);
+  const row = (CONFIG_ROWS[body.component] ?? []).find((r) => r.key === body.key && r.service === body.service);
+  if (!row?.store) {
+    refuse(403, `${body.component}.${body.key} is not a value Settings holds that this page may apply.`, true);
+  }
+  const st = row.store!;
+  if (!st.planId) refuse(409, `${body.component}.${body.key} cannot be applied right now: ${st.reason}`, true);
+  if (busyWith(body.component)) refuse(409, `a job for ${body.component} is already queued`, true);
+  const want = read(JOB_OUTCOME_KEY) as JobState | null;
+  const j: DevJob = {
+    id: hex(32), component: body.component, planId: st.planId!, requestedAt: Date.now(),
+    outcome: want && TERMINAL_STATES.includes(want) ? want : 'succeeded',
+  };
+  saveJobs([...jobs(), j]);
+  return { ok: true, jobId: j.id, component: body.component, service: body.service, key: body.key,
+    var: st.var, planId: st.planId! };
 }
 
 // ── step 7: the pause the seed's automatic rollback left, and its unpause ────

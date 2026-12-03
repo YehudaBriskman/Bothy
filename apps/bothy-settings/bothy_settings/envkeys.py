@@ -46,7 +46,16 @@ can never be broken or extended by a value.
 
 from __future__ import annotations
 
-from .errors import ValidationError
+try:
+    from .errors import ValidationError
+except ImportError:
+    # LOADED BY PATH, outside the package: the host's updater and bothy-ops read
+    # FIELDS and NEVER_HTTP from this very file (updates.env_keys()), so the set of
+    # keys a browser may apply is one list and not two copies that drift. They
+    # never call check_value(); this stand-in keeps it working if one ever does,
+    # and keeps this file importable with nothing but the standard library.
+    class ValidationError(ValueError):  # type: ignore[no-redef]
+        """check_value()'s refusal when this file is loaded without its package."""
 
 MODULE = "env"
 

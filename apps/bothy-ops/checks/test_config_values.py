@@ -788,5 +788,404 @@ ok("restore" not in record.CONFIG_STEPS and "edit" in record.CONFIG_STEPS
    f"{record.CONFIG_STEPS}")
 
 print()
+print("── A VALUE SETTINGS HOLDS: rows, re-derivation, spool, the job ───")
+# envapply.py. Its own throwaway repo: one component whose compose lines are
+# `${VAR}` pointers into Settings, a second service of the same project pointing
+# at one of them, and a key whose var the store never takes over HTTP. The
+# store's half is a real rendered.env under a temporary STATE_ROOT; docker is
+# tables, as above.
+import dataclasses  # noqa: E402
+import json as _json  # noqa: E402
+
+from updater import envapply, install  # noqa: E402
+
+CANARY_OLD = "old-Secret-c4n4ry-0001"
+CANARY_NEW = "new-Secret-c4n4ry-0002"
+ETMP = tempfile.mkdtemp(prefix="bothy-envapply-unit-")
+EORIGIN, ERP = os.path.join(ETMP, "origin.git"), os.path.join(ETMP, "repo")
+os.environ["STATE_ROOT"] = os.path.join(ETMP, "stateroot")
+for _k in ("GF_SMTP_HOST", "GF_SMTP_PASSWORD", "GF_SMTP_FROM_NAME"):
+    os.environ.pop(_k, None)
+
+
+def egit(*args: str) -> str:
+    return subprocess.run([*GIT, *args], cwd=ERP, check=True, capture_output=True, text=True).stdout.strip()
+
+
+ECOMPOSE = """name: e
+services:
+  app:
+    image: example.invalid/app:1.0.0
+    container_name: e-app
+    environment:
+      GF_SMTP_HOST: ${GF_SMTP_HOST:-}
+      GF_SMTP_PASSWORD: ${GF_SMTP_PASSWORD:-}
+      GF_SMTP_FROM_NAME: ${GF_SMTP_FROM_NAME:-Grafana}
+      ADMIN_PASSWORD: ${POSTGRES_PASSWORD}
+      MODE: fast
+  mail:
+    image: example.invalid/mail:1.0.0
+    container_name: e-mail
+    environment:
+      RELAY: ${GF_SMTP_HOST:-localhost}
+"""
+ECAT = BASE.split("[components.web]")[0] + """
+[components.app]
+title = "App"
+class = "stateless"
+source = "image"
+pins = ["compose.yml:app"]
+apply = "just up-e"
+dependants = []
+changelog = "https://example.invalid/app/v{version}"
+channel = "manual"
+one_way = false
+verify = ["ok"]
+
+[config_reasons.secret]
+label = "A credential"
+keys = [".*PASSWORD.*"]
+meaning = "It is a credential, or it names where one is read from."
+
+[config_reasons.env-indirection]
+label = "Written in .env"
+keys = ["GF_SMTP_.*"]
+meaning = "Its value is written in the gitignored `.env`, and the compose line only points at it."
+
+[config_reasons.rest]
+label = "Not measured"
+keys = []
+files = []
+meaning = "Nobody has measured what a wrong value here would do, so it is not offered."
+
+[config_keys.app.MODE]
+service = "app"
+pattern = "fast|slow"
+meaning = "How hard the app tries, which nothing else depends on."
+"""
+subprocess.run(["git", "init", "-q", "--bare", "-b", "main", EORIGIN], check=True)
+subprocess.run(["git", "clone", "-q", EORIGIN, ERP], check=True, capture_output=True)
+egit("checkout", "-q", "-b", "main")
+with open(os.path.join(ERP, "compose.yml"), "w") as fh:
+    fh.write(ECOMPOSE)
+with open(os.path.join(ERP, "updates.toml"), "w") as fh:
+    fh.write(ECAT)
+with open(os.path.join(ERP, ".gitignore"), "w") as fh:
+    fh.write(".env\n")
+egit("add", ".")
+egit("commit", "-q", "-m", "e")
+egit("push", "-q", "origin", "main")
+with open(os.path.join(ERP, ".env"), "w") as fh:
+    fh.write("GF_SMTP_HOST=smtp.dotenv.example\n")
+
+ALL = frozenset({"secret", "env-indirection"})
+ecfg = Config(repo=ERP, catalog=os.path.join(ERP, "updates.toml"), state=os.path.join(ETMP, "state"),
+              backups=os.path.join(ETMP, "backups"), textfile=os.path.join(ETMP, "textfile"), unlocked=ALL)
+os.makedirs(ecfg.spool, mode=0o700)
+ecat = updates.load(ecfg.catalog)
+RENDERED = os.path.join(os.environ["STATE_ROOT"], "bothy", "settings", "run", "rendered.env")
+os.makedirs(os.path.dirname(RENDERED))
+
+
+def render(**kv: str) -> None:
+    with open(RENDERED, "w") as fh:
+        fh.write("# rendered by bothy-settings\n" + "".join(f"{k}='{v}'\n" for k, v in kv.items()))
+    os.chmod(RENDERED, 0o600)
+
+
+# What each container RUNS. The fake recipe recreates both services of project
+# `e` from the chain `just` would read, with an ENVIRONMENT override on top -
+# which is exactly what the rollback passes.
+CENV = {"e-app": {"GF_SMTP_HOST": "smtp.dotenv.example", "GF_SMTP_PASSWORD": CANARY_OLD,
+                  "GF_SMTP_FROM_NAME": "Grafana", "ADMIN_PASSWORD": "pg", "MODE": "fast"},
+        "e-mail": {"RELAY": "smtp.dotenv.example"}}
+ERUN = {"e-app": ("example.invalid/app:1.0.0", "sha256:" + "a" * 64),
+        "e-mail": ("example.invalid/mail:1.0.0", "sha256:" + "b" * 64)}
+EDRIFT: set[str] = set()
+
+
+def e_container(name):
+    if name not in ERUN:
+        return None
+    img, iid = ERUN[name]
+    return {"name": name, "image": img, "imageId": iid, "state": "running", "health": "healthy",
+            "labels": {"com.docker.compose.project": "e", "com.docker.compose.service": name[2:]}}
+
+
+def e_project(repo, name, pin_file, pin_service):
+    want = {s: f"want-{s}" for s in ("app", "mail", "other")}
+    return {"project": "e", "files": [os.path.join(repo, "compose.yml")], "wd": repo, "want": want,
+            "have": {s: (f"old-{s}" if s in EDRIFT else f"want-{s}") for s in want}}
+
+
+hostio.container = e_container
+hostio.compose_project = e_project
+hostio.container_env = lambda name: dict(CENV[name]) if name in CENV else None
+hostio.docker_root = lambda: ETMP
+
+ECALLS: list[dict] = []
+BREAK = {"verify": False}
+
+
+def e_recipe(self, timeout=None, env=None):
+    ECALLS.append(dict(env or {}))
+    saved = {k: os.environ.get(k) for k in (env or {})}
+    os.environ.update(env or {})
+    try:
+        host, _ = envapply.effective("GF_SMTP_HOST", ":-", "", ERP)
+        relay, _ = envapply.effective("GF_SMTP_HOST", ":-", "localhost", ERP)
+        pw, _ = envapply.effective("GF_SMTP_PASSWORD", ":-", "", ERP)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    CENV["e-app"].update(GF_SMTP_HOST=host, GF_SMTP_PASSWORD=pw)
+    CENV["e-mail"]["RELAY"] = relay
+
+
+def e_check(self, image_id, phase):
+    if BREAK["verify"] and phase == "verify":
+        return False, f"canary failed - and the bad output echoed {CANARY_NEW}", True
+    return True, "stubbed: healthy, canaries green", True
+
+
+def e_snapshot(self, into=None):
+    os.makedirs(ecfg.snapshots, mode=0o700, exist_ok=True)
+    d = os.path.join(ecfg.snapshots, f"snap-{len(os.listdir(ecfg.snapshots))}")
+    os.makedirs(d, mode=0o700)
+    self.rec.set(snapshot=d)
+    return f"{d}: stubbed"
+
+
+executor.Execution._recipe = e_recipe
+executor.Execution.check = e_check
+executor.Execution.snapshot = e_snapshot
+executor.Execution._backups = lambda self: "backups: stubbed"
+render(GF_SMTP_PASSWORD=CANARY_NEW)
+
+# ── the rows the host writes ──
+erows = {(r["service"], r["key"]): r for r in configvalue.rows("app", cfg=ecfg, catalog=ecat, available=A,
+                                                                unlocked=ALL)}
+h_row, p_row = erows[("app", "GF_SMTP_HOST")], erows[("app", "GF_SMTP_PASSWORD")]
+ok(h_row["editable"] is False and h_row["store"]["var"] == "GF_SMTP_HOST"
+   and h_row["store"]["secret"] is False and h_row["store"]["value"] == "smtp.dotenv.example"
+   and h_row["store"]["source"] == ".env" and h_row["store"]["planId"],
+   f"an unlocked non-secret pointer: never a splice, a `store` field with the effective value and where it "
+   f"comes from: {h_row['store'].get('source')}")
+ok(p_row["store"]["secret"] is True and "value" not in p_row["store"] and p_row["store"]["source"] == "store"
+   and p_row["store"]["planId"],
+   "an unlocked SECRET pointer: a `store` field that carries NO value at all")
+ok(sorted(p_row["store"]["services"]) == ["app"] and sorted(h_row["store"]["services"]) == ["app", "mail"],
+   f"the services that change are every one pointing at the var: {h_row['store'].get('services')}")
+ok(erows[("app", "GF_SMTP_FROM_NAME")]["store"]["source"] == "default"
+   and erows[("app", "GF_SMTP_FROM_NAME")]["store"]["value"] == "Grafana",
+   "a var nothing sets resolves to the pointer's default, and says so")
+adm = erows[("app", "ADMIN_PASSWORD")]
+ok("store" not in adm and adm.get("storeNever") == "POSTGRES_PASSWORD",
+   "a pointer at a NEVER_HTTP var stays locked, and says which var - no store field")
+ok("store" not in erows[("app", "MODE")], "an allowlisted literal is a splice row, never a store row")
+lrows = {(r["service"], r["key"]): r for r in configvalue.rows("app", cfg=ecfg, catalog=ecat, available=A,
+                                                                unlocked=frozenset({"env-indirection"}))}
+ok("store" not in lrows[("app", "GF_SMTP_PASSWORD")] and "store" in lrows[("app", "GF_SMTP_HOST")],
+   "with `secret` locked, the secret's row has no store field; the non-secret one still does")
+ok(all("store" not in r for r in configvalue.rows("app", cfg=ecfg, catalog=ecat, available=A,
+                                                   unlocked=frozenset())),
+   "everything locked: no row carries a store field")
+blob = _json.dumps(list(erows.values()))
+ok(CANARY_NEW not in blob and CANARY_OLD not in blob,
+   "no secret value - the store's or the running one - is anywhere in the host's rows")
+
+# ── bothy-ops re-derives every part of a host's store field ──
+served = updates._config_row({"component": "app", **p_row}, ecat)
+ok(served["store"]["secret"] is True and "value" not in served["store"] and served["store"]["planId"],
+   "bothy-ops serves the secret's store field, with no value")
+ok(updates._config_row({"component": "app", **h_row}, ecat)["store"]["value"] == "smtp.dotenv.example",
+   "…and the non-secret's effective value")
+forged = {"component": "app", **p_row, "store": {**p_row["store"], "value": CANARY_NEW}}
+ok("value" not in updates._config_row(forged, ecat)["store"],
+   "a host row that SMUGGLES a value into a secret's field: bothy-ops drops it")
+for label, bad_row in [
+    ("the secret flag flipped", {**p_row, "store": {**p_row["store"], "secret": False}}),
+    ("a NEVER_HTTP var", {**p_row, "store": {**p_row["store"], "var": "POSTGRES_PASSWORD"}}),
+    ("a var that is not an env key", {**p_row, "store": {**p_row["store"], "var": "NOT_A_FIELD"}}),
+    ("a category this catalog does not derive",
+     {**p_row, "store": {**p_row["store"], "category": "env-indirection"}}),
+    ("another service", {**p_row, "store": {**p_row["store"], "service": "mail"}}),
+    ("a key that is not a store category",
+     {**erows[("app", "MODE")], "store": {**p_row["store"], "key": "MODE"}}),
+]:
+    ok("store" not in updates._config_row({"component": "app", **bad_row}, ecat),
+       f"a FORGED host store field is served locked: {label}")
+ok(updates._config_row({"component": "app", **adm}, ecat).get("storeReason") == updates.STORE_NEVER_TEXT,
+   "a NEVER_HTTP pointer is served with bothy-ops' own sentence saying why")
+
+
+# ── the request writer's refusals (bothy-ops) ──
+class _H:
+    pass
+
+
+def asked(who: str, body: dict):
+    try:
+        updates.request_env_apply(_H(), who, body)
+    except updates.Refused as e:
+        return e
+    return None
+
+
+EB = {"kind": "env-apply", "component": "app", "service": "app", "key": "GF_SMTP_HOST", "confirm": True}
+for body, status, label in [
+    ({k: v for k, v in EB.items() if k != "confirm"}, 400, "no confirm"),
+    ({**EB, "value": "x"}, 400, "a VALUE in the request - it never carries one"),
+    ({**EB, "service": "a b"}, 400, "a malformed service"),
+]:
+    e = asked("me@example.com", body)
+    ok(e is not None and e.status == status, f"request: {label} -> {getattr(e, 'status', 'ALLOWED')}")
+e = asked("auto", EB)
+ok(e is not None and e.status == 403, "request: the night job's actor is refused, 403")
+_saved = (updates.CATALOG, updates.UPDATES_DIR)
+updates.CATALOG, updates.UPDATES_DIR = ecat, ecfg.state
+hostio.ensure_dir(ecfg.configs, 0o700)
+hostio.write_json(os.path.join(ecfg.configs, "app.json"), {
+    "version": 1, "component": "app", "ok": True, "discoveredAt": A["generatedAt"],
+    "rows": [adm, {**erows[("app", "MODE")], "store": {**p_row["store"], "key": "MODE"}}]})
+for key, label in (("ADMIN_PASSWORD", "a NEVER_HTTP pointer"), ("MODE", "a forged store field on a literal")):
+    e = asked("me@example.com", {**EB, "key": key})
+    ok(e is not None and e.status == 403, f"request: {label} -> {getattr(e, 'status', 'ALLOWED')} "
+                                          f"({str(e)[:90]})")
+updates.CATALOG, updates.UPDATES_DIR = _saved
+
+# ── the spool, on the host ──
+pid = p_row["store"]["planId"]
+edoc = {"version": 1, "component": "app", "ok": True, "discoveredAt": A["generatedAt"],
+        "rows": list(erows.values())}
+
+
+def ereq(**kw) -> dict:
+    d = {"v": 1, "jobId": "e" * 32, "kind": "env-apply", "component": "app", "service": "app",
+         "key": "GF_SMTP_PASSWORD", "planId": pid, "confirm": True, "requestedBy": "me@example.com",
+         "requestedAt": "2026-12-03T10:00:00Z"}
+    d.update(kw)
+    return d
+
+
+ok(spool.is_env_apply(ereq()) and not spool.is_config(ereq())
+   and spool.validate_shape(ereq(), "e" * 32 + ".json") is not None,
+   "an env-apply request is told apart by its `kind`, and its exact shape passes")
+ok(spool.validate_against_env(ereq(), ecat, edoc, ALL) is not None, "…and it validates against the host's row")
+refused(lambda: spool.validate_shape({**ereq(), "value": "x"}, "e" * 32 + ".json"), "not ['component'",
+        "an env-apply request carrying a VALUE is malformed", exc=spool.Invalid)
+for kw, unl, needle, label in [
+    ({}, frozenset({"env-indirection"}), "locked", "RELOCKED between the row and the claim"),
+    ({"requestedBy": "auto"}, ALL, "never automatic", "the night job's actor"),
+    ({"planId": "f" * 24}, ALL, "not the current plan", "a stale plan id"),
+    ({"key": "ADMIN_PASSWORD"}, ALL, "not a value settings holds", "a NEVER_HTTP row"),
+    ({"service": "mail"}, ALL, "no config row", "a service the row is not for"),
+]:
+    refused(lambda kw=kw, unl=unl: spool.validate_against_env(ereq(**kw), ecat, edoc, unl), needle,
+            f"spool: {label}", exc=spool.Invalid)
+refused(lambda: envapply.plan("app", "app", "ADMIN_PASSWORD", cfg=ecfg, catalog=ecat, unlocked=ALL),
+        "not a key settings takes", "plan: a NEVER_HTTP var has no plan")
+refused(lambda: envapply.plan("app", "app", "GF_SMTP_PASSWORD", cfg=ecfg, catalog=ecat,
+                              unlocked=frozenset({"env-indirection"})),
+        "locked", "plan: relocked, no plan")
+
+
+# ── the job ──
+def ejob(jid: str):
+    fresh = envapply.plan("app", "app", "GF_SMTP_PASSWORD", cfg=ecfg, catalog=ecat, unlocked=ALL)
+    rec_ = record.Recorder(ecfg, record.new_job(
+        {"jobId": jid, "component": "app", "planId": fresh["id"], "requestedBy": "me@example.com",
+         "requestedAt": "2026-12-03T10:00:00Z"}, jid + ".json", record.ENV_STEPS))
+    return envapply.EnvExecution(ecfg, rec_, ecat.components["app"], fresh), rec_
+
+
+def record_text(rec_) -> str:
+    out = _json.dumps(rec_.job)
+    for p_ in (ecfg.status_file, ecfg.history_file, ecfg.audit_file):
+        try:
+            out += open(p_, encoding="utf-8").read()
+        except OSError:
+            pass
+    return out
+
+
+ex_, rec_ = ejob("1" * 32)
+ECALLS.clear()
+st_ = ex_.go()
+ok(st_ == "succeeded" and CENV["e-app"]["GF_SMTP_PASSWORD"] == CANARY_NEW and ECALLS == [{}],
+   f"SUCCESS: the recipe ran once with nothing added to its environment, and the service runs what Settings "
+   f"holds ({st_}: {rec_.job.get('error')})")
+snap = os.path.join(rec_.job.get("snapshot") or "/nonexistent", "env.json")
+ok(os.path.exists(snap) and oct(os.stat(snap).st_mode & 0o777) == "0o600"
+   and _json.load(open(snap))["oldValue"] == CANARY_OLD,
+   "the OLD value is in <snapshot>/env.json, 0600 - the one place it is written")
+ok(CANARY_OLD not in record_text(rec_) and CANARY_NEW not in record_text(rec_),
+   "…and in no record, step, note, history line or audit line")
+
+ex_, rec_ = ejob("2" * 32)
+ok(ex_.go() == "refused" and "nothing to apply" in (rec_.job.get("error") or ""),
+   f"NOTHING TO APPLY: the container already runs what Settings gives -> refused: "
+   f"{(rec_.job.get('error') or '')[:90]!r}")
+
+render(GF_SMTP_PASSWORD=CANARY_OLD + "x")
+ex_, rec_ = ejob("3" * 32)
+ex_.cfg = dataclasses.replace(ecfg, unlocked=frozenset({"env-indirection"}))
+ok(ex_.go() == "refused" and "locked" in (rec_.job.get("error") or ""),
+   f"RELOCKED between the claim and pre-flight -> refused: {(rec_.job.get('error') or '')[:90]!r}")
+
+EDRIFT.add("other")
+ex_, rec_ = ejob("4" * 32)
+ok(ex_.go() == "refused" and "other" in (rec_.job.get("error") or ""),
+   "SCOPE: another service of the project with a pending change refuses it; the ones pointing at the var do not")
+EDRIFT.clear()
+
+# Verify fails: the old value goes back through the recipe's ENVIRONMENT.
+CENV["e-app"]["GF_SMTP_PASSWORD"] = CANARY_OLD
+render(GF_SMTP_PASSWORD=CANARY_NEW)
+BREAK["verify"] = True
+ECALLS.clear()
+ex_, rec_ = ejob("5" * 32)
+st_ = ex_.go()
+BREAK["verify"] = False
+ok(st_ == "rolled_back", f"a verify that fails ends rolled_back ({st_})")
+ok(ECALLS == [{}, {"GF_SMTP_PASSWORD": CANARY_OLD}],
+   "the rollback ran the recipe AGAIN with VAR=<the old value> in its environment")
+ok(CENV["e-app"]["GF_SMTP_PASSWORD"] == CANARY_OLD, "…and the service runs the previous value again")
+note = rec_.job.get("note") or ""
+ok("Settings still" in note and "next" in note and "set it back" in note.lower(),
+   f"the note says Settings still holds the new value and the next `just up` would apply it: {note[:120]!r}")
+steps_ = {s["name"]: s["state"] for s in rec_.job["steps"]}
+ok(steps_.get("rollback") == "ok" and "restore" not in steps_ and "edit" not in steps_,
+   f"a `rollback` step, no `restore`, no `edit`: {steps_}")
+ok(CANARY_OLD not in record_text(rec_) and CANARY_NEW not in record_text(rec_),
+   "THE CANARY: neither secret value is anywhere in the job record, the history or the audit log - even though "
+   "the failing check's own detail echoed the new one")
+
+# The claim path, end to end through run_one: a stale plan id is refused there.
+hostio.write_json(os.path.join(ecfg.configs, "app.json"), {**edoc})
+hostio.write_json(ecfg.available, A)
+hostio.write_json(os.path.join(ecfg.spool, "6" * 32 + ".json"), ereq(jobId="6" * 32, planId="d" * 24))
+st_ = executor.run_one(ecfg, "6" * 32 + ".json")
+ok(st_ == "refused", f"run_one: a request whose plan id is not the host row's is refused ({st_})")
+hostio.write_json(os.path.join(ecfg.spool, "7" * 32 + ".json"), ereq(jobId="7" * 32))
+st_ = executor.run_one(ecfg, "7" * 32 + ".json")
+h7 = next((h for h in record.history(ecfg, 20) if h["id"] == "7" * 32), {})
+ok(st_ == "succeeded" and CENV["e-app"]["GF_SMTP_PASSWORD"] == CANARY_NEW
+   and [s["name"] for s in _json.load(open(ecfg.status_file))["job"]["steps"]] == [
+       "validate", "preflight", "snapshot", "apply", "verify", "record"],
+   f"run_one: claimed, the plan recomputed, the ENV step list, applied ({st_}: {h7.get('error')})")
+ok(updates._job(h7, steps=False) is not None and CANARY_NEW not in _json.dumps(h7),
+   "…its history line is one bothy-ops serves, and carries no value")
+src_e = open(os.path.join(SVC, "updater", "envapply.py"), encoding="utf-8").read()
+code_e = "\n".join(ln for ln in src_e.splitlines() if not ln.lstrip().startswith("#"))
+ok(".restore(" not in code_e and "always_restore" not in code_e and "restore" not in record.ENV_STEPS,
+   "envapply.py has no path to a data restore")
+ok("apps/bothy-settings/bothy_settings/envkeys.py" in install.UPDATER_PATHS,
+   "envkeys.py is installed beside the updater, which loads it by path")
+
+print()
 print(f"config-value units: {'all passed' if not fails else str(len(fails)) + ' FAILED'}")
 sys.exit(1 if fails else 0)
