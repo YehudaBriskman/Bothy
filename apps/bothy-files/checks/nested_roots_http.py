@@ -12,8 +12,8 @@ THE LAYOUT IS THE ONE #544 IS HEADED FOR: the stack checkout inside the projects
 root, and both inside the home root.
 
     <tmp>/home                      root `home`      (plays $HOME)
-    <tmp>/home/projects             root `projects`  (plays ~/projects)
-    <tmp>/home/projects/bothy       root `stacks`    (plays ~/projects/bothy)
+    <tmp>/<home>/projects             root `projects`  (plays ~/projects)
+    <tmp>/<home>/projects/bothy       root `stacks`    (plays ~/projects/bothy)
 
 so one `.env` has three names - stacks/.env, projects/bothy/.env and
 home/projects/bothy/.env - and every one of them must be refused. Outside a

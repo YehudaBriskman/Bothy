@@ -4,7 +4,7 @@
 Run: python3 apps/bothy-collector/checks/test_collect.py
 
 Needs nothing running, and touches nothing outside a temporary directory. It
-COPIES collect.py into a fixture checkout at <tmp>/home/projects/bothy - the
+COPIES collect.py into a fixture checkout at <tmp>/<home>/projects/bothy - the
 layout #544 is headed for - and runs that copy as a subprocess, so REPO (derived
 from the script's own location) really is a checkout under PROJECTS_ROOT.
 `docker` and `kubectl` are stubs that fail, so the run is the no-docker,
