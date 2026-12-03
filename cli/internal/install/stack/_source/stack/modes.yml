@@ -80,6 +80,21 @@
 #                       kube-context: the installer writes that context alone to
 #                       <config dir>/kube/kubeconfig (0600); without one, an empty
 #                       kubeconfig (no clusters)
+#                       docker-network: the name of an existing Docker network
+#                       (a cluster's), joined as an external network (`networks`)
+#   overlays            {service: <override rows>}: adjust a service ANOTHER module
+#                       runs, while this module is in the set (#561) - the same
+#                       vocabulary as overrides, applied after the owner's
+#                       override and before its gate. A row whose service is not
+#                       in the set is skipped; one that names a service no module
+#                       runs is an error. A volume an overlay adds is this
+#                       module's (its mkdirs). A module may run no service at all
+#                       and only overlay (no compose, memory_mib 0): its health is
+#                       its targets'
+#   networks            {key: {input: NAME}}: an EXTERNAL network the module's
+#                       overlays join (networks_add: [key]), its Docker name taken
+#                       from a required input of kind docker-network. Compose
+#                       never creates or removes it: it belongs to the cluster
 #   (jobs)              a service with `restart: "no"` in its compose file is a JOB:
 #                       it runs to completion (a database role, a realm seed) and
 #                       counts as healthy when it exited 0
@@ -166,8 +181,8 @@ modes:
   # settings, updates) are offered behind its role gates, and metrics, logs and
   # the notes reader move behind `sso-viewer` (their `gate` rows), so a full box
   # may be bound beyond loopback without --expose-unauthenticated.
-  # NOT here: `traces` (no Tempo is built), `alerts` (#556), and the `cluster`
-  # tier (the repo's compose.cluster.yml overlays: an owner decision, see #535).
+  # NOT here: `traces` (no Tempo is built) and `alerts` (#556). The `cluster`
+  # tier is opt-in on any mode (`bothy module add cluster`): it needs a cluster.
   full:
     title: Basecamp
     project: bothy
@@ -659,8 +674,8 @@ modules:
   # Headlamp, the read-only cluster browser, behind its own oauth2-proxy on port
   # 8110 (viewer role). Its kubeconfig is the one context the person named with
   # --kube-context (no default: #323), written by the installer; without one it
-  # starts with no cluster. Reaching a cluster that lives on a private Docker
-  # network (minikube's) is the `cluster` question on #535.
+  # starts with no cluster. A cluster that lives on a private Docker network
+  # (minikube's) is reached through the `cluster` module, which overlays this.
   k8s-ui:
     description: Headlamp, a read-only Kubernetes browser on port 8110 behind the login (viewer role), for the context named with --kube-context.
     compose: apps/headlamp/compose.yml
@@ -698,3 +713,66 @@ modules:
           - --redeem-url=http://keycloak:8080/realms/devbox/protocol/openid-connect/token
           - --oidc-jwks-url=http://keycloak:8080/realms/devbox/protocol/openid-connect/certs
         networks_add: [devnet]
+
+  # ── the cluster tier (#561) ─────────────────────────────────────────────────
+  # The installed form of the repo's two compose.cluster.yml overlays
+  # (monitoring/, apps/bothy-ops/) and of `just up-headlamp`'s network: a
+  # Kubernetes cluster whose node is a container on its own Docker network
+  # (minikube's docker driver; decided on #561, option (a)). Docker isolates
+  # bridge networks from each other, so the services that talk to the cluster
+  # join that network - named by --cluster-network, never by the release - and
+  # reach the node at --cluster-address on it. Neither has a default (#323): the
+  # dev box's are its own minikube profile's.
+  #
+  # It runs nothing: it OVERLAYS what is there.
+  #   victoriametrics  scrapes kube-state-metrics (NodePort 30808) and the kubelet
+  #                    (10250, with a token), every series cluster=<network>
+  #   bothy-ops        its kube verbs, against https://<address>:8443 (when ops is in the set)
+  #   headlamp         the cluster, read-only, instead of --kube-context's (when k8s-ui is)
+  #
+  # The credentials are minted ON THE HOST, by the host layer's `cluster` group
+  # (`bothy host install --with cluster --cluster-profile P`: the unit
+  # bothy-cluster-auth runs scripts/cluster-auth.sh with the person's own
+  # kubeconfig, never a container's). It applies the RBAC and kube-state-metrics,
+  # then writes each token into the directory below that mounts it (the stack
+  # dir, which the installer creates as the installing user). Until it has run,
+  # the kubelet jobs are DOWN and ops' kube verbs answer 503; nothing else is
+  # affected.
+  #
+  # The network must exist when the stack starts: before `minikube delete`,
+  # `bothy module remove cluster` (the same rule as the dev box's overlays).
+  cluster:
+    description: The Kubernetes tier - VictoriaMetrics scrapes the cluster (kube-state-metrics, kubelet), bothy-ops gets its kube verbs and Headlamp shows it, over the cluster's own Docker network. Tokens come from `bothy host install --with cluster`.
+    requires: [metrics]
+    inputs:
+      - name: KUBE_NETWORK
+        flag: cluster-network
+        kind: docker-network
+        required: true
+        description: the Docker network the cluster's node container is on (for minikube's docker driver, the profile name). The services that talk to the cluster join it.
+      - name: KUBE_NODE
+        flag: cluster-address
+        kind: address
+        required: true
+        description: the node's address on that network (for minikube, `minikube -p PROFILE ip`). Scrape targets and the API server (port 8443) are built from it.
+    networks:
+      cluster: {input: KUBE_NETWORK}
+    files:
+      - {from: stack/installed/victoriametrics/scrape.d/kubernetes.yml, to: victoriametrics/config/scrape.d/kubernetes.yml}
+    overlays:
+      victoriametrics:
+        # the scrape file reads these as %{KUBE_NODE} / %{KUBE_NETWORK}
+        env_set: ["KUBE_NODE=${KUBE_NODE:?set it with bothy install --cluster-address}", "KUBE_NETWORK=${KUBE_NETWORK:?set it with bothy install --cluster-network}"]
+        # the kubelet token (a directory: it is replaced by rename)
+        volumes_add: [./kube-auth:/etc/kube-auth:ro]
+        networks_add: [cluster]
+      bothy-ops:
+        env_set: ["KUBE_API=https://${KUBE_NODE:?set it with bothy install --cluster-address}:8443"]
+        volumes_add: [./kube:/secrets:ro]          # token + ca.crt, as KUBE_TOKEN_FILE / KUBE_CA_FILE name them
+        networks_add: [cluster]
+      headlamp:
+        # the minted read-only kubeconfig (server https://<address>:8443), in
+        # place of the --kube-context one k8s-ui mounts
+        volumes_remove: [/secrets]
+        volumes_add: [./kube:/secrets:ro]
+        networks_add: [cluster]

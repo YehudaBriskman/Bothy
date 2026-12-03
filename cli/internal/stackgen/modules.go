@@ -65,10 +65,17 @@ func (ms *Modes) validate() error {
 		if !moduleNameRe.MatchString(n) {
 			return fmt.Errorf("module name %q: lower case letters, digits and '-', starting with a letter", n)
 		}
-		if m.Compose == "" || len(m.Services) == 0 {
+		switch {
+		case len(m.Services) == 0 && len(m.Overlays) == 0:
+			return fmt.Errorf("module %s needs a compose file and at least one service (or overlays of other modules' services)", n)
+		case len(m.Services) == 0:
+			// an overlay-only module (#561): it runs nothing, so it costs nothing
+			if m.Compose != "" || m.MemoryMiB != 0 || len(m.Publish) > 0 || len(m.HostAccess) > 0 || len(m.Overrides) > 0 {
+				return fmt.Errorf("module %s runs no service: it takes no compose, memory_mib, publish, host_access or overrides", n)
+			}
+		case m.Compose == "":
 			return fmt.Errorf("module %s needs a compose file and at least one service", n)
-		}
-		if m.MemoryMiB <= 0 {
+		case m.MemoryMiB <= 0:
 			return fmt.Errorf("module %s needs memory_mib (its declared memory cost)", n)
 		}
 		for _, mode := range m.Modes {
@@ -107,6 +114,9 @@ func (ms *Modes) validate() error {
 		return err
 	}
 	if err := ms.validateInputs(); err != nil {
+		return err
+	}
+	if err := ms.validateOverlays(); err != nil {
 		return err
 	}
 	// conditions (edge_files when, gate when) name modules or capabilities
@@ -393,4 +403,49 @@ func (ms *Modes) Dependants(set []string, name string) []string {
 		}
 	}
 	return out
+}
+
+var netKeyRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
+
+// validateOverlays: an overlay names a service ANOTHER module runs (a stale
+// name is an error, like a stale override), and a module's external network is
+// named by one of its own inputs of kind docker-network.
+func (ms *Modes) validateOverlays() error {
+	runner := map[string]string{} // service -> module
+	for _, n := range ms.ModuleNames() {
+		for _, s := range ms.Modules[n].Services {
+			runner[s] = n
+		}
+	}
+	for _, n := range ms.ModuleNames() {
+		m := ms.Modules[n]
+		for _, s := range sortedOverlayKeys(m.Overlays) {
+			switch o, ok := runner[s]; {
+			case !ok:
+				return fmt.Errorf("module %s: overlay names %q, which no module runs (stale?)", n, s)
+			case o == n:
+				return fmt.Errorf("module %s: overlay names its own service %q (use overrides)", n, s)
+			}
+		}
+		for k, net := range m.Networks {
+			if !netKeyRe.MatchString(k) {
+				return fmt.Errorf("module %s: network %q: lower case letters, digits and '-'", n, k)
+			}
+			found := false
+			for _, in := range m.Inputs {
+				found = found || (in.Name == net.Input && in.Kind == "docker-network" && in.Required)
+			}
+			if !found {
+				return fmt.Errorf("module %s: network %s must be named by one of its required inputs of kind docker-network (got %q)", n, k, net.Input)
+			}
+			used := false
+			for _, ov := range m.Overlays {
+				used = used || containsStr(ov.NetworksAdd, k)
+			}
+			if !used {
+				return fmt.Errorf("module %s: network %s is joined by none of its overlays (stale?)", n, k)
+			}
+		}
+	}
+	return nil
 }
