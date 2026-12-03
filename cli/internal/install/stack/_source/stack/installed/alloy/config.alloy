@@ -45,35 +45,6 @@ discovery.relabel "containers" {
 // does not re-ship what was already sent. On its FIRST start Alloy reads what
 // docker still retains of each container's log; Loki refuses lines too far
 // behind a stream's newest and drops exact duplicates.
-loki.source.docker to each container's targets. Every __meta_*
-// label is dropped afterwards, so these three rules ARE the stream's labels.
-discovery.relabel "containers" {
-	targets = []
-
-	rule {
-		source_labels = ["__meta_docker_container_name"]
-		regex         = "/(.*)"
-		target_label  = "container"
-	}
-
-	rule {
-		source_labels = ["__meta_docker_container_log_stream"]
-		target_label  = "stream"
-	}
-
-	rule {
-		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
-		target_label  = "stack"
-	}
-}
-
-// POSITIONS: kept under --storage.path (the alloy_data volume). promtail's
-// positions for docker targets do NOT carry over - there is no legacy import for
-// this component - so on its FIRST start Alloy re-reads what docker still retains
-// of each container's log (json-file, 3 x 10m). Loki absorbs that: lines older
-// than an hour behind a stream's newest are refused as out of order, and exact
-// duplicates (same stream, timestamp and line) are dropped on ingest and again
-// at query time. Expect a burst of "entry too far behind" warnings once.
 loki.source.docker "containers" {
 	host             = "unix:///var/run/docker.sock"
 	targets          = discovery.docker.containers.targets
