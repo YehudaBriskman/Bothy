@@ -1,6 +1,7 @@
 package stackgen
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,6 +187,51 @@ func TestBundleIgnoresImagePins(t *testing.T) {
 	for p, b := range a {
 		if strings.HasPrefix(p, SourceDir) && strings.HasSuffix(p, ".src") && strings.Contains(string(b), "@sha256:") {
 			t.Errorf("%s carries an image digest, so a Dependabot bump would make it stale", p)
+		}
+	}
+}
+
+// images.json lists, per mode, the images of its default set and those an
+// opt-in module adds, keyed as the installer looks them up. The release check
+// (scripts/checks/release-modes.sh) trusts it, so it must not carry a digest
+// either (a pin bump would make it stale) and must split default from addable.
+func TestImagesFile(t *testing.T) {
+	out, err := Generate(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := out[ImagesPath]
+	if strings.Contains(string(b), "@sha256:") {
+		t.Fatalf("%s carries a digest", ImagesPath)
+	}
+	var f ImagesFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	mini, ok := f.Modes["mini"]
+	if !ok {
+		t.Fatalf("no mini in %s", b)
+	}
+	key := func(ns []ImageNeed) map[string]ImageNeed {
+		m := map[string]ImageNeed{}
+		for _, n := range ns {
+			m[n.Service] = n
+		}
+		return m
+	}
+	d, a := key(mini.Default), key(mini.Addable)
+	if n := d["traefik"]; n.ImageKey != "traefik" || n.Own || n.Module != "edge" {
+		t.Errorf("mini default traefik: %+v", n)
+	}
+	if n := d["bothy-web"]; n.ImageKey != "bothy-web" || !n.Own {
+		t.Errorf("mini default bothy-web: %+v", n)
+	}
+	if n, ok := a["node-exporter"]; !ok || n.Own || n.Module != "node-metrics" {
+		t.Errorf("mini addable node-exporter: %+v (addable %v)", n, mini.Addable)
+	}
+	for s := range a {
+		if _, dup := d[s]; dup {
+			t.Errorf("%s is both default and addable", s)
 		}
 	}
 }

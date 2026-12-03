@@ -1893,6 +1893,34 @@ mutant "the installer's pinned sha drifts" \
   -- bash scripts/checks/installer-pin.sh
 
 echo
+echo "── every mode installs from its release (#536) ─────────────────────"
+# scripts/checks/release-modes.sh joins three files that nothing else joins:
+# stack/modes.yml (which modes exist), cli/internal/install/stack/images.json
+# (what each mode and each addable module needs, generated from modes.yml) and
+# the release manifest (release.yml's own images + the compose pins). One row
+# per way the join breaks: a mode's own image leaves the publish list; an
+# opt-in module needs an image no release carries (what `bothy module add`
+# would answer with "run update first", forever); a mode is declared that the
+# generated list does not cover.
+mutant "a mode's own image leaves the release's publish list" \
+  .github/workflows/release.yml \
+  '- image: bothy-files' \
+  '- image: bothy-filez' \
+  -- bash scripts/checks/release-modes.sh
+
+mutant "an addable module needs an image no release carries" \
+  cli/internal/install/stack/images.json \
+  '"image_key": "node-exporter"' \
+  '"image_key": "node-exporter-unpublished"' \
+  -- bash scripts/checks/release-modes.sh
+
+mutant "a mode is declared that the release check does not cover" \
+  stack/modes.yml \
+  $'modes:\n  mini:' \
+  $'modes:\n  standard:\n    title: Bothy\n  mini:' \
+  -- bash scripts/checks/release-modes.sh
+
+echo
 echo "── what the app shows while it is waiting ──────────────────────────"
 # Four rows, one per fault found on 2026-09-23, each anchored on REAL MARKUP
 # rather than on a comment. A check that strips comments - and this one does,

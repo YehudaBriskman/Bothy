@@ -310,6 +310,7 @@ func Generate(repo string) (map[string][]byte, error) {
 	}
 	sort.Strings(modes)
 	mods := ms.ModuleNames()
+	need := ImagesFile{Schema: 1, Modes: map[string]ModeImages{}}
 	for _, mode := range modes {
 		def, err := ms.DefaultSet(mode)
 		if err != nil {
@@ -329,15 +330,34 @@ func Generate(repo string) (map[string][]byte, error) {
 		for p, b := range set.Files {
 			out[base+"files/"+p] = b
 		}
+		mi := ModeImages{Default: needs(set.Meta.Services, nil), Addable: []ImageNeed{}}
+		inDefault := map[string]bool{}
+		for _, s := range set.Meta.Services {
+			inDefault[s.Name] = true
+		}
 		for _, m := range mods {
-			if _, err := GenSet(fsys, ms, mode, append(append([]string{}, def...), m)); err != nil {
+			added, err := GenSet(fsys, ms, mode, append(append([]string{}, def...), m))
+			if err != nil {
 				return nil, fmt.Errorf("mode %s: adding module %s: %w", mode, m, err)
 			}
+			for _, n := range needs(added.Meta.Services, inDefault) {
+				if !inDefault[n.Service] {
+					inDefault[n.Service] = true
+					mi.Addable = append(mi.Addable, n)
+				}
+			}
 		}
+		sort.Slice(mi.Addable, func(i, j int) bool { return mi.Addable[i].Service < mi.Addable[j].Service })
+		need.Modes[mode] = mi
 		if _, err := GenSet(fsys, ms, mode, nil); err != nil {
 			return nil, fmt.Errorf("mode %s: the core modules alone: %w", mode, err)
 		}
 	}
+	nj, err := json.MarshalIndent(need, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	out[ImagesPath] = append(nj, '\n')
 	// the sources, for run-time generation
 	raw, err := fs.ReadFile(fsys, "stack/modes.yml")
 	if err != nil {
@@ -417,6 +437,43 @@ func Generate(repo string) (map[string][]byte, error) {
 		out[SourceDir+"/"+path.Clean(p)+".src"] = buf.Bytes() // not compose*.yml: release tooling scans repo trees for those
 	}
 	return out, nil
+}
+
+// ImagesPath is where Generate writes ImagesFile, under the embed root.
+const ImagesPath = "stack/images.json"
+
+// ImagesFile is every image each mode can need from a release manifest: the
+// services of its default set, and those any module adds (`bothy module add`).
+// scripts/checks/release-modes.sh reads it, with no Go, and fails CI and the
+// release when the manifest a release publishes cannot satisfy a mode (#536).
+type ImagesFile struct {
+	Schema int                   `json:"schema"`
+	Modes  map[string]ModeImages `json:"modes"`
+}
+
+// ModeImages is one mode's row of ImagesFile.
+type ModeImages struct {
+	Default []ImageNeed `json:"default"`
+	Addable []ImageNeed `json:"addable"`
+}
+
+// ImageNeed is one service's image, by the key and section of the manifest the
+// installer looks it up in (Manifest.Lookup): own -> images, else third_party.
+type ImageNeed struct {
+	Service  string `json:"service"`
+	Module   string `json:"module"`
+	ImageKey string `json:"image_key"`
+	Own      bool   `json:"own"`
+}
+
+func needs(svcs []Service, skip map[string]bool) []ImageNeed {
+	out := []ImageNeed{}
+	for _, s := range svcs {
+		if !skip[s.Name] {
+			out = append(out, ImageNeed{Service: s.Name, Module: s.Module, ImageKey: s.ImageKey, Own: s.Own})
+		}
+	}
+	return out
 }
 
 // SetOut is one generated stack.
