@@ -84,12 +84,14 @@ function Roles({ me }: { me: Me | null }) {
 }
 
 function RoleRow({ role, held }: { role: Role; held: boolean }) {
-  // `shell` is granted to nobody on purpose, so a plain "not held" beside
-  // `operator` would invite the wrong question. A condition, not a constant: if
-  // it is ever granted, this must say so.
-  const ungrantable = role === 'shell' && !held;
-  const state = held ? 'Held' : ungrantable ? 'Granted to nobody' : 'Not held';
-  const Mark = held ? CircleCheck : ungrantable ? Ban : Circle;
+  // `shell` is off by default - the installer never grants it - so a plain "not
+  // held" beside `operator` would invite the wrong question. But this row reads
+  // ONE token: it knows whether this account holds the role, never whether
+  // anybody else does, so it must not say "granted to nobody" (#529). A
+  // condition, not a constant: held is checked first.
+  const offByDefault = role === 'shell' && !held;
+  const state = held ? 'Held' : offByDefault ? 'Not held · off by default' : 'Not held';
+  const Mark = held ? CircleCheck : offByDefault ? Ban : Circle;
   return (
     <li className="role" data-held={held ? 'yes' : 'no'}>
       <Icon icon={Mark} size="md" className="role-mark" />

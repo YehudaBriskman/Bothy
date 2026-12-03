@@ -236,7 +236,7 @@ max_age_days = 30
 # STILL MISSING, and worth naming rather than implying it is handled: if an edit
 # does break something, the repair paths today are the snapshot this service
 # takes (see [snapshots]) and git, and both are file-level. There is no terminal
-# in BothyBox - `shell` is a role granted to nobody - so a change that stops a
+# in BothyBox - `shell` is a role that opens nothing yet - so a change that stops a
 # container from starting is repaired from a real shell on the box. That is the
 # gap a terminal would close, and it is the reason to build one.
 

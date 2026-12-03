@@ -197,7 +197,13 @@ def _user(u: dict) -> dict | None:
     uid = u.get("id")
     if not isinstance(uid, str) or not _UUID.fullmatch(uid):
         return None  # never interpolated into a URL unless it is exactly a UUID
-    mapped = _kc_json(f"/users/{uid}/role-mappings/realm")
+    # EFFECTIVE roles, not direct ones (#529). `/role-mappings/realm` lists only
+    # the roles mapped onto the user itself; a role that reaches them through a
+    # group, or through a composite role, is absent from it - yet it is in their
+    # token and every gate honours it. An owner granted `admin` and `shell` through
+    # a group showed as holding neither. `/composite` is what Keycloak itself
+    # evaluates, and it needs nothing beyond the client's view-users.
+    mapped = _kc_json(f"/users/{uid}/role-mappings/realm/composite")
     realm_roles = sorted(str(r.get("name")) for r in mapped if isinstance(r, dict) and r.get("name")) \
         if isinstance(mapped, list) else []
     creds = _kc_json(f"/users/{uid}/credentials")

@@ -147,8 +147,9 @@ this box, so the verb does not exist:
   `kill` alongside `stop` and `restart` in one rule that cannot be split, so the
   proxy would pass it and **that tuple is the only thing that refuses it**. The
   proxy is a coarse grant; the guard is the fine one;
-- the `shell` role exists in the realm, is granted to nobody, and is referenced
-  by no router.
+- the `shell` role exists in the realm, is never granted by the installer, and
+  is referenced by no router - so holding it, should an owner grant it, opens
+  nothing yet ([Roles](roles.md#granting-and-revoking-shell)).
 
 Also out of scope, and staying there: `create`, `rm`, image pulls, volume and
 network management, anything under `/build`. Those are `just` recipes and a

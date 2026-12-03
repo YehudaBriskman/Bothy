@@ -159,7 +159,7 @@ def test_canaries() -> dict:
         # Keycloak's real canaries; the two that look at OTHER containers are
         # pointed at the stand-ins' names.
         "keycloak": [inject_keycloak(), canaries.kc_issuer(), canaries.kc_realm(), canaries.kc_init_ran(KCI),
-                     canaries.kc_admin_token(), canaries.oauth2_shell_denied(O2P)],
+                     canaries.kc_admin_token(), canaries.oauth2_unheld_denied(O2P)],
         "web": [canaries.body_matches("http://127.0.0.1:8080/", r"^web \d+\.\d+\.\d+$",
                                       "the body says `web <version>`")],
         "web2": [canaries.body_matches("http://127.0.0.1:8080/", r"^web2 \d+\.\d+\.\d+$",

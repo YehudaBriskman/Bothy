@@ -362,13 +362,23 @@ def kc_init_ran(container: str = "keycloak-init") -> Canary:
 # Keycloak's login form -> the callback (rewritten to this listener, since the
 # configured redirect URL goes through the edge) -> a session cookie. Then the
 # question the whole boundary rests on: a role the user holds is admitted (202),
-# `shell`, which nobody holds, is refused (403). Without a session both would be
-# 401, which proves nothing. The login comes from the checkout's .env
-# (DEV_LOGIN_USER / _PASSWORD - the seeded user keycloak-init maintains), on STDIN.
+# a group it does not hold is refused (403). Without a session both would be
+# 401, which proves nothing.
+#
+# The refused group is one NO realm defines (UNHELD), never `shell`. `shell` is
+# only ungranted by default: keycloak-init never grants it, but an owner may grant
+# it to their own account, and that account is usually the seeded login below - so
+# a probe that expected `shell` to be refused would fail every Keycloak and
+# oauth2-proxy update on such a box and roll it back (#529). oauth2-proxy keeps no
+# list of known groups, so an undefined group tests the same membership check.
+#
+# The login comes from the checkout's .env (DEV_LOGIN_USER / _PASSWORD - the
+# seeded user keycloak-init maintains), on STDIN.
 LOGIN = r'''
 import html, re, sys, urllib.error, urllib.parse, urllib.request
 from http.cookiejar import CookieJar
 user, _, pw = sys.stdin.read().partition("\n")
+UNHELD = "bothy-canary-no-such-group"
 pw = pw.rstrip("\n")
 base = "http://127.0.0.1:4180"
 class Stay(urllib.request.HTTPRedirectHandler):
@@ -396,16 +406,16 @@ if not m:
     sys.exit()
 st, url, body = go(html.unescape(m.group(1)), urllib.parse.urlencode({"username": user, "password": pw}).encode())
 codes = {}
-for g in ("viewer", "shell"):
+for g in ("viewer", UNHELD):
     try:
         codes[g] = op.open(base + "/oauth2/auth?allowed_groups=" + g, timeout=20).status
     except urllib.error.HTTPError as e:
         codes[g] = e.code
-print(f"CODES viewer={codes['viewer']} shell={codes['shell']} after {urllib.parse.urlsplit(url).path} ({st})")
+print(f"CODES viewer={codes['viewer']} unheld={codes[UNHELD]} after {urllib.parse.urlsplit(url).path} ({st})")
 '''
 
 
-def oauth2_shell_denied(container: str = "oauth2-proxy") -> Canary:
+def oauth2_unheld_denied(container: str = "oauth2-proxy") -> Canary:
     def check(ctx: Ctx) -> tuple[bool, str]:
         e = _env(ctx)
         user, pw = e.get("DEV_LOGIN_USER"), e.get("DEV_LOGIN_PASSWORD")
@@ -416,7 +426,7 @@ def oauth2_shell_denied(container: str = "oauth2-proxy") -> Canary:
         line = (out.strip().splitlines() or [""])[-1]
         if rc != 0 or not line:
             return False, f"the sign-in probe could not run: {tail(err or out, 160)}"
-        return line.startswith("CODES viewer=202 shell=403"), line[:200]
+        return line.startswith("CODES viewer=202 unheld=403"), line[:200]
     return Canary("oauth2-proxy: a signed-in user gets 202 for allowed_groups=viewer and 403 for "
                   "allowed_groups=shell", check)
 
@@ -573,7 +583,7 @@ CANARIES: dict[str, list[Canary]] = {
     "loki": [loki_ready(), loki_fresh(), loki_history()],
     "grafana": [grafana_health(), grafana_dashboards(), grafana_datasource("prometheus")],
     "keycloak": [kc_issuer(), kc_realm(), kc_init_ran("keycloak-init"), kc_admin_token(),
-                 oauth2_shell_denied("oauth2-proxy")],
+                 oauth2_unheld_denied("oauth2-proxy")],
 }
 
 

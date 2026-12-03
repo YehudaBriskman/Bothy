@@ -417,7 +417,7 @@ echo "── which roles a token carries, and who is an admin ────"
   --types vite/client --outDir "$OUT" >/dev/null)
 mv "$OUT/me.js" "$OUT/me-mod.mjs"
 cp "$HERE/roles.mjs" "$OUT/"
-node "$OUT/roles.mjs"
+node "$OUT/roles.mjs" "$WEB/src"
 
 echo
 echo "── the inbox's storage: the settings service, else this browser ──"

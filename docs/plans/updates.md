@@ -141,7 +141,7 @@ browser ── /-/api/updates/* (exact Path, sso-viewer | sso-operator) ──�
    | VictoriaMetrics | `up` returns series |
    | Loki | fresh lines in `query_range` |
    | Keycloak | the discovery document's `issuer` is unchanged, and `keycloak-init` re-ran |
-   | oauth2-proxy | `allowed_groups=shell` still answers 403 |
+   | oauth2-proxy | `allowed_groups=<a group no realm defines>` still answers 403 (not `shell`, which an owner may hold - #529) |
    | Traefik | router count, rule 3 probe, `bothy-web-fallback` present |
 
 7. **Roll back** automatically if verify fails:
@@ -327,7 +327,8 @@ result. So the class differs from the two before it in one rule: **the rollback 
   the discovery document's `issuer` equals pre-flight's; realm `devbox` exists; `keycloak-init` ran after Keycloak
   started and exited 0; `bothy-admin` (scripts/keycloak-admin-client.sh) gets a client-credentials token, its secret
   read from `apps/bothy-ops/secrets/` and sent on stdin; and a **real sign-in** through oauth2-proxy (the seeded
-  `DEV_LOGIN_USER`) gets 202 for `allowed_groups=viewer` and 403 for `allowed_groups=shell` - without a session both
+  `DEV_LOGIN_USER`) gets 202 for `allowed_groups=viewer` and 403 for a group no realm defines (it was `shell` until
+  #529; an owner may grant `shell` to the seeded account) - without a session both
   would be 401, which proves nothing.
 - **What the plan says.** Keycloak: logins unavailable for about 1-2 minutes, every gated route fails closed meanwhile,
   and nobody is signed out - Keycloak 26 persists user sessions in its database by default (verified in the 26.0.0

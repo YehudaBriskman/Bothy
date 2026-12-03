@@ -7,13 +7,17 @@ requirement lives in the Traefik middleware. If it is NOT enforced, every role
 needs its own oauth2-proxy container and its own cookie, which is a much worse
 design - so it must be established before anything is built on top of it.
 
-The test is falsifiable by construction: user `devssh` holds viewer/editor/operator
-but deliberately NOT `shell`. So:
+The test is falsifiable by construction: the seeded user holds `editor`, and the
+control is a realm role the session does NOT hold - read from the session's own
+/oauth2/userinfo, never assumed. (It was `shell` until #529: `shell` is only
+ungranted by default, an owner may grant it to themselves, and then this probe
+called a working gate broken.) If the session holds every realm role, the control
+is a group no realm defines, which no grant can ever make pass. So:
 
-    allowed_groups=editor  MUST pass    (they have it)
-    allowed_groups=shell   MUST be denied (they do not)
+    allowed_groups=editor     MUST pass      (they have it)
+    allowed_groups=<unheld>   MUST be denied (they do not)
 
-If BOTH pass, the parameter is being ignored and a shell-gated route would be
+If BOTH pass, the parameter is being ignored and a role-gated route would be
 wide open to any logged-in user. That is the failure this script exists to catch.
 
 TWO HALVES, and the second was added with /delete. Proving the gate works is not
@@ -59,7 +63,12 @@ if not any(c.name.startswith("_oauth2_proxy") for c in s.cookies):
 print(f"  logged in as {USER}")
 print(f"  session cookie: {[c.name for c in s.cookies if c.name.startswith('_oauth2_proxy')]}")
 
-# 4. The actual question.
+# 4. The actual question. The control is a role this session provably lacks.
+REALM_ROLES = ("shell", "admin", "operator", "editor", "viewer")
+held_groups = s.get(f"{BASE}/oauth2/userinfo", timeout=10).json().get("groups") or []
+UNHELD = next((g for g in REALM_ROLES if g not in held_groups), "bothy-probe-no-such-group")
+print(f"  control (a group this session does not hold): {UNHELD}")
+
 def probe(label, params):
     rr = s.get(f"{BASE}/oauth2/auth", params=params, allow_redirects=False, timeout=10)
     return rr.status_code, label
@@ -69,7 +78,7 @@ cases = [
     ("allowed_groups=viewer",   {"allowed_groups": "viewer"}),
     ("allowed_groups=editor",   {"allowed_groups": "editor"}),
     ("allowed_groups=operator", {"allowed_groups": "operator"}),
-    ("allowed_groups=shell",    {"allowed_groups": "shell"}),      # user does NOT have this
+    ("allowed_groups=<unheld>", {"allowed_groups": UNHELD}),       # user does NOT have this
     ("allowed_groups=nonsense", {"allowed_groups": "no-such-role"}),
 ]
 
@@ -81,7 +90,7 @@ for label, params in cases:
     print(f"  {code}   {label}")
 
 held = results["allowed_groups=editor"]
-not_held = results["allowed_groups=shell"]
+not_held = results["allowed_groups=<unheld>"]
 bogus = results["allowed_groups=nonsense"]
 
 print()
@@ -96,7 +105,7 @@ elif held == 202 and not_held == 202:
     print("           Fall back to one oauth2-proxy instance per role.")
     rc = 1
 else:
-    print(f"  VERDICT: unexpected. editor={held} shell={not_held} bogus={bogus}")
+    print(f"  VERDICT: unexpected. editor={held} {UNHELD}={not_held} bogus={bogus}")
     rc = 2
 
 # ── 5. and WHICH gate each route is actually wired to ───────────────────────

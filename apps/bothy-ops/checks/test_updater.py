@@ -678,6 +678,26 @@ finally:
         if v is not None:
             os.environ[k] = v
 
+print("── CANARY: the oauth2-proxy refusal probe holds on any box (#529) ─")
+# The Keycloak/oauth2-proxy canary signs in as the seeded user and needs one group
+# that session is REFUSED. It used `shell`, which the installer never grants - but
+# an owner may grant it to themselves, the seeded login is usually the owner, and
+# then every Keycloak and oauth2-proxy update failed its canary and rolled back.
+# The refused group must be one no realm role can ever be.
+import re  # noqa: E402
+from updater import canaries  # noqa: E402
+with open(os.path.join(os.path.dirname(os.path.dirname(SVC)), "auth", "realm-devbox.json")) as fh:
+    realm_roles = {r["name"] for r in json.load(fh).get("roles", {}).get("realm", [])}
+ok({"viewer", "shell"} <= realm_roles, f"the realm's roles were read: {sorted(realm_roles)}")
+m = re.search(r'^UNHELD = "([^"]+)"$', canaries.LOGIN, re.M)
+ok(bool(m), "the sign-in probe names its refused group")
+ok(bool(m) and m.group(1) not in realm_roles, f"and it is no realm role, so no grant can make it pass: {m and m.group(1)}")
+probed = re.search(r"^for g in \((.*)\):$", canaries.LOGIN, re.M)
+ok(bool(probed) and set(re.findall(r'"([^"]+)"', probed.group(1))) & realm_roles == {"viewer"},
+   f"the only realm role it probes is viewer, which keycloak-init always grants: {probed and probed.group(1)}")
+src = open(canaries.__file__).read()
+ok('"CODES viewer=202 unheld=403"' in src and "shell=403" not in src, "the pass condition expects no role to be refused")
+
 shutil.rmtree(TMP, ignore_errors=True)
 print()
 if fails:

@@ -37,7 +37,9 @@
 #
 # Verified before this file was written, with a role the user does NOT hold:
 #   allowed_groups=editor -> 202   (devssh has it)
-#   allowed_groups=shell  -> 403   (nobody has it)
+#   allowed_groups=shell  -> 403   (they did not hold it then; it is only
+#                                    ungranted by default, so the probe now
+#                                    picks a role the session lacks - #529)
 #   allowed_groups=<junk> -> 403   (fails closed)
 # So the role requirement lives here, in the middleware, and one oauth2-proxy
 # gates every future tier. `operator` and `shell` routes will differ from these

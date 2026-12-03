@@ -469,12 +469,12 @@ services:
         if [ "$$(/opt/keycloak/bin/kcadm.sh get roles/admin -r devbox --fields composite --format csv --noquotes)" = "false" ]; then
           /opt/keycloak/bin/kcadm.sh add-roles -r devbox --uusername "$$WHO" \
             --rolename viewer --rolename editor --rolename operator --rolename admin
-          echo "devbox realm: $$WHO holds viewer, editor, operator, admin (never shell)"
+          echo "devbox realm: $$WHO holds viewer, editor, operator, admin (shell is not granted here)"
         else
           /opt/keycloak/bin/kcadm.sh add-roles -r devbox --uusername "$$WHO" \
             --rolename viewer --rolename editor --rolename operator
           echo "devbox realm: REFUSED to grant admin - the admin role is COMPOSITE in Keycloak, and roles here must be flat. Remove its composites (Realm roles > admin), then run just up-auth again." >&2
-          echo "devbox realm: $$WHO holds viewer, editor, operator (admin withheld, never shell)"
+          echo "devbox realm: $$WHO holds viewer, editor, operator (admin withheld; shell is not granted here)"
         fi
     deploy:
       resources:

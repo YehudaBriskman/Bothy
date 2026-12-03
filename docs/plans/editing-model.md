@@ -196,7 +196,7 @@ the safety net. The form path must send the same `baseMtime` and get the same
 
 **The terminal is outside all of this**, and that has to be said out loud rather
 than discovered: it bypasses the allowlist, the validation and the conflict
-check. It is `shell`-role work - the role deliberately granted to nobody today -
+check. It is `shell`-role work - the role the installer deliberately never grants -
 and it should stay the most privileged thing on the box.
 
 ---
@@ -229,7 +229,7 @@ The roles exist and are already enforced on the file tier: `viewer`, `editor`,
 | see a settings page, see current values | `viewer` |
 | change a class A or class B field | `editor` |
 | apply - recreate, restart, run a declared start command | `operator` |
-| terminal | `shell` (nobody) |
+| terminal | `shell` (never granted by the installer) |
 
 Attribution is already wired: `X-Auth-Request-Email` reaches the service and
 lands in the audit log. Every form write should carry the same line, so "who

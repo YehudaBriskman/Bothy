@@ -81,8 +81,8 @@ function RoleCells({ u }: { u: AdminUser }) {
     <>
       {ROLES.map((r) => {
         const held = u.roles.includes(r);
-        const nobody = r === 'shell' && !held;
-        const Mark = held ? CircleCheck : nobody ? Ban : Circle;
+        const offByDefault = r === 'shell' && !held;
+        const Mark = held ? CircleCheck : offByDefault ? Ban : Circle;
         return (
           <td key={r} className="set-role-cell" data-label={r} data-held={held ? 'yes' : 'no'}>
             <Icon icon={Mark} size="md" />
