@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from . import audit as _audit
-from . import auditlog, crypto, fscheck, keyfile, names, schema
+from . import auditlog, crypto, envkeys, fscheck, keyfile, names, schema
 from .errors import (
     ClassificationError, CorruptDatabaseError, DecryptError, DowngradeError,
     ImportRefused, KeyFileError, KeyMissingError, LimitExceeded, NotFound, RestoreError,
@@ -596,6 +596,8 @@ class Store:
         """Write a NON-secret. Refused if the registry says the key is a secret."""
         module, key, actor, surface, request_id = (names.module(module), names.key(key), names.actor(actor),
                                                    names.surface(surface), names.request_id(request_id))
+        if module == envkeys.MODULE:  # rendered as KEY='value' (render.py): refuse what cannot be
+            envkeys.check_value(value, secret=False)
         try:
             vj = json.dumps(value, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
         except (TypeError, ValueError):
@@ -636,6 +638,8 @@ class Store:
         module, key, actor, surface, request_id = (names.module(module), names.key(key), names.actor(actor),
                                                    names.surface(surface), names.request_id(request_id))
         raw = self._encode_secret(value)
+        if module == envkeys.MODULE:
+            envkeys.check_value(value, secret=True)
         with self._tx() as c:
             if not self._classification(c, module, key):
                 raise ClassificationError(f"{module}.{key} is not a secret; storing it as one is refused")
@@ -934,11 +938,15 @@ class Store:
             try:
                 module = names.module(m["module"])
                 for k, v in m["settings"].items():
+                    if module == envkeys.MODULE:
+                        envkeys.check_value(v, secret=False)
                     vj = json.dumps(v, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
                     if len(vj.encode()) > names.MAX_VALUE_BYTES:
                         raise bad("a value is too large")
                     out.append((module, names.key(k), False, vj))
                 for k, v in m["secrets"].items():
+                    if module == envkeys.MODULE:
+                        envkeys.check_value(v, secret=True)
                     out.append((module, names.key(k), True, self._encode_secret(v)))
             except (ValidationError, TypeError, ValueError):
                 raise bad("an invalid module, key or value") from None

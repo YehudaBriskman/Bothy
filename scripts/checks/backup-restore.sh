@@ -13,7 +13,9 @@
 #   4. BOTHY_BACKUP_MIRROR: small sets are copied, checksummed, the same
 #      retention applies, and a corrupting copier / a git work tree is refused;
 #   5. the doctor's verdict function: unset and same-device are NOT ok, a
-#      different device is.
+#      different device is;
+#   6. the settings store's run/ (rendered.env holds decrypted secrets) is in
+#      no backup set and no mirror.
 #
 # Needs bash, tar, python3, git (only to make a fake .git dir it never runs).
 set -uo pipefail
@@ -53,6 +55,12 @@ printf '{}\n' > "$STATE/bothy/config-trash/c.json"
 chmod 700 "$STATE/bothy/tokens"
 chmod 600 "$STATE/bothy/tokens/"*
 chmod 644 "$STATE/bothy/trash/x/file.md"
+# The settings service's rendered .env: plaintext secrets, never in a backup.
+RENDER_CANARY=rendered-canary-4b1e9d07
+mkdir -p "$STATE/bothy/settings/run"; chmod 700 "$STATE/bothy/settings/run"
+printf "# GENERATED\nGRAFANA_PASSWORD='%s'\n" "$RENDER_CANARY" > "$STATE/bothy/settings/run/rendered.env"
+cp "$STATE/bothy/settings/run/rendered.env" "$STATE/bothy/settings/run/rendered.env.prev"
+chmod 600 "$STATE/bothy/settings/run/"*
 
 NOTES=$T/notes; mkdir -p "$NOTES"; printf 'n\n' > "$NOTES/a.md"
 
@@ -188,6 +196,17 @@ s=$(bk_mirror_status "$T/repo/m" "$T/bk1");   [ "$s" = in-git ]      && ok "insi
 # A second device cannot be conjured in CI, so ask the function with a stub dev.
 bk_dev() { case "$1" in "$T"/farmirror*) echo 99999 ;; *) echo 1 ;; esac; }
 s=$(bk_mirror_status "$T/farmirror" "$T/bk1"); [ "$s" = ok ]         && ok "a different device -> ok (green)"     || bad "a different device -> ok (green)" "$s"
+
+# ── 6. settings/run/ is in no backup ─────────────────────────────────────────
+leak=""
+for a in "$T"/bk*/state/*.tar.gz "$MIR"/state/*.tar.gz; do
+  [ -f "$a" ] || continue
+  tar -tzf "$a" | grep -q 'settings' && leak="$leak $a(member)"
+  tar -xzOf "$a" 2>/dev/null | grep -q "$RENDER_CANARY" && leak="$leak $a(content)"
+done
+grep -rqs "$RENDER_CANARY" "$T"/bk* "$MIR" && leak="$leak (a plain file)"
+[ -z "$leak" ] && ok "settings/run/rendered.env is in no backup set and no mirror" \
+  || bad "settings/run/rendered.env is in no backup set and no mirror" "$leak"
 
 echo
 echo "$pass passed, $fail failed"

@@ -24,6 +24,9 @@
 #                    category, locked by default, the host-only two never over HTTP.
 #   test_socket      the host-only unix socket (record s9.3) and hostclient.py: round
 #                    trip, no secret, a foreign peer uid refused, modes, stale socket.
+#   test_env         module env (#318): FIELDS == .env.example, NEVER_HTTP and lock
+#                    gating on every write route, value charset, rendered.env bytes,
+#                    modes, .prev and atomicity, secrets only in rendered.env.
 #
 # Dependency: `cryptography`, pinned with hashes in requirements.txt. The system
 # python3 does not have it and should not (it is this library's dependency, not the
@@ -94,6 +97,7 @@ want test_logging    && run_one "logging: the audit line reaches stdout with no 
 want test_server     && run_one "server: no route returns a secret; writes refused by version, registry and CSRF" test_server
 want test_locks      && run_one "locks: one switch per category, locked by default, host-only never over HTTP" test_locks
 want test_socket     && run_one "socket: the host-only read path, its peer uid check, and the stdlib host client" test_socket
+want test_env        && run_one "env: .env keys in the store, gated by NEVER_HTTP and locks, rendered to run/rendered.env" test_env
 
 if [ -n "$ONLY" ] && [ ! -f "checks/$ONLY.py" ]; then
   echo "unknown test: $ONLY" >&2

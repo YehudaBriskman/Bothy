@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bothy-settings - the settings and secrets store, as a service (record s5).
 
-    GET  /settings/modules           viewer    registered NON-secret fields, with values
+    GET  /settings/modules           viewer    registered NON-secret fields, with values; the last env render
     GET  /settings/secrets           viewer    secret fields: set, version, who, when, fingerprint
     PUT  /settings/value             operator  write a non-secret            {module,key,value,if_version?}
     PUT  /settings/secret            operator  replace a secret              {module,key,value,if_version?}
@@ -22,10 +22,11 @@ reachability IS authorisation - the opsnet / filesnet precedent.
 What this process will never do, and the reason each is a property of the code
 rather than of a setting:
 
-  * **Return a secret.** There is no route that calls a decrypt function. The
-    library's one decrypt path, Store.reveal_for_projection, is for the renderer
-    (#318) and is not imported here. checks/test_server.py puts a secret, calls
-    every GET route, and searches every byte of every answer for it (record s16.7).
+  * **Return a secret.** No route calls a decrypt function. The library's one
+    decrypt path, Store.reveal_for_projection, is reached only by the renderer
+    (bothy_settings/render.py), which writes run/rendered.env and returns a Status
+    that holds no value. checks/test_server.py and checks/test_env.py put secrets,
+    call every route, and search every byte of every answer for them (record s16.7).
   * **Write a key nobody registered.** The store refuses a put to a key that is not
     in its fields registry, so with nothing registered every write is a 400. That
     is why shipping this service changes nothing on a live box: the first keys are
@@ -40,6 +41,13 @@ edge's settings-deidentify strips from the client before forwardAuth sets it. A
 user named in the body is ignored, and no header at all is a 401 - never the
 "unknown" that Handler.actor() falls back to, which would make one shared
 document for everybody the edge forgot to identify. They write no audit row.
+
+Module `env` (the stack's .env keys, envkeys.py, #318) has three more refusals on
+the four write routes: a key in envkeys.NEVER_HTTP is a 403 whatever any lock says;
+a non-secret is a 403 unless the env lock `env-indirection` is explicitly unlocked,
+and a secret unless `secret` is. After every successful write to it, run/rendered.env
+is rendered again under the same lock; GET /settings/modules carries the last
+render's outcome as `render` (ok, error, rendered_at, skipped keys - never a value).
 
 Every write MUST carry `if_version` (0 = must not exist yet, n = must still be n);
 without one it is a 400, and a stale one is a 409, so two people saving the same field lose exactly one save,
@@ -71,9 +79,11 @@ except ImportError:  # a checkout: apps/bothy-common is the package's parent
 from bothy_common.http import JsonHandler, Refused, serve  # noqa: E402
 
 from bothy_settings import Store  # noqa: E402
+from bothy_settings import envkeys  # noqa: E402
 from bothy_settings import errors as E  # noqa: E402
 from bothy_settings import locks  # noqa: E402
 from bothy_settings import names  # noqa: E402
+from bothy_settings import render as _render  # noqa: E402
 from bothy_settings.auditlog import configure_audit_logging  # noqa: E402
 
 import sockserve  # noqa: E402  (record s9.3, the host-only read path; see main())
@@ -88,6 +98,33 @@ MAX_INBOX_BODY = names.MAX_USER_STATE_BYTES + 1024
 
 _store: Store | None = None
 _lock = threading.Lock()
+# Where run/rendered.env goes (main() sets it). None: nothing is rendered.
+_state_dir: str | None = None
+_render_status: _render.Status | None = None
+
+
+def render_env(s: Store, surface: str) -> None:
+    """Re-render module env. Called with _lock held; never raises (render.render)."""
+    global _render_status
+    if _state_dir is not None:
+        _render_status = _render.render(s, _state_dir, surface=surface)
+
+
+def _env_gate(s: Store, module: str, key: str) -> None:
+    """The web's extra refusals for module env. Fails closed: a key FIELDS does not
+    know, a lock that cannot be read, a lock in any state but an explicit unlock."""
+    if module != envkeys.MODULE:
+        return
+    if key in envkeys.NEVER_HTTP:
+        raise Refused("this .env key is set on the host only (bootstrap, a path, or the sign-in); "
+                      "it is never written from a browser", status=403)
+    secret = envkeys.FIELDS.get(key)
+    if secret is None:
+        raise Refused("not a known .env key", status=403)
+    category = "secret" if secret else "env-indirection"
+    if not locks.is_unlocked(s, "env", category):
+        raise Refused(f"locked: '{locks.find('env', category).label}' is locked in Settings > Locks",
+                      status=403)
 
 
 def _meta_doc(m, *, with_value: bool) -> dict:
@@ -198,7 +235,11 @@ class Handler(JsonHandler):
                 for m in s.list_meta():
                     if not m.is_secret:
                         out.setdefault(m.module, []).append(_meta_doc(m, with_value=True))
-                return {"modules": out}
+                st = _render_status
+                return {"modules": out,
+                        "render": None if st is None else {"ok": st.ok, "error": st.error,
+                                                           "rendered_at": st.rendered_at,
+                                                           "skipped": list(st.skipped)}}
             return self._run(modules, "GET")
         if route == "/settings/secrets":
             def secrets(s: Store, _req: None) -> dict:
@@ -257,12 +298,15 @@ class Handler(JsonHandler):
             module, key, ver = self._target(body)
             if "value" not in body:
                 raise Refused("value is required", status=400)
+            _env_gate(s, module, key)
             if route == "/settings/value":
                 m = s.put_value(module, key, body["value"], actor=self.actor(), surface=SURFACE,
                                 if_version=ver)
             else:
                 m = s.put_secret(module, key, body["value"], actor=self.actor(), surface=SURFACE,
                                  if_version=ver)
+            if module == envkeys.MODULE:
+                render_env(s, SURFACE)
             return {"field": _meta_doc(m, with_value=route == "/settings/value")}
         return self._run(put, "PUT")
 
@@ -271,13 +315,19 @@ class Handler(JsonHandler):
         if route == "/settings/secret/generate":
             def generate(s: Store, body: dict) -> dict:
                 module, key, ver = self._target(body)
+                _env_gate(s, module, key)
                 m = s.generate_secret(module, key, actor=self.actor(), surface=SURFACE, if_version=ver)
+                if module == envkeys.MODULE:
+                    render_env(s, SURFACE)
                 return {"field": _meta_doc(m, with_value=False)}
             return self._run(generate, "POST")
         if route == "/settings/secret/delete":
             def delete(s: Store, body: dict) -> dict:
                 module, key, ver = self._target(body)
+                _env_gate(s, module, key)
                 s.delete(module, key, actor=self.actor(), surface=SURFACE, if_version=ver)
+                if module == envkeys.MODULE:
+                    render_env(s, SURFACE)
                 return {"deleted": {"module": module, "key": key}}
             return self._run(delete, "POST")
         return self._send(404, {"error": "no such endpoint"})
@@ -303,15 +353,22 @@ _internal: "sockserve.Running | None" = None
 
 
 def main() -> None:
-    global _store, _internal
+    global _store, _internal, _state_dir
     configure_audit_logging()
     _store = open_store()
     with _lock:
         locks.register(_store)
+        envkeys.register(_store)
     # Each side starts without the other: start() never raises (a socket that cannot
     # start is logged, and the guard finding no socket fails closed), and an HTTP
     # side that cannot bind keeps the socket serving rather than taking it down.
-    _internal = sockserve.start(os.environ.get("SETTINGS_STATE_DIR", "/state"), lambda: _store, _lock)
+    state = os.environ.get("SETTINGS_STATE_DIR", "/state")
+    _internal = sockserve.start(state, lambda: _store, _lock)
+    # After the socket: sockserve.prepare is what makes run/ 0700 and owned by us.
+    # A failed render is logged and shown on /settings/modules; it does not stop the service.
+    _state_dir = state
+    with _lock:
+        render_env(_store, "bootstrap")
     try:
         serve(PORT, Handler, f"bothy-settings on :{PORT} (key {_store.key_id})")
     except OSError as e:
