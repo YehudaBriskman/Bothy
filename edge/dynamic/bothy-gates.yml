@@ -35,7 +35,9 @@
 # gate shipped:
 #
 #   allowed_groups=editor -> 202   (devssh has it)
-#   allowed_groups=shell  -> 403   (nobody has it)
+#   allowed_groups=shell  -> 403   (they did not hold it then; it is only
+#                                    ungranted by default, so the probe now
+#                                    picks a role the session lacks - #529)
 #   allowed_groups=<junk> -> 403   (fails closed)
 #
 # So a realm that never created `operator` refuses every operator route rather

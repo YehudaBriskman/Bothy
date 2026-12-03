@@ -707,7 +707,7 @@ const PLANS: Record<string, Plan> = {
     verify: ['keycloak runs the pulled image and is healthy', "Keycloak: the discovery document's issuer is unchanged (realm devbox)",
       'Keycloak: realm devbox exists and publishes its key', 'Keycloak: keycloak-init ran after it and exited 0',
       'Keycloak: the admin token endpoint issues bothy-admin a token (client credentials)',
-      'oauth2-proxy: a signed-in user gets 202 for allowed_groups=viewer and 403 for allowed_groups=shell'],
+      'oauth2-proxy: a signed-in user gets 202 for allowed_groups=viewer and 403 for a group no realm defines'],
     rollback: 'ONE-WAY: on any failure after the pull, the pre-update snapshot is restored FIRST - always, because the new version may already have migrated the data and the old one cannot read it - with the new container stopped. Then the previous image goes back on every pin line (left uncommitted) and the recipe runs again, and the old image must pass the same canaries. Anything written between the snapshot and the rollback is lost.',
   },
   bothy: {

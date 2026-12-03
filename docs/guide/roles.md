@@ -22,12 +22,15 @@ behind SSO".**
 | `editor` | write and delete a file through BothyBox Files, and patch a declared field through a Settings form |
 | `operator` | restart, stop and start a container; **change a cluster workload** - the 29 actions in `apps/bothy-ops/catalog.toml`, including scale, rollback, set-image, delete a pod or job and patch a ConfigMap key; request or pause an update; and read the admin tier (audit log, backups, credentials, users) |
 | `admin` | nothing yet. It is defined, seeded to the box owner, and its gate `sso-admin` is referenced by no router. It will gate the **lock policy for config editing** - see [The `admin` role](#the-admin-role) |
-| `shell` | nothing. It is defined, granted to nobody, and referenced by no router |
+| `shell` | nothing yet. It is defined, **never granted by the installer**, and referenced by no router (until #90). Whether anyone holds it on a given box is decided in Keycloak - see [Granting and revoking `shell`](#granting-and-revoking-shell) |
 
-The Settings page renders `shell` as **"Granted to nobody"** rather than as an
-ordinary "Not held", because it is not an absence you can fix by asking. It is
-written as a condition rather than a constant, so if it is ever granted the page
-will say so rather than keep insisting.
+When your account does not hold `shell`, the Settings page renders it as **"Not
+held · off by default"** rather than a plain "Not held", because it is not an
+absence the installer will ever fill. It says nothing about *other* accounts: the
+page reads your token, and a token cannot say who else holds a role. Held is
+checked first, so an account that has been granted `shell` sees **Held**. The
+Users page reads every account's *effective* roles from Keycloak - granted
+directly, through a group, or through a composite - so it shows who holds it.
 
 ## Where each role is enforced
 
@@ -118,13 +121,17 @@ all**. Only the role-scoped variants are in use.
 Against a role the user does **not** hold:
 
 ```
-allowed_groups=editor  -> 202   (they have it)
-allowed_groups=shell   -> 403   (nobody has it)
-allowed_groups=<junk>  -> 403   (fails closed)
+allowed_groups=editor     -> 202   (they have it)
+allowed_groups=<unheld>   -> 403   (a realm role this session lacks)
+allowed_groups=<junk>     -> 403   (fails closed)
 ```
 
 `just files-check` re-runs that probe, so the property is tested rather than
-assumed. The third line is the one that matters most: because oauth2-proxy fails
+assumed. The second line's role is read from the session's own
+`/oauth2/userinfo`, never assumed: it used to be `shell`, which is only
+ungranted *by default*, so the probe called a working gate broken on a box whose
+owner had granted it to themselves (#529). The updater's Keycloak and
+oauth2-proxy canary refuses a group no realm defines, for the same reason. The third line is the one that matters most: because oauth2-proxy fails
 closed on a group nobody holds, a tier can ship **before** its role exists in
 the realm and refuse everybody rather than admit everybody. That is the safe
 direction to be wrong in, and it is how the control tier was released.
@@ -164,6 +171,34 @@ To grant or revoke by hand, use the admin console at
 with `DEV_LOGIN_PASSWORD`. Remember that the next `just up-auth` re-grants the
 four seeded roles. (`KEYCLOAK_ADMIN_USER` is a user of Keycloak's own `master`
 realm; it has nothing to do with the `admin` role in `devbox`.)
+
+## Granting and revoking `shell`
+
+The installer never grants `shell`, and `just up-auth` never revokes it: the
+seeding step only *adds* roles. So once an owner grants it, it stays until they
+take it away. Today holding it opens nothing - no router asks for it until the
+shell feature (#90) lands - but grant it as if it already did.
+
+From the box, with the same admin login as above (`KEYCLOAK_ADMIN_USER`, default
+`admin`, and `DEV_LOGIN_PASSWORD`), replacing `owner@example.test` with the
+account's username:
+
+```
+docker exec -it keycloak /opt/keycloak/bin/kcadm.sh config credentials \
+  --server http://localhost:8080 --realm master --user admin
+docker exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r devbox \
+  --uusername owner@example.test --rolename shell      # grant
+docker exec keycloak /opt/keycloak/bin/kcadm.sh remove-roles -r devbox \
+  --uusername owner@example.test --rolename shell      # revoke
+docker exec keycloak /opt/keycloak/bin/kcadm.sh get-roles -r devbox \
+  --uusername owner@example.test --effective           # check: direct, group and composite
+```
+
+`config credentials` prompts for the password rather than taking it on the
+command line. The same grant can be made in the admin console (Users > the
+account > Role mapping), or through a group that carries the role - the Users
+page counts all three. The account picks it up at its next sign-in; a token
+already issued keeps the roles it was issued with.
 
 ## The `admin` role
 
@@ -217,7 +252,7 @@ just up-auth
 ```
 
 and look for `devbox realm: role admin created` (first run) or `role admin
-already exists`, then `holds viewer, editor, operator, admin (never shell)` in
+already exists`, then `holds viewer, editor, operator, admin (shell is not granted here)` in
 `docker logs keycloak-init`. Sign out and back in - the role arrives with the
 next token, not the current session.
 

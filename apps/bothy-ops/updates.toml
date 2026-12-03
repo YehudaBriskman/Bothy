@@ -263,7 +263,7 @@ changelog = "https://github.com/keycloak/keycloak/releases/tag/{version}"
 channel = "manual"
 one_way = true
 one_way_why = "Keycloak migrates its database on first start; the only way back is the pre-update pg_dump of the keycloak database."
-verify = ["the discovery document's issuer is unchanged", "realm devbox exists", "keycloak-init re-ran and exited 0", "bothy-admin gets a client-credentials token", "oauth2-proxy: a signed-in user gets 202 for viewer and 403 for allowed_groups=shell"]
+verify = ["the discovery document's issuer is unchanged", "realm devbox exists", "keycloak-init re-ran and exited 0", "bothy-admin gets a client-credentials token", "oauth2-proxy: a signed-in user gets 202 for viewer and 403 for a group no realm defines"]
 
 [components.oauth2-proxy]
 title = "oauth2-proxy"
@@ -275,7 +275,7 @@ dependants = ["every gated route"]
 changelog = "https://github.com/oauth2-proxy/oauth2-proxy/releases/tag/v{version}"
 channel = "manual"
 one_way = false
-verify = ["allowed_groups=viewer answers 202 for a session holding it", "allowed_groups=shell answers 403", "allowed_groups=<junk> answers 403 (fails closed)"]
+verify = ["allowed_groups=viewer answers 202 for a session holding it", "allowed_groups=<junk> answers 403 (fails closed)"]
 
 [components.oauth2-proxy-headlamp]
 title = "oauth2-proxy (Headlamp)"

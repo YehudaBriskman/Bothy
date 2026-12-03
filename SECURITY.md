@@ -206,7 +206,9 @@ would have errored another tier's routers. The auth stack also owns `oauth2-endp
 callback are reachable at all - oauth2-proxy publishes no host port.
 
 Verified with a role the user does **not** hold: `allowed_groups=editor` → 202,
-`allowed_groups=shell` → 403, `allowed_groups=<junk>` → 403. It fails closed, and
+`allowed_groups=<a realm role the session lacks>` → 403 (`shell`, when that was
+written - but an owner may grant it, so the probe now reads which one, #529),
+`allowed_groups=<junk>` → 403. It fails closed, and
 `just files-check` re-runs that probe.
 
 **Why it is being rolled out one router at a time, not all at once.** Attaching
@@ -1243,25 +1245,27 @@ And the `shell` role, which is the thing #90 would spend:
 - it exists in the realm, non-composite, described as *"HIGH PRIVILEGE:
   arbitrary terminal. Keep composite=false and never nest it in another role"* -
   `auth/realm-devbox.json:37-39`;
-- the interface says the same: *"An arbitrary terminal. Granted to nobody, on
-  purpose."* (`apps/bothy-web/web/src/lib/me.ts:29`), rendered as **Granted to
-  nobody** rather than as an ordinary "Not held"
-  (`apps/bothy-web/web/src/pages/Settings.tsx:260`);
-- it is granted to nobody. The seeding step grants `viewer editor operator` and
+- the interface says it is *"Never granted by the installer, and gates nothing
+  yet. Who holds it is decided in Keycloak."* (`apps/bothy-web/web/src/lib/me.ts`),
+  and renders an unheld `shell` as **Not held · off by default** - it used to say
+  "Granted to nobody", which a page reading one token cannot know (#529);
+- the installer never grants it. The seeding step grants `viewer editor operator` and
   says why it stops there - *"`shell` is DELIBERATELY NOT GRANTED"*,
   `auth/compose.yml:428-434`;
 - **no router references it.** There are three `allowed_groups=` values in
   `edge/dynamic/`, all in `bothy-gates.yml`, and none is `shell`: `viewer`
   (`:60`), `editor` (`:70`) and `operator` (`:81`). The only occurrences of the
   word in that directory are two comments using it as the negative control of an
-  authorisation probe - `allowed_groups=shell -> 403 (nobody has it)`
-  (`bothy-files.yml:40`, `bothy-gates.yml:37`) - which
-  `apps/bothy-files/checks/authz_probe.py:84` re-runs against the live edge.
+  authorisation probe - `allowed_groups=shell -> 403` (`bothy-files.yml`,
+  `bothy-gates.yml`). `apps/bothy-files/checks/authz_probe.py` re-runs that probe
+  against the live edge, now with whichever realm role the session lacks (#529).
 
-So the role is a **name with no route and no holder**, and that is exactly what
-makes it a safe thing to gate a new route on: oauth2-proxy fails closed on a
-group nobody holds, so a route carrying `allowed_groups=shell` refuses everybody
-until somebody grants it on purpose. It fails in the safe direction while the
+So the role is a **name with no route and, by default, no holder**, and that is
+exactly what makes it a safe thing to gate a new route on: oauth2-proxy fails
+closed on a group nobody holds, so on a fresh install a route carrying
+`allowed_groups=shell` refuses everybody until somebody grants it on purpose. An
+owner who has already granted it to themselves (`just up-auth` keeps it - it only
+adds roles) should know that such a route opens for them the day it ships. It fails in the safe direction while the
 feature is half-built.
 
 One consequence to know before the code PR: **the realm import is first-boot

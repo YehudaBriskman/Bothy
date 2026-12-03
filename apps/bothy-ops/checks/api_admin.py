@@ -72,7 +72,21 @@ def ok(cond: bool, label: str) -> None:
 # ── the stand-in Keycloak ───────────────────────────────────────────────────
 U1 = "11111111-2222-3333-4444-555555555555"
 U2 = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+U3 = "99999999-8888-7777-6666-555555555555"
 HASH_SENTINEL = "HASHSENTINEL$2a$10$notarealhash"
+# (direct, effective) realm roles per user. admin is listed BEFORE operator on
+# purpose: the split must come back in ladder order, not in the order Keycloak
+# happened to answer. U3 is an owner who holds admin and shell ONLY through a
+# group (#529) - its direct mappings are Keycloak's default composite and nothing
+# else, and the composite expands into Keycloak's own two.
+ROLE_MAPS = {
+    U1: (["viewer", "editor", "admin", "operator", "default-roles-devbox"],
+         ["viewer", "editor", "admin", "operator", "default-roles-devbox"]),
+    U2: (["viewer"], ["viewer"]),
+    U3: (["default-roles-devbox"],
+         ["default-roles-devbox", "offline_access", "uma_authorization",
+          "shell", "admin", "operator", "editor", "viewer"]),
+}
 SEEN: list[tuple[str, str, str]] = []   # (method, path, body)
 MODE = {"token": 200, "users": 200}
 
@@ -114,15 +128,18 @@ class FakeKC(BaseHTTPRequestHandler):
                  "attributes": {"secretish": [HASH_SENTINEL]}, "access": {"manage": True}},
                 {"id": U2, "username": "viewer-only", "enabled": False, "emailVerified": False,
                  "createdTimestamp": 1_756_000_000_000, "requiredActions": ["UPDATE_PASSWORD"]},
+                {"id": U3, "username": "owner", "email": "owner@example.test", "enabled": True,
+                 "emailVerified": True, "createdTimestamp": 1_757_000_000_000, "requiredActions": []},
                 {"id": "../../clients", "username": "traversal"},
             ])
-        if p == f"/admin/realms/devbox/users/{U1}/role-mappings/realm":
-            # admin is listed BEFORE operator on purpose: the split must come back
-            # in ladder order, not in the order Keycloak happened to answer.
-            return self._json(200, [{"name": "viewer"}, {"name": "editor"}, {"name": "admin"},
-                                    {"name": "operator"}, {"name": "default-roles-devbox"}])
-        if p == f"/admin/realms/devbox/users/{U2}/role-mappings/realm":
-            return self._json(200, [{"name": "viewer"}])
+        # Keycloak's two answers, modelled faithfully: `/role-mappings/realm` is the
+        # DIRECT mappings only, `/role-mappings/realm/composite` the effective set -
+        # direct, inherited through a group, and expanded from a composite role.
+        for uid, (direct, effective) in ROLE_MAPS.items():
+            if p == f"/admin/realms/devbox/users/{uid}/role-mappings/realm":
+                return self._json(200, [{"name": n} for n in direct])
+            if p == f"/admin/realms/devbox/users/{uid}/role-mappings/realm/composite":
+                return self._json(200, [{"name": n} for n in effective])
         if p.endswith("/credentials"):
             return self._json(200, [
                 {"id": "c1", "type": "password", "createdDate": 1_757_000_000_000,
@@ -173,13 +190,20 @@ print("── users: allow-listed, and the secret goes to one place only ──�
 st, body = get("/admin/users")
 ok(st == 200 and body.get("ok") is True, f"200 ok ({st})")
 users = {u["username"]: u for u in body.get("users", [])}
-ok(set(users) == {"devssh", "viewer-only"}, f"the non-UUID user is skipped: {sorted(users)}")
+ok(set(users) == {"devssh", "viewer-only", "owner"}, f"the non-UUID user is skipped: {sorted(users)}")
 d = users.get("devssh", {})
 ok(set(d) == {"id", "username", "email", "enabled", "emailVerified", "createdAt", "requiredActions", "roles",
               "otherRoles", "credentials", "passwordSetAt", "otp", "sessions", "lastSeenAt"},
    f"exactly the allow-listed fields: {sorted(d)}")
 ok(d.get("roles") == ["viewer", "editor", "operator", "admin"] and d.get("otherRoles") == ["default-roles-devbox"],
    "the five roles are split from Keycloak's own, in ladder order")
+o = users.get("owner", {})
+ok(o.get("roles") == ["viewer", "editor", "operator", "admin", "shell"],
+   f"roles held through a group or a composite count - the effective set, not the direct one (#529): {o.get('roles')}")
+ok(o.get("otherRoles") == ["default-roles-devbox", "offline_access", "uma_authorization"],
+   f"and Keycloak's own, expanded, stay out of the five: {o.get('otherRoles')}")
+ok(not any(p.endswith("/role-mappings/realm") for _, p, _ in SEEN),
+   "the direct-only mapping endpoint is never asked")
 ok(d.get("otp") is True and d.get("sessions") == 1
    and d.get("passwordSetAt") == time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(1_757_000_000)),
    "password age, OTP and sessions are read")

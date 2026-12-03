@@ -395,7 +395,7 @@ The role requirement lives in the **middleware**, not in the service.
 query string (`?allowed_groups=`). That is the property that makes the design
 worth having - adding a tier is four lines of YAML, not another container. It was
 verified before it was trusted, with a role the user does **not** hold:
-`allowed_groups=editor` → 202, `allowed_groups=shell` → 403, junk → 403. It fails
+`allowed_groups=editor` → 202, a realm role the session lacks → 403, junk → 403. It fails
 closed, and `just files-check` re-runs the probe rather than leaving it assumed.
 To require a login on a further router, add **both, in this order**:
 `middlewares: [sso-errors@file, sso@file]`. Reversed, a signed-out user gets a

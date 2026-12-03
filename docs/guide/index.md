@@ -78,7 +78,7 @@ the four reasons somebody opens this directory.
   it is not safe on a LAN or the internet. `SECURITY.md` argues this properly.
 - **There is no shell in the browser, and that is a decision.** `docker exec` is
   root on the machine, so the Control tier has no `exec` verb and the `shell`
-  role is granted to nobody. See [Operating it from the console](the-console.md)
+  role opens nothing - the installer never grants it. See [Operating it from the console](the-console.md)
   and [Roles](roles.md).
 - **Only 6 tiers are behind single sign-on** - files, config, admin, ops,
   updates and settings. Everything else - Grafana, VictoriaMetrics, Keycloak's own console -

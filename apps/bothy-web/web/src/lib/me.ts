@@ -19,7 +19,9 @@
 // cookie and never trusts anything the browser says. If this file is ever the
 // only thing standing between a user and an action, that action is unprotected.
 
-/** Roles the realm defines. `shell` is deliberately granted to nobody. `admin`
+/** Roles the realm defines. `shell` is never granted by the installer, but who
+ *  holds it on a given box is the owner's call in Keycloak - so nothing here may
+ *  say that nobody holds it (#529). `admin`
  *  (2026-12) sits above `operator` and is flat like the rest: it implies nothing,
  *  so an admin is granted `operator` alongside it, never through it. */
 export type Role = 'viewer' | 'editor' | 'operator' | 'admin' | 'shell';
@@ -29,7 +31,7 @@ export const ROLE_MEANING: Record<Role, string> = {
   editor: 'Change a file on disk. Saves write straight to the working tree.',
   operator: 'Act on what is running - restart, stop and start a service.',
   admin: 'Change the lock policy for config editing - some locks guard root on the host. Gates nothing yet.',
-  shell: 'An arbitrary terminal. Granted to nobody, on purpose.',
+  shell: 'An arbitrary terminal. Never granted by the installer, and gates nothing yet. Who holds it is decided in Keycloak.',
 };
 
 export interface Me {
