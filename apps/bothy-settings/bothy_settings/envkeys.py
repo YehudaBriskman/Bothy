@@ -31,6 +31,9 @@ NEVER_HTTP are keys the web routes refuse whatever any lock says (server.py, 403
   * the sign-in chain - the unified login's username and Keycloak's admin user,
     which with BOX_IP decide whether anybody gets back in. This is the env lock's
     `boundary` category, which is HOST_ONLY in locks.py for the same reason.
+  * values whose truth lives elsewhere - Postgres' user and database (fixed at
+    first init), Grafana's admin user and password (first start), Headlamp's
+    client secret (must equal Keycloak's). Changing one here breaks, never changes.
 
 Everything else is gated by a lock switch: a non-secret by `env-indirection`, a
 secret by `secret` (server.py).
@@ -91,8 +94,14 @@ SECRET_KEYS = frozenset({"POSTGRES_PASSWORD", "DEV_LOGIN_PASSWORD", "OAUTH2_COOK
 BOOTSTRAP_KEYS = SECRET_KEYS | {"BOX_IP", "PUID", "PGID"}
 PATH_KEYS = frozenset({"NOTES_ROOT", "PROJECTS_ROOT", "HOME_ROOT", "STATE_ROOT", "BOTHY_BACKUP_MIRROR"})
 SIGN_IN_KEYS = frozenset({"DEV_LOGIN_USER", "KEYCLOAK_ADMIN_USER"})
+# Values whose truth lives somewhere else, so a new value here does not change the
+# thing, it only stops the stack matching it: Postgres takes its user and database
+# at FIRST init, Grafana its admin user and password at first start, and Headlamp's
+# client secret must equal the one Keycloak holds for that client.
+ELSEWHERE_KEYS = frozenset({"POSTGRES_USER", "POSTGRES_DB", "GRAFANA_USER", "GRAFANA_PASSWORD",
+                            "HEADLAMP_OAUTH2_CLIENT_SECRET"})
 
-NEVER_HTTP: frozenset[str] = BOOTSTRAP_KEYS | PATH_KEYS | SIGN_IN_KEYS
+NEVER_HTTP: frozenset[str] = BOOTSTRAP_KEYS | PATH_KEYS | SIGN_IN_KEYS | ELSEWHERE_KEYS
 
 MAX_VALUE_CHARS = 256
 FORBIDDEN_CHARS = frozenset("'\n\r\x00")

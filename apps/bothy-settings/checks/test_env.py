@@ -42,7 +42,7 @@ ENV_EXAMPLE = os.path.join(REPO, ".env.example")
 BOOTSTRAP_KEYS_SH = os.path.join(REPO, "scripts", "lib", "bootstrap-keys.sh")
 
 # Two secrets that the routes may write once `secret` is unlocked, and one non-secret.
-SECRET_A = "GRAFANA_PASSWORD"
+SECRET_A = "HEADLAMP_OAUTH2_COOKIE_SECRET"
 SECRET_B = "GF_SMTP_PASSWORD"
 PLAIN = "GF_SMTP_HOST"
 
@@ -87,6 +87,8 @@ class Registry(unittest.TestCase):
     def test_never_http_is_known_and_covers_bootstrap(self) -> None:
         self.assertLessEqual(envkeys.NEVER_HTTP, set(envkeys.FIELDS))
         self.assertLessEqual(envkeys.BOOTSTRAP_KEYS, envkeys.NEVER_HTTP)
+        self.assertLessEqual({"POSTGRES_USER", "POSTGRES_DB", "GRAFANA_PASSWORD",
+                              "HEADLAMP_OAUTH2_CLIENT_SECRET"}, envkeys.NEVER_HTTP)
         self.assertLessEqual({k for k in envkeys.FIELDS if k.endswith("_ROOT")}, envkeys.NEVER_HTTP)
 
     def test_keys_are_valid_store_keys(self) -> None:

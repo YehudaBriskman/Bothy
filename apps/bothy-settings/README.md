@@ -38,7 +38,7 @@ lists it in `SECRET_KEYS` or its name ends in `_PASSWORD`/`_SECRET`/`_TOKEN`/`_K
 match - add it to FIELDS (and, if it is bootstrap-written, a path or a sign-in
 identity, to NEVER_HTTP).
 
-Over HTTP: a key in `NEVER_HTTP` (bootstrap keys, host paths, sign-in identities)
+Over HTTP: a key in `NEVER_HTTP` (bootstrap keys, host paths, sign-in identities, and values fixed elsewhere: the Postgres user/database, the Grafana admin, Headlamp's client secret)
 is a 403 on every write route whatever the locks say; any other non-secret needs
 the env lock `env-indirection` explicitly unlocked, any other secret `secret`.
 Values are strings without `'`, newline, CR or NUL (non-secrets at most 256
