@@ -11,7 +11,8 @@ it, and those comments are the primary source. This page is the index.
 
 ## The rule that comes first
 
-Use `just`. The justfile does `set dotenv-load`, so recipes see the root `.env`.
+Use `just`. The justfile loads the values set in Settings and the root `.env`
+([below](#settings-override-env)), so recipes see both.
 `docker compose` looks for a `.env` beside the compose file it was handed, finds
 none, and either falls back to an insecure default or aborts on a required
 variable. Every group has a recipe:
@@ -59,6 +60,36 @@ it is brought up again - for this key specifically, `just up-auth`.
 Never write a second spelling of that address. The internal shortcut
 `http://keycloak:8080` is deliberately unused in the OIDC configuration, because
 a second spelling *is* the bug.
+
+### Settings override `.env`
+
+A value set in **Settings** overrides the same key in `.env`. The order, first
+match wins:
+
+1. the environment of the shell you ran `just` from (`BOX_IP=x just up-auth`)
+2. a value set in Settings - **even an empty one**
+3. `.env`
+4. the default written in the compose file
+
+`just`, the shell scripts and the host updater all read that same order
+(`scripts/lib/env-merge.sh`). With nothing set in Settings, `.env` behaves
+exactly as it always has.
+
+To see where each key's value comes from, without printing any value:
+
+```sh
+just config-sources
+```
+
+It prints one row per key with its source - `store` (Settings), `.env` or
+`environment` - and a `WARNING` row for any key set in both Settings and `.env`
+to different values. Settings wins there, so the `.env` line is a stale copy:
+remove it, or make the two agree.
+
+The settings service writes the values to
+`~/.local/state/bothy/settings/run/rendered.env` (under `STATE_ROOT` if you set
+it). `just` ignores that file, with a warning, unless it is a regular file owned
+by you that nobody else can write.
 
 ## Compose: adding a service
 

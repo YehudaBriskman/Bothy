@@ -6,13 +6,14 @@
 #                          what bootstrap just WROTE rather than what was on disk
 #                          when just parsed the file
 #
-# WHY THE UNSET IS NEEDED AT ALL. `set dotenv-load` reads .env when just PARSES
+# WHY THE UNSET IS NEEDED AT ALL. just reads .env (`set dotenv-command`) when it PARSES
 # the justfile - before any recipe runs, so before bootstrap has written
 # anything. just then does not override a variable already in the environment,
 # which means the child process keeps the parent's stale copy.
 #
-# AN EMPTY VALUE IS NOT EXPORTED, and that is what made this so easy to get half
-# right. OAUTH2_COOKIE_SECRET ships blank, so it was simply absent from the
+# AN EMPTY VALUE WAS NOT EXPORTED when this was found (just 1.56 does export
+# `KEY=` as empty; the unset covers both), and that is what made this so easy to
+# get half right. OAUTH2_COOKIE_SECRET ships blank, so it was simply absent from the
 # environment and the child read the generated one correctly. Every key that
 # ships with a PLACEHOLDER - a non-empty value - was exported, kept, and used:
 #

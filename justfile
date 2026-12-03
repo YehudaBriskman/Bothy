@@ -1,4 +1,21 @@
-set dotenv-load := true
+# THE ENVIRONMENT EVERY RECIPE SEES: Settings, then .env (issue #318).
+#
+# scripts/lib/env-merge.sh prints the values set in Settings (the store's
+# rendered.env), then every .env line whose key Settings did not set, verbatim.
+# just loads that output exactly as `set dotenv-load` loaded .env, and a
+# variable already in the environment still wins. So the order is
+#
+#   environment > Settings > .env > the compose file's own default
+#
+# and with Settings never used the output IS .env, line for line - same quoting,
+# same `${VAR}` substitution. `just config-sources` names the source of each key.
+#
+# The command runs in just's WORKING directory, not the justfile's. That is the
+# justfile's directory unless `--working-directory` says otherwise, and every
+# caller that says otherwise (the host updater) passes the repo. Requires just
+# 1.54 or newer, the release that added `dotenv-command`; it cannot be combined
+# with `set dotenv-load`, so this replaced it.
+set dotenv-command := "bash scripts/lib/env-merge.sh"
 
 # BothyBox - five containers, ONE compose project on purpose (2026-08-16): the web
 # app on :80, bothy-files (editor + config forms), bothy-ops (container + cluster
@@ -77,24 +94,28 @@ network:
 # THE RE-INVOCATION IS THE POINT, and it fixes a bug that made the documented
 # one-command install impossible.
 #
-# `set dotenv-load` reads .env when just PARSES this file - before any recipe
-# runs, and therefore before `bootstrap` generates the five credentials a fresh
-# clone does not have. So on a first `just up`, compose was handed the values
-# that were on disk a moment BEFORE bootstrap wrote the real ones, and died with
+# just reads .env (through `set dotenv-command` at the top) when it PARSES this
+# file - before any recipe runs, and therefore before `bootstrap` generates the
+# five credentials a fresh clone does not have. So on a first `just up`, compose
+# was handed the values that were on disk a moment BEFORE bootstrap wrote the
+# real ones, and died with
 #
 #     required variable OAUTH2_COOKIE_SECRET is missing a value
 #
 # on a .env that visibly contained one. Found by `just ci-install`, on its first
 # complete run, which is the entire reason that recipe exists.
 #
-# A nested just is a new process, so it re-reads .env and sees what bootstrap
-# wrote. That alone is NOT enough, and the gap is the subtle half: just's
-# dotenv-load does not override a variable already in the environment (verified),
-# and an EMPTY value in .env is never exported at all.
+# A nested just is a new process, so it re-runs scripts/lib/env-merge.sh and
+# sees what bootstrap wrote (verified with dotenv-command, 2026-12). That alone
+# is NOT enough, and the gap is the subtle half: just never overrides a variable
+# already in the environment (verified), so the child keeps the parent's copy.
 #
-# So the blank OAUTH2_COOKIE_SECRET was simply absent, and the child picked up
-# the generated one - which made this look fixed. Every key shipping a non-empty
-# PLACEHOLDER was exported by the parent and kept by the child:
+# When this was found, an EMPTY value in .env was not exported at all, so the
+# blank OAUTH2_COOKIE_SECRET was simply absent and the child picked up the
+# generated one - which made this look fixed. (just 1.56 exports `KEY=` as an
+# empty variable, measured 2026-12; the unset below covers both.) Every key
+# shipping a non-empty PLACEHOLDER was exported by the parent and kept by the
+# child:
 #
 #   POSTGRES_PASSWORD   Postgres initialises with `changeme-generate-one` while
 #                       .env holds a real password, and the next `just up`
@@ -432,6 +453,15 @@ ps:
 # One-glance health check of the whole environment. `just doctor strict` also exits non-zero on any fault.
 doctor mode="":
     @bash scripts/doctor.sh {{ if mode == "strict" { "--strict" } else { "" } }}
+
+# Settings beats .env (issue #318), and with two files a value can come from
+# either. This names the source of every key - Settings ("store"), .env, or the
+# environment overriding both - and NEVER prints a value. A key set in both
+# files to different values gets a WARNING row: Settings wins, and the .env line
+# is a stale copy waiting to mislead someone. scripts/lib/env-merge.sh.
+# Show where each config key comes from (store, .env or environment) and flag drift; never prints values.
+config-sources:
+    @bash scripts/lib/env-merge.sh --sources
 
 # Reproduce the Install CI job on this box, inside docker-in-docker.
 #

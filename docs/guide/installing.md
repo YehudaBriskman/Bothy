@@ -131,9 +131,10 @@ never showed up on a developer machine because Postgres was already running from
 the previous `just up`, every time.
 
 > [!warning] Always `just`, never `docker compose` directly
-> `just` loads the root `.env` through `set dotenv-load`. `docker compose` looks
-> for a `.env` beside the compose file it was handed, finds none, and either
-> falls back to an insecure default or aborts on a required variable.
+> `just` loads the values set in Settings and the root `.env` (Settings wins),
+> through `set dotenv-command`. `docker compose` looks for a `.env` beside the
+> compose file it was handed, finds none, and either falls back to an insecure
+> default or aborts on a required variable.
 
 ## What gets generated, and what you must keep
 

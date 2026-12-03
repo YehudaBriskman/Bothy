@@ -73,7 +73,7 @@ hostname-nesting logic is retained but is effectively dormant.
 | Trap | Reality |
 |---|---|
 | `edge/dynamic` bind mount goes **stale after `git checkout`** | Bind mounts pin the inode; checkout recreates the dir. Traefik then serves an old in-memory config while `watch=true` silently does nothing. **After any branch switch:** `docker compose -f edge/compose.yml up -d --force-recreate` |
-| `docker compose` does **not** read `~/stacks/.env` | Only `just` loads it (`set dotenv-load`). Direct compose: `set -a; . ./.env; set +a` first - otherwise "required variable missing" |
+| `docker compose` does **not** read `~/stacks/.env` | Only `just` loads it (`set dotenv-command`, Settings first, then `.env`). Direct compose: `set -a; . ./.env; set +a` first - otherwise "required variable missing" |
 | `bothy-web-fallback` returns **200 for any request on :80** | Since 2026-08-12 it is the *only* non-API router, so **every** path and hostname returns the portal page. A 200 proves Traefik is alive and nothing else - verify on the service's own port, and check bytes as well as code |
 | A `Host()` rule you add today registers as `enabled` and matches **nothing** | There is no name layer left. Publish a port; if you truly need a route, use a host-less exact `Path()` (`edge/dynamic/project.example.yml`) |
 | The `POST` protection on the docker API is in the **socket-proxy env** (`POST: 0`), not in the `Path()` rules | The comment in `bothy-api.yml` claiming otherwise was corrected; don't trim the env block |
