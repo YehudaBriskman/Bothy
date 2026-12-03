@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import {
   buildTopology, deploymentStatus, gate, gateOf, imageAllowed, jobStatus, podStatus, selectorMatches,
-  shortImage, valueAllowed, worst, ago, envProvenance,
+  shortImage, valueAllowed, entryAllows, worst, ago, envProvenance,
 } from './cluster-mod.mjs';
 import { allowedFor } from './kube-actions-mod.mjs';
 
@@ -106,6 +106,17 @@ if (CATALOG.configmapKeys.LOG_LEVEL) {
 if (CATALOG.configmapKeys.DB_POOL_MAX) {
   check('DB_POOL_MAX 1, 10, 20', ['1', '10', '20'].map((v) => valueAllowed(CATALOG, 'DB_POOL_MAX', v)), [true, true, true]);
   check('DB_POOL_MAX 0, 21, 010, 5.0', ['0', '21', '010', '5.0'].map((v) => valueAllowed(CATALOG, 'DB_POOL_MAX', v)), [false, false, false, false]);
+}
+// A key editable by an unlocked lock category is checked against the rule on
+// its ROW (the service's generic one-token pattern); the catalog has none for it.
+{
+  const P = '(?![0-9]{12})[A-Za-z0-9._:/@,+=%-]{1,64}';
+  const row = { key: 'DEMO_LOGINS', pattern: P, policy: 'security' };
+  check('policy row: one token is allowed', ['false', 'http://a:1/x', 'a,b'].map((v) => entryAllows(CATALOG, row, v)), [true, true, true]);
+  check('policy row: space, $, empty, 65 chars, 12 digits, newline refused',
+    ['a b', '$X', '', 'x'.repeat(65), '123456789012', 'a\nb'].map((v) => entryAllows(CATALOG, row, v)), [false, false, false, false, false, false]);
+  check('a row without policy still uses the catalog rule', entryAllows(CATALOG, { key: 'DEMO_LOGINS', pattern: P }, 'false'), false);
+  check('an allowlisted row keeps its own rule', entryAllows(CATALOG, { key: 'LOG_LEVEL', pattern: 'x' }, 'debug'), true);
 }
 check('a key not in the allowlist is never valid', valueAllowed(CATALOG, 'AUTH_MODE', 'both'), false);
 check('a key named like a prototype property is not valid', valueAllowed(CATALOG, 'constructor', 'x'), false);

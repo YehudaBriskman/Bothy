@@ -25,6 +25,7 @@ Run: python3 checks/test_guard_kube.py
   CONFIRM     type-name demands confirm == target, from the service too
 """
 import os
+import re
 import sys
 import tomllib
 
@@ -552,6 +553,39 @@ for aid in ("services", "routes", "ingresses", "persistentvolumeclaims", "networ
 for aid in ("secrets", "secret", "exec", "attach", "port-forward", "portforward", "create-namespace",
             "delete-namespace", "catalog", "rbac", "roles", "apply", "create-job"):
     req_no(aid, "GET", {"namespace": "thales-dev"}, f"no action {aid!r}", 404)
+
+# ── the lock policy (slice 3d): a category unlocked in Settings > Locks ───────
+POL = CAT.policy
+ok(POL.policy_key("DEMO_LOGINS", frozenset()) is None, "nothing unlocked: no policy key")
+ok(POL.policy_key("DEMO_LOGINS", frozenset({"address"})) is None, "another category unlocked: still none")
+_pk = POL.policy_key("DEMO_LOGINS", frozenset({"security"}))
+ok(_pk is not None and _pk.source == guard.POLICY_PATTERN, "its own category unlocked: the generic rule")
+ok(POL.policy_key("LOG_LEVEL", frozenset({"manifests"})) is None
+   and POL.rule_for("LOG_LEVEL", frozenset({"manifests"})).source == "debug|info|warn|error",
+   "an allowlisted key keeps its own rule whatever is unlocked")
+ok(POL.rule_for("DATABASE_HOST") is None and POL.rule_for("DATABASE_HOST", frozenset({"manifests"})) is not None,
+   "the catch-all category unlocks the rest")
+for v, want in (("false", True), ("http://a.b:8080/x", True), ("a,b", True), ("", False), ("a b", False),
+                ("x" * 64, True), ("x" * 65, False), ("123456789012", False), ("1234567890123", False), ("12345678901", True),
+                ("$HOME", False), ("a#b", False), ('"q"', False), ("a\nb", False)):
+    ok((re.fullmatch(guard.POLICY_PATTERN, v) is not None) == want, f"POLICY_PATTERN {v[:20]!r} -> {want}")
+_upd = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "updates.py")).read()
+ok(f'POLICY_PATTERN = r"{guard.POLICY_PATTERN}"' in _upd,
+   "one generic rule: guard.POLICY_PATTERN is updates.POLICY_PATTERN, character for character")
+_pkreq = {"namespace": "thales-dev", "configmap": "thales", "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS",
+          "value": "false"}
+try:
+    guard.check_request(CAT, "patch-key", "POST", dict(_pkreq))
+    ok(False, "locked: patch-key DEMO_LOGINS refused")
+except guard.Refused as e:
+    ok(e.status == 403, f"locked: patch-key DEMO_LOGINS -> {e.status}")
+_, _, _, _p = guard.check_request(CAT, "patch-key", "POST", dict(_pkreq), frozenset({"security"}))
+ok(_p == {"key": "DEMO_LOGINS", "value": "false"}, "unlocked: patch-key DEMO_LOGINS accepted")
+try:
+    guard.check_request(CAT, "patch-key", "POST", {**_pkreq, "value": "a b"}, frozenset({"security"}))
+    ok(False, "unlocked: a value outside the generic rule refused")
+except guard.Refused as e:
+    ok(e.status == 400, f"unlocked: a value outside the generic rule -> {e.status}")
 
 print()
 if fails:

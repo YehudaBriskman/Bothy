@@ -14,11 +14,12 @@ import {
   type KubeCatalog, type KubeRefusal, type LimitRangesResult, type PatchKeyResult, type PodRow, type PodsResult,
   type PoliciesResult, type QuotasResult, type RoutesResult, type RunTemplateResult, type ServicesResult,
 } from '../../lib/kube-actions';
+import { Link } from 'react-router-dom';
 import { stripAnsi } from '../../lib/ansi';
 import { useKubeRead, type ReadState } from '../../lib/kube-catalog';
 import {
   ago, buildTopology, deploymentStatus, envProvenance, gate, jobStatus, podStatus, shortImage,
-  valueAllowed, type ClusterStatus, type Gate, type TopoNode,
+  entryAllows, type ClusterStatus, type Gate, type TopoNode,
 } from '../../lib/cluster';
 import { queryRange, fmtCores, fmtSize, type Series } from '../../lib/metrics';
 import { EventList, KubeDialog, Refused, type KubeDialogTab } from '../../components/KubeActions';
@@ -620,12 +621,14 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
       >
         {rows.map((e) => {
           const isEditing = editing === e.key;
-          const ok = valueAllowed(catalog, e.key, draft);
+          const ok = entryAllows(catalog, e, draft);
           return (
             <tr key={e.key} data-editable={e.editable ? 'true' : undefined} data-cm-key={e.key}>
               <td className="mono cl-key">
                 {e.key}
-                {e.editable && e.meaning && <span className="cl-key-why dim">{e.meaning}</span>}
+                {e.editable && e.policy
+                  ? <Link className="cl-key-why" to="/settings/locks?block=lock-policy">{e.reasonLabel}: unlocked in Locks</Link>
+                  : e.editable && e.meaning && <span className="cl-key-why dim">{e.meaning}</span>}
               </td>
               <td className="mono cl-val">
                 {isEditing ? (
@@ -644,7 +647,9 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
                     <label className="ka-check"><input type="checkbox" checked={restart} onChange={(ev) => setRestart(ev.target.checked)} /> and restart</label>
                     <Button size="sm" type="submit" disabled={!ok || draft === e.value}>Save</Button>
                     <Button variant="ghost" size="sm" onClick={stop}>Cancel</Button>
-                    {!ok && <span className="ka-hint ka-bad">Must match <span className="mono">{e.pattern}</span></span>}
+                    {!ok && (e.policy
+                      ? <span className="ka-hint ka-bad">One token, up to 64 characters: no spaces, quotes, # or $</span>
+                      : <span className="ka-hint ka-bad">Must match <span className="mono">{e.pattern}</span></span>)}
                   </form>
                 ) : (
                   <span className="cl-wrap">{e.value === '' ? <span className="dim">(empty)</span> : e.value}</span>
@@ -660,7 +665,10 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
                   // the sentence behind it is in the legend below, once per
                   // category, and both come from the catalog rather than from a
                   // list here that could disagree with it.
-                  <span className="cl-why dim">{e.reasonLabel ?? 'Set in the manifests'}</span>
+                  <span className="cl-why dim">
+                    {e.reasonLabel ?? 'Set in the manifests'}
+                    {e.policyRefused && ' · unlocked, but its value is not one token'}
+                  </span>
                 )}
               </td>
             </tr>
@@ -669,7 +677,9 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
       </Table>
       <p className="sa-note">
         {editable} of {all.length} keys can be changed here. Pods read the ConfigMap when they
-        start, so a change without a restart applies on their next restart.
+        start, so a change without a restart applies on their next restart. An admin can
+        open a whole category below in <Link to="/settings/locks?block=lock-policy">Settings › Locks</Link>;
+        its keys then take one token of up to 64 characters, and relocking applies at the next change.
       </p>
       {legend.length > 0 && (
         <dl className="cl-why-legend">

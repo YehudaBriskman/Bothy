@@ -22,6 +22,11 @@ COPY bothy-ops/guard.py bothy-ops/control.py bothy-ops/kube.py bothy-ops/admin.p
 # here: it runs on the host, where the registries, docker inspect and git are.
 COPY bothy-ops/updates.py bothy-ops/updates.toml ./
 COPY bothy-ops/opscatalog.py bothy-ops/v1api.py bothy-ops/caller.py bothy-ops/tokenstore.py bothy-ops/clientaddr.py bothy-ops/operations.toml ./
+# The ConfigMap lock policy (cmlocks.py) and the settings store's own stdlib
+# client, which reads it over the store's read-only socket. Standard library
+# only - checks/test_socket.py in bothy-settings holds that - so this is still
+# no pip step.
+COPY bothy-ops/cmlocks.py bothy-settings/hostclient.py ./
 
 # The Jobs run-template may create, from the `jobtemplates` build context
 # (compose.yml: additional_contexts -> ../../k8s/job-templates). BAKED IN, not

@@ -41,6 +41,19 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # The settings store's read-only socket directory, for the ConfigMap lock
+      # policy (cmlocks.py): which [configmap_reasons] categories an admin has
+      # unlocked in Settings > Locks. HERE and not in compose.yml because only
+      # the kube verbs read it. The store answers its own uid only, which is
+      # ours (${PUID} on both). READ-ONLY and never auto-created: `just up-apps`
+      # makes it 0700 first, because docker would create it as root and the
+      # store then refuses to serve. No socket inside is "everything locked".
+      - type: bind
+        source: ${STATE_ROOT:-${HOME}/.local/state}/bothy/settings/run
+        target: /settings-run
+        read_only: true
+        bind:
+          create_host_path: false
     networks: [opsnet, controlsocknet, thales-scc]
 
 networks:
