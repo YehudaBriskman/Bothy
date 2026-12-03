@@ -430,6 +430,26 @@ SEARCH_SECONDS = 10.0            # the READ phase; collect() bounds the walk
 SEARCH_LINE_CHARS = 400          # a minified line is not a search result
 
 
+def _search_prune(policy: dict) -> tuple[str, ...]:
+    """[search].prune from policy.toml: directory names the search walk skips.
+
+    Missing is allowed and means "prune nothing" - the list only ever narrows the
+    walk, so its absence costs time, not safety. MALFORMED is a startup error,
+    like every other policy mistake: a pattern with a `/` can never match a single
+    directory name, and a pattern of nothing but wildcards would skip every
+    directory, so a search would quietly find nothing. Both read like they work.
+    """
+    raw = policy.get("search", {}).get("prune", [])
+    if not isinstance(raw, list) or not all(
+            isinstance(p, str) and p and "/" not in p and p.strip("*?") for p in raw):
+        raise safepath.PolicyError("[search].prune must be a list of directory-name "
+                                   "patterns (no `/`, not only wildcards)")
+    return tuple(raw)
+
+
+SEARCH_PRUNE = _search_prune(safepath.POLICY)
+
+
 def searchable_roots() -> list[str]:
     """Roots to search when the caller asks for all of them.
 
@@ -505,32 +525,54 @@ def search(root_keys: list[str], rel: str, needle: str, *,
     skipped = 0
     truncated: dict | None = None
 
+    stop = False
     for root_key in root_keys:
-        if truncated:
+        if stop:
             break
-        # collect() raises ArchiveRefused when a bound bites, and that propagates
-        # to a 413 carrying the numbers. Deliberate: a *walk* that ran out of
-        # budget has seen an unknown fraction of the tree, so "here are some
-        # results" would be a claim we cannot support. The MATCH bounds below are
-        # different - they stop after a complete-enough look, so they truncate and
-        # say so.
-        members, skips = safepath.collect(
-            root_key, rel,
-            max_entries=SEARCH_MAX_FILES,
-            max_total=1 << 40,          # not building an archive; size is not the bound
-            max_member=SEARCH_MAX_FILE_BYTES,
-            walk_seconds=max(1.0, deadline - time.monotonic()),
-        )
+        # THE FILE CAP TRUNCATES; it used to refuse (#559). The old reasoning was
+        # that a walk which ran out of budget has seen an unknown fraction of the
+        # tree, so "here are some results" is a claim we cannot support - and the
+        # consequence was that once ~/projects outgrew the cap, searching
+        # everything answered 413 and nothing at all. Returning the hits from the
+        # part that WAS walked, under a `truncated` the UI shows, is the same
+        # honesty the match cap below already has: the answer says it is partial
+        # instead of pretending to be whole. Every member collect() hands back in
+        # `partial` passed the same resolve() and safe_open() as a complete walk.
+        #
+        # The cap is per ROOT, and the next root is still searched: roots are
+        # sorted, so stopping here would let a huge `projects` hide `stacks`.
+        # The wall-clock and byte caps still raise, and still 413.
+        #
+        # SEARCH_PRUNE (policy.toml [search].prune) keeps generated trees out of
+        # the walk so the cap is rarely reached at all.
+        try:
+            members, skips = safepath.collect(
+                root_key, rel,
+                max_entries=SEARCH_MAX_FILES,
+                max_total=1 << 40,          # not building an archive; size is not the bound
+                max_member=SEARCH_MAX_FILE_BYTES,
+                walk_seconds=max(1.0, deadline - time.monotonic()),
+                prune=SEARCH_PRUNE,
+            )
+        except safepath.ArchiveRefused as e:
+            if e.partial is None:
+                raise
+            members, skips = e.partial
+            cut = (truncated or {}).get("roots", [])
+            truncated = {"reason": "too many files", "limit": SEARCH_MAX_FILES,
+                         "roots": [*cut, root_key], "scanned": scanned}
         skipped += len(skips)
 
         for m in members:
             if time.monotonic() > deadline:
                 truncated = {"reason": "took too long", "seconds": SEARCH_SECONDS,
                              "scanned": scanned}
+                stop = True
                 break
             if len(matches) >= limit:
                 truncated = {"reason": "too many matches", "limit": limit,
                              "scanned": scanned}
+                stop = True
                 break
 
             res = m.res
@@ -596,7 +638,7 @@ def search(root_keys: list[str], rel: str, needle: str, *,
         "skipped": skipped,
         # Always present, null when nothing was cut. A truncation field that only
         # appears when it fired is one a caller forgets to check.
-        "truncated": truncated,
+        "truncated": ({**truncated, "scanned": scanned} if truncated else None),
     }
 
 

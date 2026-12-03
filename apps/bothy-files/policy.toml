@@ -146,6 +146,33 @@ components = [
   ".next", ".turbo", ".cache", "target",
 ]
 
+# ── search ──────────────────────────────────────────────────────────────────
+
+[search]
+# Directory NAMES the full-text search does not walk into, at any depth, in any
+# root. fnmatch patterns, matched against one directory name (never a path).
+#
+# THIS IS NOT A DENY RULE. Everything under these directories is still listed,
+# opened and downloaded exactly as before; only /search (and nothing else) skips
+# them. The walk can only get narrower by this list - collect() applies it after
+# [deny] and the per-root rules, and resolve() still decides every file it keeps.
+#
+# Why it exists (#559): `root=*` walked ~226,000 candidate files on this box,
+# 99% of them generated - npm trees renamed out of `node_modules`, test runner
+# caches, Playwright traces - so the search hit its file cap and answered with
+# nothing. None of these is prose anybody searches for. Add a name here only if
+# it is ALWAYS generated; a name that is sometimes a real folder (`docs`, `out`)
+# does not belong, because a search that silently skips it lies about the box.
+prune = [
+  "*-node_modules",                       # vendored npm trees (`web-node_modules`)
+  ".vite", ".vitest-cache", ".vitest",    # vite / vitest caches
+  "test-results", "playwright-report",    # Playwright output
+  ".playwright-artifacts-*", "blob-report",
+  "coverage", ".nyc_output",              # coverage reports
+  ".tox", ".nox", ".ruff_cache", ".hypothesis",
+  ".parcel-cache", ".svelte-kit", ".nuxt", ".angular", ".gradle",
+]
+
 # ── sensitive ───────────────────────────────────────────────────────────────
 #
 # THESE FILES ARE SERVED. The list marks them; it no longer hides them.

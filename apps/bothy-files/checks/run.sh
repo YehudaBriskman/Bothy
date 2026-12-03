@@ -89,6 +89,8 @@ if bothy_yaml_python "$HERE/../requirements.txt" "$HERE/../.venv"; then
     # module, which needs ruamel - so it runs on the interpreter that has it.
     section "files: the stack's live secrets refused through EVERY root (#540)"
     check "$YPY" checks/nested_roots_http.py
+    section "files: a search past the file cap answers partially; its prune is search-only (#559)"
+    check "$YPY" checks/search_cap_http.py
     # The one check here that is about ANOTHER service, and it is here because
     # this is where ruamel.yaml is. apps/bothy-ops/updater/composeenv.py finds a
     # compose `environment:` value with NO YAML library - the host python3 has

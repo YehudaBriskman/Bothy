@@ -280,8 +280,23 @@ export function SearchView({
           the same reasoning as the tree's `truncated` flag. */}
       {res?.truncated && (
         <p className="fx-sr-cap">
-          Stopped early ({res.truncated.reason}). These are the first
-          {' '}{res.matches.length} of an unknown total — narrow the search.
+          {res.truncated.reason === 'too many files' ? (
+            // The WALK stopped, not the result list (#559): some files in these
+            // roots were never looked at, so "nothing matched" there is not a
+            // statement about the whole root. Say which roots, and how to get
+            // a complete answer.
+            <>
+              Partial results: {(res.truncated.roots ?? []).join(', ') || 'a root'}
+              {' '}has more than {(res.truncated.limit ?? 0).toLocaleString()} files,
+              and only the first {(res.truncated.limit ?? 0).toLocaleString()} were
+              searched. Search inside a folder for a complete answer.
+            </>
+          ) : (
+            <>
+              Stopped early ({res.truncated.reason}). These are the first
+              {' '}{res.matches.length} of an unknown total — narrow the search.
+            </>
+          )}
         </p>
       )}
 
