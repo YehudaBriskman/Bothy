@@ -123,5 +123,11 @@
         "file": "/usr/share/nginx/html/index.html"
       }
     ]
-  }
+  },
+  "backup": [
+    {
+      "module": "files",
+      "dir": "bothy-files/notes"
+    }
+  ]
 }

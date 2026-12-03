@@ -201,7 +201,7 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 			}
 		}
 		p("rolling back to %s (%s), the release in the receipt, using its digests", rec.Version, short(rec.Commit))
-		if rerr := rollback(ctx, h, o, st, rec, prevDir, cause, out); rerr != nil {
+		if rerr := rollback(ctx, h, o, st, rec, prevDir, cause, "last_update_error", out); rerr != nil {
 			p("\nROLLBACK FAILED: %v", rerr)
 			p("The box may be in a mixed state. The previous release's files are kept in %s; the receipt still says in-progress.", prevDir)
 			p("Recover with the previous binary: `bothy install` (it re-applies release %s), or `bothy uninstall`.", rec.Version)
@@ -230,15 +230,11 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 	if err := verify(ctx, h, o, st, m, out); err != nil {
 		return fail("verify", err)
 	}
-	if o.HostInstalled() {
-		// the new release's modules may declare a different backup set
-		bt := filepath.Join(o.hostDir(), "backup.tsv")
-		if !sameFile(bt, backupTSV(st)) {
-			if err := atomicWrite(bt, backupTSV(st), 0o644); err != nil {
-				return fail("host", err)
-			}
-			p("   host layer: %s rewritten for release %s", bt, m.Version)
-		}
+	// the new release's modules may declare a different backup set
+	if changed, err := refreshHostSet(o, st); err != nil {
+		return fail("host", err)
+	} else if changed {
+		p("   host layer: %s rewritten for release %s", filepath.Join(o.hostDir(), "backup.tsv"), m.Version)
 	}
 	r2, _ := readReceipt(o.receiptPath())
 	if r2 != nil {
@@ -329,7 +325,9 @@ func saveRollbackPoint(o Options, st *Stack, rec *Receipt, prevDir string) error
 
 // rollback puts the previous release back: its files, then `up` on its digests
 // (the images are still local: nothing removes them), then bytes for ITS commit.
-func rollback(ctx context.Context, h Host, o Options, st *Stack, rec *Receipt, prevDir string, cause error, out io.Writer) error {
+// errField names the receipt field the cause is recorded in: last_update_error
+// for an update, last_module_error for a module or mode change.
+func rollback(ctx context.Context, h Host, o Options, st *Stack, rec *Receipt, prevDir string, cause error, errField string, out io.Writer) error {
 	p := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
 	for _, n := range generatedFiles(st) {
 		src := filepath.Join(prevDir, "stack", filepath.FromSlash(n))
@@ -372,11 +370,15 @@ func rollback(ctx context.Context, h Host, o Options, st *Stack, rec *Receipt, p
 	}
 	restored.Status = "complete"
 	restored.LastError = ""
-	restored.LastUpdateError = cause.Error()
+	if errField == "last_module_error" {
+		restored.LastUpdateError, restored.LastModuleError = "", cause.Error()
+	} else {
+		restored.LastUpdateError = cause.Error()
+	}
 	if err := writeReceipt(o.receiptPath(), &restored); err != nil {
 		return err
 	}
-	p("   rolled back: release %s is running and verified by bytes; the receipt is as before, with last_update_error recorded", rec.Version)
+	p("   rolled back: release %s is running and verified by bytes; the receipt is as before, with %s recorded", rec.Version, errField)
 	return nil
 }
 

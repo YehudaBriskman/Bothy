@@ -30,7 +30,8 @@ instead of vanishing. After editing a real file, copy it back here.
 
 The `systemd/` files above are this CHECKOUT box's units: they point into the
 checkout and stay valid until the cutover (#542). An installed box (the `bothy`
-binary, no checkout) gets its units from `bothy host install` instead:
+binary, no checkout) gets its units from `bothy host install` instead (or
+`bothy install --host`, which runs it after a complete install, #563):
 
 - The code they run is the release asset `bothy-host_<version>.tar.gz` (exactly
   [`asset.list`](asset.list), built by `scripts/build-host.sh`, listed in the
@@ -49,10 +50,17 @@ binary, no checkout) gets its units from `bothy host install` instead:
   stays where the user can edit what root runs.
 - `bothy host status` shows each unit (missing, stale, enabled, active) and
   exits non-zero when something needs `bothy host install`; `bothy host remove`
-  takes the units away and keeps the code and every backup.
+  takes the units away and keeps the code and every backup. `bothy uninstall
+  --purge` takes the user units away too. Both remove only a unit whose first
+  line is bothy's marker naming THIS install root: a unit somebody else wrote,
+  or one written for another root, is kept and named.
 - `scripts/backup.sh` reads `<root>/host/host.env` (`BOTHY_LAYOUT=installed`)
   and backs up what the modules declare (`<root>/host/backup.tsv`, from
-  stack.json `backup`).
+  stack.json `backup`). `bothy update`, `module add|remove` and `mode set`
+  rewrite it (and the set recorded in `host.json`) for the new module set. The
+  notes folder `files` serves is a declared dir (`bothy-files/notes`, in the
+  state archive); the checkout's `notes` set (`$NOTES_ROOT`) is taken only when
+  `NOTES_ROOT` is set (#570).
 - The `updater` group (#538) reads the same `host.env`. `BOTHY_LAYOUT=installed`
   switches it to the release source (`apps/bothy-ops/updater/release.py`):
   discovery asks `bothy --json update --check` instead of git and the

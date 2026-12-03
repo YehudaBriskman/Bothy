@@ -131,7 +131,7 @@ func TestStandardStack(t *testing.T) {
 	for _, b := range meta.Backup {
 		bk = append(bk, b.Module+":"+b.Volume+b.Dir)
 	}
-	if strings.Join(bk, ",") != "logs:monitoring_loki_data,logs:monitoring_alloy_data,metrics:monitoring_victoriametrics_data,ops:bothy-ops/audit,settings:bothy-settings/state" {
+	if strings.Join(bk, ",") != "files:bothy-files/notes,logs:monitoring_loki_data,logs:monitoring_alloy_data,metrics:monitoring_victoriametrics_data,ops:bothy-ops/audit,settings:bothy-settings/state" {
 		t.Errorf("backup: %v", bk)
 	}
 

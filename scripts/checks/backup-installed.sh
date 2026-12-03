@@ -16,6 +16,10 @@
 #   3. a DECLARED store whose container is missing is a FAIL (exit 1);
 #   4. restore.sh (from the same asset) puts the state archive back byte for byte
 #      under the install root;
+#   4c. the files module's notes folder (a declared dir) is in the state archive,
+#      and with no NOTES_ROOT set the installed box does not look for the dev
+#      box's notes ($HOME/claude-notes) at all (#570); a NOTES_ROOT given on
+#      purpose is still saved as the notes set;
 #   5. on a CHECKOUT, an audit dir moved outside it (BOTHY_FILES_AUDIT) is
 #      archived under its default name instead of FAILing, and restore puts it
 #      back where the variable points.
@@ -38,13 +42,16 @@ C=$(git stash create 2>/dev/null); C=${C:-$(git rev-parse HEAD)}
 bash scripts/build-host.sh --out "$T/dist" --commit "$C" >/dev/null || { echo "FAIL  build-host.sh"; exit 1; }
 V=$(git show "$C:VERSION" | tr -d '[:space:]')
 ROOT=$T/data/bothy
-mkdir -p "$ROOT/host/$V" "$ROOT/stack/bothy-ops/audit" "$ROOT/stack/bothy-settings/state"
+mkdir -p "$ROOT/host/$V" "$ROOT/stack/bothy-ops/audit" "$ROOT/stack/bothy-settings/state" "$ROOT/stack/bothy-files/notes"
 tar -xzf "$T/dist/bothy-host_$V.tar.gz" -C "$ROOT/host/$V"
 ln -s "$V" "$ROOT/host/current"
 CODE=$ROOT/host/current
 printf 'BOTHY_IMAGE_X=ghcr.io/o/x@sha256:xxxx\n' > "$ROOT/stack/.env"
 printf '{"who":"ops"}\n' > "$ROOT/stack/bothy-ops/audit/actions.jsonl"
 printf '{"k":"v"}\n' > "$ROOT/stack/bothy-settings/state/store.json"
+printf '# a note\n' > "$ROOT/stack/bothy-files/notes/n.md"
+DEVNOTES=$T/home/claude-notes   # $HOME/claude-notes: the checkout default, never read here
+mkdir -p "$DEVNOTES"; printf 'dev box\n' > "$DEVNOTES/x.md"
 STATE=$T/state
 mkdir -p "$STATE/bothy/tokens"
 printf '{"tokens":[]}\n' > "$STATE/bothy/tokens/tokens.json"
@@ -76,12 +83,12 @@ EOF
 chmod +x "$T/bin/docker"
 
 TSV=$ROOT/host/backup.tsv
-printf '# module\tkind\tname\nlogs\tvolume\tmonitoring_alloy_data\nextra\tvolume\tbothy-extra_data\nops\tdir\tbothy-ops/audit\nsettings\tdir\tbothy-settings/state\n' > "$TSV"
+printf '# module\tkind\tname\nlogs\tvolume\tmonitoring_alloy_data\nextra\tvolume\tbothy-extra_data\nops\tdir\tbothy-ops/audit\nsettings\tdir\tbothy-settings/state\nfiles\tdir\tbothy-files/notes\n' > "$TSV"
 
 run_installed() {  # <backup dir>
   (cd / && env -i PATH="$T/bin:/usr/bin:/bin" HOME="$T/home" BOTHY_LAYOUT=installed \
     BOTHY_INSTALL_ROOT="$ROOT" BOTHY_STACK_DIR="$ROOT/stack" BOTHY_ENV_FILE="$ROOT/stack/.env" \
-    BOTHY_BACKUP_TSV="$TSV" STATE_ROOT="$STATE" BACKUP_ROOT="$1" NOTES_ROOT="$T/no-notes" \
+    BOTHY_BACKUP_TSV="$TSV" STATE_ROOT="$STATE" BACKUP_ROOT="$1" \
     BOTHY_OPS_AUDIT="$ROOT/stack/bothy-ops/audit" BOTHY_WEB_DATA="$ROOT/stack/bothy-web/data" \
     bash "$CODE/scripts/backup.sh")
 }
@@ -100,8 +107,19 @@ e=$(ls "$BK"/env/env-* 2>/dev/null | head -1)
 [ -n "$e" ] && cmp -s "$e" "$ROOT/stack/.env" && ok ".env came from BOTHY_ENV_FILE" || bad ".env not taken from the stack"
 s=$(ls "$BK"/state/state-*.tar.gz 2>/dev/null | head -1)
 members=$(tar -tzf "$s" 2>/dev/null | grep -v '/$' | sort)
-want=$(printf '%s\n' bothy/tokens/tokens.json stack/bothy-ops/audit/actions.jsonl stack/bothy-settings/state/store.json)
-[ "$members" = "$want" ] && ok "state: declared dirs as stack/<dir> (audit once), tokens" || bad "state members" "$(printf '%s' "$members" | tr '\n' ' ')"
+want=$(printf '%s\n' bothy/tokens/tokens.json stack/bothy-files/notes/n.md stack/bothy-ops/audit/actions.jsonl stack/bothy-settings/state/store.json)
+[ "$members" = "$want" ] && ok "state: declared dirs as stack/<dir> (audit once, the files module's notes), tokens" || bad "state members" "$(printf '%s' "$members" | tr '\n' ' ')"
+# 4c. no NOTES_ROOT: no line about notes, no notes set, nothing of the dev box's notes
+if printf '%s' "$out" | grep -q 'notes:' || [ -e "$BK/notes" ] || printf '%s' "$members" | grep -q claude-notes; then
+  bad "installed: looked for the checkout's notes" "$(printf '%s' "$out" | grep 'notes' | head -2)"
+else ok "installed without NOTES_ROOT: the dev box's notes are not looked for"; fi
+out=$(cd / && env -i PATH="$T/bin:/usr/bin:/bin" HOME="$T/home" BOTHY_LAYOUT=installed \
+  BOTHY_INSTALL_ROOT="$ROOT" BOTHY_STACK_DIR="$ROOT/stack" BOTHY_ENV_FILE="$ROOT/stack/.env" \
+  BOTHY_BACKUP_TSV="$TSV" STATE_ROOT="$STATE" BACKUP_ROOT="$T/bkn" NOTES_ROOT="$DEVNOTES" \
+  bash "$CODE/scripts/backup.sh" 2>&1)
+n=$(ls "$T"/bkn/notes/notes-*.tar.gz 2>/dev/null | head -1)
+[ -n "$n" ] && tar -xzOf "$n" ./x.md | grep -qx 'dev box' && ok "installed with NOTES_ROOT set: that folder is saved as the notes set" \
+  || bad "a NOTES_ROOT given on purpose was not saved" "$(printf '%s' "$out" | grep notes | head -2)"
 
 # 3. a declared store with no running container FAILs
 printf 'logs\tvolume\tmonitoring_loki_data\n' >> "$TSV"

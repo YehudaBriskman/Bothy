@@ -77,8 +77,20 @@ the k3s line.
 |---|---|---|---|
 | **mini** | k3s, Traefik, portal (web), settings store + API, a built-in login, ops/updater | **<= 1.0 GB** | 1.5 GB |
 | **standard** | mini + Files + slim monitoring (metrics, logs, a lighter dashboard path) + Postgres-for-Bothy if a module needs it | <= 2.0 GB | 3 GB |
-| **full** | standard + Keycloak SSO, Grafana, Headlamp-class k8s UI, the maintainer's remote-cluster module, Tempo | <= 3.5 GB | 6 GB (decided 2026-12-03 on #535: the limits Docker enforces add up to 5568 MiB + 512 MiB reserve; the budget is that honest sum, not a smaller number) |
+| **full** | standard + Keycloak SSO, Grafana, Headlamp-class k8s UI, the maintainer's remote-cluster module, Tempo | <= 3.5 GB | 6 GB of limits, on an **8 GB machine** (decided 2026-12-03 on #535: the limits Docker enforces add up to 5568 MiB + 512 MiB reserve; the budget is that honest sum, not a smaller number. Decided 2026-12-03 on #568: the gate needs 6080 MiB of MemAvailable, which a 6 GB machine never has, so full's machine is stated as 8 GB and the gate is unchanged) |
 | **custom** | any set of modules | the sum, shown **before** you apply | refused if it exceeds the node's budget |
+
+**Budget is not machine size.** The installer's RAM gate asks for every container
+limit plus the mode's reserve in `MemAvailable`, and a machine has less available than
+its size: on the lab's 6 GiB guest (Ubuntu 24.04, Docker idle) 5338 of 6144 MiB was
+available, so the kernel, Docker and page tables held about 800 MiB before Bothy started
+(M, #568). The machine a mode needs is the smallest common size that holds its gate plus
+those 800 MiB: **mini 2 GB, standard 4 GB, full 8 GB** (the lab ran each on exactly that,
+#571). `bothy install --help` prints it per mode and a refused install names it; both
+compute it from the set, so they cannot drift from the limits. Full on 8 GB, measured
+after install: 2043 MiB used, 5897 MiB available; the containers' resident sum was about
+1.45 GiB against 5.4 GiB of limits (keycloak 588/1024, grafana 416/512, postgres 69/1024).
+Grafana at 81% of its limit is why the limits were not lowered to fit 6 GB.
 
 Mini's budget, itemised (M where measured, E otherwise):
 

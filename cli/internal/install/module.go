@@ -362,8 +362,12 @@ func applySetChange(ctx context.Context, h Host, o Options, rec *Receipt, sc set
 		if mm, msha, err = VerifyManifest(mb, cb, o.BinaryVersion, PinnedManifestSHA); err != nil {
 			return err
 		}
-		if mm.Version != rec.Version || msha != rec.ManifestSHA256 {
+		if mm.Version != rec.Version {
 			return fmt.Errorf("this binary is release %s but the box runs %s: a module change never changes the release. Run `bothy update` first", mm.Version, rec.Version)
+		}
+		if msha != rec.ManifestSHA256 {
+			// same version, other bytes (#569): a rebuilt or local manifest
+			return fmt.Errorf("the release manifest %s says release %s, as the box does, but it is not the manifest this box was installed from (sha256 %s, the receipt has %s): a module change never changes the release. Use the manifest the box was installed from", o.ManifestSrc, mm.Version, shortSHA(msha), shortSHA(rec.ManifestSHA256))
 		}
 		if err := checkAttestation(ctx, h, o.ChecksumsSrc, cb, out, o.RequireAttestation); err != nil {
 			return err
@@ -501,6 +505,12 @@ func applySetChange(ctx context.Context, h Host, o Options, rec *Receipt, sc set
 	r2.Status, r2.LastError, r2.LastModuleError, r2.Pending, r2.Modules, r2.Mode = "complete", "", "", nil, to, sc.toMode
 	if err := writeReceipt(o.receiptPath(), r2); err != nil {
 		return err
+	}
+	// the host layer backs up what the NEW set declares (#563)
+	if changed, err := refreshHostSet(o, newSt); err != nil {
+		return fmt.Errorf("the change is done, but the host layer's backup set was not refreshed: %w (run `bothy host install`)", err)
+	} else if changed {
+		p("host layer: %s and host.json now follow the new module set", filepath.Join(o.hostDir(), "backup.tsv"))
 	}
 	switch op {
 	case "mode":
@@ -666,12 +676,8 @@ func rollbackModule(ctx context.Context, h Host, o Options, oldSt, newSt *Stack,
 			_ = os.Remove(filepath.Join(o.stackDir(), filepath.FromSlash(n)))
 		}
 	}
-	if err := rollback(ctx, h, o, oldSt, prevRec, prevDir, cause, out); err != nil {
+	if err := rollback(ctx, h, o, oldSt, prevRec, prevDir, cause, "last_module_error", out); err != nil {
 		return err
-	}
-	if r, _ := readReceipt(o.receiptPath()); r != nil {
-		r.LastUpdateError, r.LastModuleError = "", cause.Error()
-		return writeReceipt(o.receiptPath(), r)
 	}
 	return nil
 }
@@ -727,6 +733,13 @@ func ModuleRollback(ctx context.Context, h Host, o Options, out io.Writer) error
 	}
 	fmt.Fprintf(out, "rolling back the unfinished %s %s\n", pd.Op, pd.Module)
 	return rollbackModule(context.WithoutCancel(ctx), h, o, oldSt, newSt, prevRec, prevDir, fmt.Errorf("rolled back by hand after an unfinished %s %s", pd.Op, pd.Module), out)
+}
+
+func shortSHA(s string) string {
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
 }
 
 func orNone(l []string) string {

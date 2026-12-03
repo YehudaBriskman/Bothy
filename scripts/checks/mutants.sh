@@ -3415,6 +3415,13 @@ mutant "a moved audit dir is skipped" \
   '      continue' \
   -- "${BKI_CHECK[@]}"
 
+# #570: an installed box with no NOTES_ROOT looks for the dev box's notes again.
+mutant "an installed box looks for the checkout's notes" \
+  scripts/backup.sh \
+  'if [ "$layout" = installed ] && [ -z "$notes_given" ]; then' \
+  'if false; then' \
+  -- "${BKI_CHECK[@]}"
+
 # A moved audit dir restored into the checkout instead of where it lives now.
 mutant "restore ignores where a moved audit dir lives" \
   scripts/restore.sh \

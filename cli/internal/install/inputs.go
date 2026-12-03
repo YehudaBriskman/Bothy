@@ -60,6 +60,12 @@ func CheckInput(kind, v string) error {
 // resolveInputs fills every input the set declares: the flag first, then what
 // the receipt recorded, then the import file. A required one that is still
 // missing is refused before anything is planned, with the flags to pass.
+//
+// The receipt's values for inputs the set does NOT declare are carried along
+// (#569): a module that leaves keeps its secrets and its data (a Keycloak user
+// named by DEV_LOGIN_USER), so it keeps its inputs too, and coming back finds
+// them as defaults instead of asking again - or, worse, taking a different
+// address that the kept database does not know. Only the set's inputs reach .env.
 func resolveInputs(o Options, st *Stack, rec *Receipt) (map[string]string, error) {
 	var imported map[string]string
 	if o.ImportEnv != "" {
@@ -90,6 +96,17 @@ func resolveInputs(o Options, st *Stack, rec *Receipt) (map[string]string, error
 	}
 	if len(missing) > 0 {
 		return nil, &CodedError{ExitUsage, fmt.Sprintf("this module set needs values that have no default (nothing was changed):\n%s", strings.Join(missing, "\n"))}
+	}
+	if rec != nil {
+		declared := map[string]bool{}
+		for _, in := range st.Meta.Inputs {
+			declared[in.Name] = true
+		}
+		for k, v := range rec.Inputs {
+			if !declared[k] && v != "" {
+				out[k] = v
+			}
+		}
 	}
 	return out, nil
 }

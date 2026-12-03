@@ -39,7 +39,7 @@ var ReservedFlags = map[string]bool{
 	"mode": true, "modules": true, "bind": true, "port": true, "root": true, "config-dir": true, "manifest": true,
 	"checksums": true, "dry-run": true, "yes": true, "allow-downgrade": true, "require-attestation": true,
 	"import-env": true, "expose-unauthenticated": true, "wait-timeout": true, "purge": true, "check": true,
-	"to": true, "this-release": true, "help": true, "json": true, "url": true, "context": true, "token": true, "local": true,
+	"to": true, "this-release": true, "help": true, "json": true, "url": true, "context": true, "token": true, "local": true, "host": true,
 }
 
 // validateInputs: names are env keys the installer does not own and no secret

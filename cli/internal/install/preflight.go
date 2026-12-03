@@ -169,8 +169,15 @@ func Preflight(ctx context.Context, h Host, in PreflightIn) []Check {
 	if avail, err := h.MemAvailableMiB(); err != nil {
 		add("memory", Warn, "could not read MemAvailable: "+err.Error(), "")
 	} else if avail < need {
-		add("memory", Fail, fmt.Sprintf("%d MiB available, %d MiB needed (%d MiB of container limits + %d MiB reserve)", avail, need, need-in.Stack.Meta.ReserveMiB, in.Stack.Meta.ReserveMiB),
-			"Free memory or stop something. This installer is the Compose runtime; k3s (4 GiB floor, D13) is not offered here.")
+		fix := "Free memory or stop something. This installer is the Compose runtime; k3s (4 GiB floor, D13) is not offered here."
+		if in.Stack.Meta.Mode != "" {
+			// a whole set (install, update), not a module change's delta: name
+			// the machine it needs, as footprint-and-budgets.md states it (#568)
+			gb, gate := machineGB(in.Stack)
+			fix = fmt.Sprintf("Mode %s needs a machine with %d GB of memory: its gate is %d MiB, and the kernel, Docker and page tables hold about %d MiB before Bothy starts. Use a bigger machine, or free memory or stop something. ",
+				in.Stack.Meta.Mode, gb, gate, osOverheadMiB) + fix
+		}
+		add("memory", Fail, fmt.Sprintf("%d MiB available, %d MiB needed (%d MiB of container limits + %d MiB reserve)", avail, need, need-in.Stack.Meta.ReserveMiB, in.Stack.Meta.ReserveMiB), fix)
 	} else {
 		add("memory", OK, fmt.Sprintf("%d MiB available, %d MiB needed", avail, need), "")
 	}
@@ -335,4 +342,28 @@ func vparts(v string) [3]int {
 		out[i], _ = strconv.Atoi(p[:end])
 	}
 	return out
+}
+
+// osOverheadMiB is what a machine holds before Bothy starts: measured on the
+// lab's 6 GiB guest (Ubuntu 24.04, Docker idle), 5338 MiB of MemAvailable out of
+// 6144 (#568).
+const osOverheadMiB = 800
+
+// machineGB is the smallest common memory size whose MemAvailable fits a set's
+// whole gate (every limit plus the reserve): mini 2, standard 4, full 8 (#568).
+func machineGB(st *Stack) (gb, gate int) {
+	gate = st.Meta.ReserveMiB
+	for _, s := range st.Meta.Services {
+		gate += s.MemMiB
+	}
+	return machineGBFor(gate), gate
+}
+
+func machineGBFor(gate int) (gb int) {
+	for _, gb = range []int{1, 2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128} {
+		if gb*1024 >= gate+osOverheadMiB {
+			return gb
+		}
+	}
+	return gb
 }

@@ -184,6 +184,9 @@ type hostState struct {
 	ClusterProfile string   `json:"cluster_profile,omitempty"`
 	User           string   `json:"user"`
 	UserUnitDir    string   `json:"user_unit_dir"`
+	// Modules is the module set backup.tsv was last written for: by `host
+	// install`, `bothy update`, and `module add|remove` / `mode set` (#563).
+	Modules []string `json:"modules,omitempty"`
 }
 
 func (ho HostOptions) params() HostParams {
@@ -257,6 +260,36 @@ func backupTSV(st *Stack) []byte {
 	return b.Bytes()
 }
 
+// refreshHostSet keeps an installed host layer in step with the box's module
+// set: backup.tsv is rewritten for st, and host.json records the set. A box
+// without a host layer is left alone. It reports whether anything was written.
+func refreshHostSet(o Options, st *Stack) (bool, error) {
+	if !o.HostInstalled() {
+		return false, nil
+	}
+	changed := false
+	bt := filepath.Join(o.hostDir(), "backup.tsv")
+	if want := backupTSV(st); !sameFile(bt, want) {
+		if err := atomicWrite(bt, want, 0o644); err != nil {
+			return changed, err
+		}
+		changed = true
+	}
+	hs, err := readHostState(HostOptions{Options: o})
+	if err != nil || hs == nil {
+		return changed, err
+	}
+	if mods := moduleNames(st); !sameStrings(hs.Modules, mods) {
+		hs.Modules = mods
+		b, _ := json.MarshalIndent(hs, "", "  ")
+		if err := atomicWrite(filepath.Join(o.hostDir(), "host.json"), append(b, '\n'), 0o644); err != nil {
+			return changed, err
+		}
+		changed = true
+	}
+	return changed, nil
+}
+
 func readHostState(ho HostOptions) (*hostState, error) {
 	b, err := os.ReadFile(filepath.Join(ho.hostDir(), "host.json"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -278,6 +311,64 @@ func ours(path string) (exists, mine bool) {
 		return false, false
 	}
 	return true, bytes.HasPrefix(b, []byte(hostMarker))
+}
+
+// oursFor: the file is a unit bothy wrote for THIS install root (the marker
+// line names the root). Remove and purge take nothing else: not a unit somebody
+// else wrote, and not one another install root's host layer wrote.
+func oursFor(path, root string) (exists, mine bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false, false
+	}
+	first, _, _ := bytes.Cut(b, []byte("\n"))
+	return true, bytes.HasPrefix(first, []byte(hostMarker)) && bytes.HasSuffix(first, []byte(" for "+root+" - edits are overwritten."))
+}
+
+// installedHostUnits finds what a host layer left on this machine: the user
+// units bothy wrote for this root (removable without root), the system units
+// still installed in /etc (only root can remove them: the commands are
+// printed), and same-named files that are not ours (kept, and said so).
+func installedHostUnits(ctx context.Context, h Host, ho HostOptions) (user, sys []RenderedUnit, foreign []string, err error) {
+	all, err := RenderHostUnits(HostParams{Root: "/x", Code: "/x", EnvFile: "/x", StateRoot: "/x", UpdatesState: "/x", User: "x", Group: "x", Home: "/x", Path: "/x", Python: "/x", ClusterProfile: "x"}, HostGroups()[1:])
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, u := range all {
+		if u.System {
+			// still installed in /etc? (a read-only query)
+			o, err := h.Run(ctx, "systemctl", "is-enabled", u.Name)
+			if err == nil || (firstWord(o) != "-" && firstWord(o) != "not-found" && !strings.Contains(string(o), "No such file")) {
+				sys = append(sys, u)
+			}
+			continue
+		}
+		switch ex, mine := oursFor(ho.unitPath(u), ho.DataDir); {
+		case ex && mine:
+			user = append(user, u)
+		case ex:
+			foreign = append(foreign, ho.unitPath(u))
+		}
+	}
+	return user, sys, foreign, nil
+}
+
+// removeUserUnits disables and deletes user units found by installedHostUnits.
+func removeUserUnits(ctx context.Context, h Host, ho HostOptions, units []RenderedUnit, p func(string, ...any)) error {
+	for _, u := range units {
+		if u.Enable {
+			if o, err := h.Run(ctx, "systemctl", "--user", "disable", "--now", u.Name); err != nil {
+				p("  note: systemctl --user disable --now %s: %s", u.Name, strings.TrimSpace(string(o)))
+			}
+		}
+		if err := os.Remove(ho.unitPath(u)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if len(units) > 0 {
+		_, _ = h.Run(ctx, "systemctl", "--user", "daemon-reload")
+	}
+	return nil
 }
 
 func hostReceipt(ho HostOptions) (*Receipt, *Stack, error) {
@@ -343,7 +434,7 @@ func HostInstall(ctx context.Context, h Host, ho HostOptions, out io.Writer) err
 	}
 	opt := dedupe(optGroups(ho.Groups))
 	sort.Strings(opt)
-	stb, _ := json.MarshalIndent(hostState{Groups: append([]string{HostCore}, opt...), ClusterProfile: ho.ClusterProfile, User: ho.User, UserUnitDir: ho.UserUnitDir}, "", "  ")
+	stb, _ := json.MarshalIndent(hostState{Groups: append([]string{HostCore}, opt...), ClusterProfile: ho.ClusterProfile, User: ho.User, UserUnitDir: ho.UserUnitDir, Modules: moduleNames(st)}, "", "  ")
 	files[filepath.Join(ho.hostDir(), "host.json")] = append(stb, '\n')
 	for _, u := range units {
 		files[ho.unitPath(u)] = u.Content
@@ -460,6 +551,40 @@ func HostInstall(ctx context.Context, h Host, ho HostOptions, out io.Writer) err
 	}
 	printSudo(p, ho, units, drop)
 	p("\nhost layer installed: units run %s (release %s). `bothy host status` shows them.", filepath.Join(ho.hostDir(), "current"), strings.TrimPrefix(rec.Version, "v"))
+	return nil
+}
+
+// InstallWithHost is `bothy install --host` (#563, opt-in): the install, and
+// when it is complete, `bothy host install` for the same root. The groups are
+// core plus whatever an earlier `host install` chose (host.json), so a re-run
+// never drops an opt-in group. A dry run plans the host step only when a
+// complete receipt already exists (it needs one to know the release).
+func InstallWithHost(ctx context.Context, h Host, ho HostOptions, out io.Writer) error {
+	if err := Install(ctx, h, ho.Options, out); err != nil {
+		return err
+	}
+	p := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
+	if ho.DryRun {
+		if rec, _ := readReceipt(ho.receiptPath()); rec == nil || rec.Status != "complete" {
+			p("\nthen (--host): bothy host install - the core units (bothy-backup.timer, bothy-collector.timer) from the release's host asset; planned once the install exists.")
+			return nil
+		}
+	}
+	if prev, err := readHostState(ho); err != nil {
+		return err
+	} else if prev != nil && len(ho.Groups) == 0 {
+		ho.Groups, ho.ClusterProfile = optGroups(prev.Groups), prev.ClusterProfile
+		if ho.UserUnitDir == "" {
+			ho.UserUnitDir = prev.UserUnitDir
+		}
+	}
+	p("\n-> the host layer (--host): bothy host install")
+	if err := HostInstall(ctx, h, ho, out); err != nil {
+		if ho.DryRun {
+			return err
+		}
+		return fmt.Errorf("the install is complete, but its host layer is not: %w (fix that, then run `bothy host install`)", err)
+	}
 	return nil
 }
 
@@ -636,29 +761,16 @@ func HostRemove(ctx context.Context, h Host, ho HostOptions, out io.Writer) erro
 	if err != nil {
 		return err
 	}
-	groups := HostGroups()[1:] // every group: a unit left from an older choice goes too
 	if s != nil && s.UserUnitDir != "" {
 		ho.UserUnitDir = s.UserUnitDir
 	}
-	all, err := RenderHostUnits(HostParams{Root: "/x", Code: "/x", EnvFile: "/x", StateRoot: "/x", UpdatesState: "/x", User: "x", Group: "x", Home: "/x", Path: "/x", Python: "/x", ClusterProfile: "x"}, groups)
+	// every group: a unit left from an older choice goes too
+	userUnits, sysLeft, foreign, err := installedHostUnits(ctx, h, ho)
 	if err != nil {
 		return err
 	}
-	var userUnits, sysLeft []RenderedUnit
-	for _, u := range all {
-		if u.System {
-			// still installed in /etc? (a read-only query)
-			o, err := h.Run(ctx, "systemctl", "is-enabled", u.Name)
-			if err == nil || (firstWord(o) != "-" && firstWord(o) != "not-found" && !strings.Contains(string(o), "No such file")) {
-				sysLeft = append(sysLeft, u)
-			}
-			continue
-		}
-		if ex, mine := ours(ho.unitPath(u)); ex && mine {
-			userUnits = append(userUnits, u)
-		} else if ex {
-			p("  keep  %s (not written by bothy)", ho.unitPath(u))
-		}
+	for _, f := range foreign {
+		p("  keep  %s (not written by bothy for %s)", f, ho.DataDir)
 	}
 	rendered := []string{filepath.Join(ho.hostDir(), "host.env"), filepath.Join(ho.hostDir(), "backup.tsv"), filepath.Join(ho.hostDir(), "host.json"), filepath.Join(ho.hostDir(), "units")}
 	p("bothy host remove: %s (%s; the host code and all data are kept)", ho.DataDir, map[bool]string{true: "dry run", false: "apply"}[ho.DryRun])
@@ -680,18 +792,8 @@ func HostRemove(ctx context.Context, h Host, ho HostOptions, out io.Writer) erro
 		p("\nDry run: nothing was removed or run.")
 		return nil
 	}
-	for _, u := range userUnits {
-		if u.Enable {
-			if o, err := h.Run(ctx, "systemctl", "--user", "disable", "--now", u.Name); err != nil {
-				p("  note: systemctl --user disable --now %s: %s", u.Name, strings.TrimSpace(string(o)))
-			}
-		}
-		if err := os.Remove(ho.unitPath(u)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	if len(userUnits) > 0 {
-		_, _ = h.Run(ctx, "systemctl", "--user", "daemon-reload")
+	if err := removeUserUnits(ctx, h, ho, userUnits, p); err != nil {
+		return err
 	}
 	for _, f := range rendered {
 		if err := os.RemoveAll(f); err != nil {
