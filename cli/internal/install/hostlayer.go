@@ -590,6 +590,15 @@ func InstallWithHost(ctx context.Context, h Host, ho HostOptions, out io.Writer)
 	return nil
 }
 
+// HostLayerRecorded: this install root has had `bothy host install` (its
+// host.json exists). A re-run of `bothy install` then converges the host layer
+// as well, which is how a reinstall after a plain uninstall enables the units
+// that uninstall stopped (#574).
+func HostLayerRecorded(root string) bool {
+	st, err := os.Stat(filepath.Join(root, "host", "host.json"))
+	return err == nil && st.Mode().IsRegular()
+}
+
 // optGroups drops core (always installed) from a recorded group list.
 func optGroups(in []string) []string {
 	var out []string

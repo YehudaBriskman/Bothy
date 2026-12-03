@@ -101,7 +101,7 @@ func TestFullStack(t *testing.T) {
 	for _, i := range m.Inputs {
 		in = append(in, i.Name+":"+i.Flag+":"+map[bool]string{true: "required", false: "optional"}[i.Required])
 	}
-	if got := strings.Join(in, ","); got != "BOX_IP:box-ip:required,DEV_LOGIN_USER:login-email:required,KUBE_CONTEXT:kube-context:optional" {
+	if got := strings.Join(in, ","); got != "BOX_IP:box-ip:required,DEV_LOGIN_USER:login-email:required,KUBE_CONTEXT:kube-context:optional,NOTES_DIR:notes-dir:optional" {
 		t.Errorf("inputs: %s", got)
 	}
 	if strings.Contains(string(set.Compose), "100.") || strings.Contains(string(set.Compose), "thales-scc") {

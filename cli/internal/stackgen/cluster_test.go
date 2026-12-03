@@ -337,3 +337,59 @@ func TestClusterTokensAreWhereTheMountsAre(t *testing.T) {
 		}
 	}
 }
+
+// A directory input replaces a module's own folder, read-only; anything else is refused.
+func TestDirectoryInputBind(t *testing.T) {
+	compose := `services:
+  app:
+    image: example/app:1
+    healthcheck: {test: ["CMD", "true"]}
+    deploy: {resources: {limits: {memory: 64m}}}
+`
+	mk := func(vol, kind string) string {
+		return `schema: 2
+modes:
+  m: {title: M, project: p, reserve_mib: 1}
+modules:
+  app:
+    compose: c/compose.yml
+    services: [app]
+    memory_mib: 64
+    modes: [m]
+    inputs:
+      - {name: DIR, flag: dir, kind: ` + kind + `, description: d}
+    overrides:
+      app:
+        volumes_add: ["` + vol + `"]
+`
+	}
+	fs := fstest.MapFS{"c/compose.yml": {Data: []byte(compose)}}
+	gen := func(body string) (*SetOut, error) {
+		ms, err := Parse([]byte(body))
+		if err != nil {
+			return nil, err
+		}
+		return GenSet(fs, ms, "m", []string{"app"})
+	}
+	set, err := gen(mk("${DIR:-./data}:/data:ro", "directory"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := string(set.Compose); !strings.Contains(c, "- ${DIR:-./app/data}:/data:ro\n") {
+		t.Errorf("bind:\n%s", c)
+	}
+	if strings.Join(set.Meta.Mkdirs, ",") != "app/data" {
+		t.Errorf("mkdirs: %v", set.Meta.Mkdirs)
+	}
+	for name, body := range map[string]string{
+		"writable":         mk("${DIR:-./data}:/data", "directory"),
+		"not a directory":  mk("${DIR:-./data}:/data:ro", "address"),
+		"default escapes":  mk("${DIR:-./../x}:/data:ro", "directory"),
+		"undeclared input": mk("${OTHER:-./data}:/data:ro", "directory"),
+		"absolute default": mk("${DIR:-/etc}:/data:ro", "directory"),
+	} {
+		if _, err := gen(body); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

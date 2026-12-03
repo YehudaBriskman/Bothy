@@ -818,6 +818,24 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				// so its default is taken as the source and the variable dropped:
 				// the generated stack is what it was before the variable existed.
 				vs = stripLiveVar(vs)
+				// ${INPUT:-./rel}:/target:ro - a directory input of the mount's
+				// module replaces its own folder; read-only, always.
+				if m := inputBindRe.FindStringSubmatch(vs); m != nil {
+					if !ms.moduleHasInput(vm, m[1], "directory") {
+						return nil, fmt.Errorf("service %s: volume %q: %s is not a directory input of module %s", s, vs, m[1], vm)
+					}
+					if !strings.HasSuffix(m[3], ":ro") || strings.Contains(m[2], "..") {
+						return nil, fmt.Errorf("service %s: volume %q: a bind chosen by an input must be ./relative by default and mounted read-only (:ro)", s, vs)
+					}
+					rel := path.Join(s, strings.TrimPrefix(m[2], "./"))
+					mkdirs[rel] = true
+					if modMkdirs[vm] == nil {
+						modMkdirs[vm] = map[string]bool{}
+					}
+					modMkdirs[vm][rel] = true
+					nv = append(nv, "${"+m[1]+":-./"+rel+"}"+m[3])
+					continue
+				}
 				parts := strings.SplitN(vs, ":", 3)
 				if len(parts) < 2 {
 					return nil, fmt.Errorf("service %s: volume %q has no target", s, vs)
@@ -1235,6 +1253,17 @@ func netNames(v any) []string {
 var liveVarRe = regexp.MustCompile(`^\$\{BOTHY_[A-Z0-9_]+:-([^}$]*)\}`)
 
 // stripLiveVar replaces a leading ${BOTHY_X:-default} with its default.
+var inputBindRe = regexp.MustCompile(`^\$\{([A-Z][A-Z0-9_]*):-(\./[^}$:]*)\}(:/[^:]+:ro)$`)
+
+func (ms *Modes) moduleHasInput(module, name, kind string) bool {
+	for _, in := range ms.Modules[module].Inputs {
+		if in.Name == name && in.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
 func stripLiveVar(vs string) string {
 	if m := liveVarRe.FindStringSubmatchIndex(vs); m != nil {
 		return vs[m[2]:m[3]] + vs[m[1]:]

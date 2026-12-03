@@ -51,7 +51,9 @@ plugin) and a user who can use it. Everything it would do is printed first;
   --host     after a complete install, also run ` + "`bothy host install`" + `: the
              host layer's core units (the nightly backup, the collector), user
              units with no root. Opt-in; groups an earlier ` + "`bothy host install --with`" + `
-             chose are kept. See ` + "`bothy host --help`" + `.
+             chose are kept. See ` + "`bothy host --help`" + `. Implied when the
+             root already has a host layer (host/host.json), so a reinstall
+             after a plain uninstall enables the units it stopped.
   --manifest, --checksums   a path or https URL (default: this version's GitHub release)
   --import-env FILE   take the secrets the modules declare from FILE (KEY=value
              lines, e.g. a checkout box's .env) verbatim instead of generating
@@ -89,7 +91,8 @@ rendered only into <root>/stack/.env (0600). A re-run, update or module change
 never regenerates them; they are never printed or put in receipt.json.
 
 uninstall removes the containers, network and generated files and keeps secrets
-and data. --purge also deletes them, after you type a confirmation phrase, and
+and data. It stops the host layer's user units (disable --now) and keeps their
+files; system units get the printed sudo command. --purge also deletes them, after you type a confirmation phrase, and
 takes away the host layer's user units that bothy wrote for this root (never a
 unit it did not write; system units need root, so their commands are printed).
 `
@@ -128,15 +131,17 @@ func cmdInstall(args []string, flags map[string]string, g globals, io IO) error 
 	}
 	ctx, cancel := signalContext()
 	defer cancel()
-	if flags["host"] == "true" {
+	if v, ok := flags["host"]; ok && v != "true" {
+		return usagef("--host takes no value (got %q)", v)
+	}
+	// --host, or a root whose host layer was installed before: a reinstall
+	// after a plain uninstall enables the units it stopped (#574).
+	if flags["host"] == "true" || install.HostLayerRecorded(o.DataDir) {
 		ho, err := hostOptions(o, map[string]string{}, io)
 		if err != nil {
 			return err
 		}
 		return install.InstallWithHost(ctx, install.SysHost{}, ho, io.Out)
-	}
-	if v, ok := flags["host"]; ok {
-		return usagef("--host takes no value (got %q)", v)
 	}
 	return install.Install(ctx, install.SysHost{}, o, io.Out)
 }

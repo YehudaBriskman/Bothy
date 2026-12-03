@@ -59,7 +59,9 @@ binary, no checkout) gets its units from `bothy host install` instead (or
 - `bothy host status` shows each unit (missing, stale, enabled, active) and
   exits non-zero when something needs `bothy host install`; `bothy host remove`
   takes the units away and keeps the code and every backup. `bothy uninstall
-  --purge` takes the user units away too. Both remove only a unit whose first
+  --purge` takes the user units away too; a plain `bothy uninstall` disables and
+  stops them and keeps their files (#574), and a reinstall (`bothy install`, which
+  implies `--host` once `host/host.json` exists) enables them again. Both remove only a unit whose first
   line is bothy's marker naming THIS install root: a unit somebody else wrote,
   or one written for another root, is kept and named.
 - `scripts/backup.sh` reads `<root>/host/host.env` (`BOTHY_LAYOUT=installed`)

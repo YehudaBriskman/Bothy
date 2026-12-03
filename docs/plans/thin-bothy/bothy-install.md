@@ -155,7 +155,9 @@ the **generated** files, remove the stack directories **only if empty** (`os.Rem
 directory with content is kept), delete the receipt. **Kept: `master.key`, any data directory with content,
 pulled images.** `--purge` additionally deletes secrets, images and the install root, and **only after the
 person types `delete bothy data`**; a wrong answer deletes nothing (proven in the lab). The purge refuses a
-path that is not a plain directory named `bothy` (or `secrets`), is `$HOME` or is `/`.
+path that is not a plain directory named `bothy` (or `secrets`), is `$HOME` or is `/`. With a host layer, a
+plain uninstall disables and stops its user units and keeps their files (#574; system units get the printed
+`sudo systemctl disable --now`), and `--purge` deletes them.
 
 **`bothy update`** (built, 2026-11-17; user-run, decision Q4). The stack-apply step installs the release **the
 running binary belongs to** (the stack definition is embedded, so a newer release arrives as a newer binary). Moving

@@ -58,8 +58,11 @@ type Options struct {
 	Yes      bool
 	In       io.Reader
 	imported map[string]string // the declared secrets ImportEnv carries and this machine lacks
-	previous *Previous
-	pending  *PendingOp // set by the module verbs: recorded in the in-progress receipt
+	// addModules: a FIRST install runs the mode's preset plus these (`bothy
+	// migrate` carries a checkout's cluster overlay as the cluster module).
+	addModules []string
+	previous   *Previous
+	pending    *PendingOp // set by the module verbs: recorded in the in-progress receipt
 	// HTTPGet is the verify probe; nil means net/http.
 	HTTPGet func(url string) (int, []byte, error)
 }
@@ -109,6 +112,8 @@ type Receipt struct {
 	// Inputs are the set's box-specific values (an address, an e-mail, a kube
 	// context): not secret, kept so update and module changes render them again.
 	Inputs map[string]string `json:"inputs,omitempty"`
+	// MigratedFrom is the checkout `bothy migrate` adopted this box from (#539).
+	MigratedFrom string `json:"migrated_from,omitempty"`
 }
 
 // PendingOp is an unfinished module change.
@@ -303,6 +308,19 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 		}
 		names = o.Modules
 	}
+	if rec == nil && len(o.addModules) > 0 {
+		ms, err := Catalogue()
+		if err != nil {
+			return err
+		}
+		def, err := ms.DefaultSet(o.Mode)
+		if err != nil {
+			return err
+		}
+		if names, err = ms.Closure(append(append([]string{}, def...), o.addModules...)); err != nil {
+			return err
+		}
+	}
 	st, err := LoadStackSet(o.Mode, names)
 	if err != nil {
 		return err
@@ -472,6 +490,19 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 	return nil
 }
 
+// defaultGet is the verify probe on the real machine. Probing this machine's
+// own address must never go through HTTP(S)_PROXY.
+func defaultGet(u string) (int, []byte, error) {
+	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	r, err := c.Get(u)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer r.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+	return r.StatusCode, b, err
+}
+
 func recordFailure(o Options, err error) {
 	if r, _ := readReceipt(o.receiptPath()); r != nil {
 		r.LastError = err.Error()
@@ -569,6 +600,9 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 		Bind: o.Bind, Port: portOr(o, st.Meta.Publish[0].Default), DataDir: o.DataDir, ConfigDir: o.ConfigDir,
 		Project: st.Meta.Project, Images: images, Previous: o.previous, Modules: moduleNames(st), Pending: o.pending,
 		ExposeUnauthenticated: o.ExposeUnauthenticated, Inputs: nilIfEmpty(o.Inputs)}
+	if rec != nil {
+		want.MigratedFrom = rec.MigratedFrom // a migrated box stays one through updates and set changes
+	}
 	recDone := rec != nil && rec.Status == "complete" && rec.Version == m.Version && rec.ManifestSHA256 == msha &&
 		rec.Bind == want.Bind && rec.Port == want.Port && rec.Pending == nil && sameStrings(rec.Modules, want.Modules) &&
 		rec.ExposeUnauthenticated == want.ExposeUnauthenticated && sameMap(rec.Inputs, want.Inputs) && rec.Mode == want.Mode
@@ -812,17 +846,7 @@ var verifyRetries = 30
 func verify(ctx context.Context, h Host, o Options, st *Stack, m *Manifest, out io.Writer) error {
 	get := o.HTTPGet
 	if get == nil {
-		// Probing this machine's own address must never go through HTTP(S)_PROXY.
-		c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}
-		get = func(u string) (int, []byte, error) {
-			r, err := c.Get(u)
-			if err != nil {
-				return 0, nil, err
-			}
-			defer r.Body.Close()
-			b, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
-			return r.StatusCode, b, err
-		}
+		get = defaultGet
 	}
 	probe := o.Bind
 	if probe == "0.0.0.0" || probe == "" {

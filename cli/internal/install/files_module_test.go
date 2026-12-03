@@ -22,7 +22,7 @@ func TestFilesModuleIsReadOnlyAndRoutedReadOnly(t *testing.T) {
 		t.Fatalf("mini has no bothy-files service with its 256m limit: %+v", st.Meta.Services)
 	}
 	c := string(st.Compose)
-	for _, must := range []string{"./bothy-files/notes:/repos/notes:ro", "read_only: true", "no-new-privileges:true", "- /audit"} {
+	for _, must := range []string{"${NOTES_DIR:-./bothy-files/notes}:/repos/notes:ro", "read_only: true", "no-new-privileges:true", "- /audit"} {
 		if !strings.Contains(c, must) {
 			t.Errorf("compose lacks %q", must)
 		}

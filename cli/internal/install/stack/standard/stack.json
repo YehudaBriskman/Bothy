@@ -43,6 +43,9 @@
       "mkdirs": [
         "bothy-files/notes",
         "bothy-files/policy"
+      ],
+      "inputs": [
+        "NOTES_DIR"
       ]
     },
     {
@@ -411,6 +414,14 @@
     {
       "module": "settings",
       "dir": "bothy-settings/state"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "NOTES_DIR",
+      "flag": "notes-dir",
+      "kind": "directory",
+      "description": "an existing folder on this machine to serve as the notes root, read-only, instead of the install's own bothy-files/notes (bothy migrate passes the checkout's notes folder)."
     }
   ]
 }
