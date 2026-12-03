@@ -25,6 +25,13 @@
 #                         bytes  a path via the edge equals a file inside a service
 #                         http   a path via the edge contains a given text
 #   overrides           adjust a repo service for an installed box (see `edge`)
+#   secrets             [{name, kind}] the module's services read from the stack's .env.
+#                       kind: password (24 x [A-Za-z0-9]) | hex32 (64 hex) | cookie
+#                       (url-safe base64 of 32 bytes). `bothy install` generates each
+#                       once on the machine into <config dir>/secrets/<name> (0600),
+#                       renders it into <root>/stack/.env (0600) and never regenerates
+#                       it; a name shared by two modules is one value (same kind).
+#                       BOTHY_* and the publish variables are the installer's own.
 #
 # The generator is deliberately strict. It refuses (loudly, at generate time) a
 # selected service that bind-mounts anything not declared below, because the repo

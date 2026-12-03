@@ -21,7 +21,7 @@ const installHelp = `bothy install - install BothyBox on this machine from the r
 
   bothy install [--mode mini] [--bind 127.0.0.1] [--port 80] [--dry-run]
                 [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
-                [--allow-downgrade]
+                [--allow-downgrade] [--import-env FILE]
   bothy update [--check] [--to vX.Y.Z] [--this-release] [--dry-run] [--allow-downgrade]
                [--require-attestation] [--wait-timeout SECONDS] [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
   bothy uninstall [--purge] [--dry-run] [--root DIR] [--config-dir DIR]
@@ -34,6 +34,10 @@ plugin) and a user who can use it. Everything it would do is printed first;
              Use 0.0.0.0 to reach it from other machines; the first login is then
              plain HTTP, so only do that on a network you trust.
   --manifest, --checksums   a path or https URL (default: this version's GitHub release)
+  --import-env FILE   take the secrets the modules declare from FILE (KEY=value
+             lines, e.g. a checkout box's .env) verbatim instead of generating
+             them. A secret this machine already holds is never replaced; a
+             different value in FILE is refused. Values are never printed.
   --require-attestation   make a skipped attestation check fatal (no gh, gh too old
              or not logged in, a network error, a local source). Without it those
              cases are skipped with a printed command; a verdict of "not attested"
@@ -60,6 +64,11 @@ The files module serves ONE read-only notes folder, <root>/stack/bothy-files/not
 and this install has no login: with --bind 0.0.0.0 anyone who can reach the port
 can read that folder. Keep it to a network you trust, or keep the default bind.
 
+Secrets: master.key and every secret a module declares are generated on this
+machine on the first run, one 0600 file each in <config-dir>/secrets (0700), and
+rendered only into <root>/stack/.env (0600). A re-run, update or module change
+never regenerates them; they are never printed or put in receipt.json.
+
 uninstall removes the containers, network and generated files and keeps secrets
 and data. --purge also deletes them, after you type a confirmation phrase.
 `
@@ -84,6 +93,9 @@ func cmdInstall(args []string, flags map[string]string, g globals, io IO) error 
 func cmdUpdate(args []string, flags map[string]string, g globals, io IO) error {
 	if len(args) > 0 {
 		return usagef("update takes flags, not arguments (got %q); try `bothy update --help`", args[0])
+	}
+	if _, ok := flags["import-env"]; ok {
+		return usagef("--import-env is for `bothy install`: an update never replaces a secret")
 	}
 	if _, ok := flags["help"]; ok {
 		fmt.Fprint(io.Out, installHelp)
@@ -212,6 +224,17 @@ func installOptions(flags map[string]string, io IO) (install.Options, error) {
 		RequireAttestation: flags["require-attestation"] == "true"}
 	if v := flags["mode"]; v != "" {
 		o.Mode = v
+	}
+	if v, ok := flags["import-env"]; ok {
+		if v == "" || v == noValue || v == "true" {
+			return o, usagef("--import-env needs a file")
+		}
+		if !filepath.IsAbs(v) {
+			if wd, err := os.Getwd(); err == nil {
+				v = filepath.Join(wd, v)
+			}
+		}
+		o.ImportEnv = v
 	}
 	if v := flags["bind"]; v != "" {
 		if net.ParseIP(v) == nil {

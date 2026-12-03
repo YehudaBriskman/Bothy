@@ -29,3 +29,22 @@ func TestInstallOptionsBindAndPaths(t *testing.T) {
 		t.Errorf("empty HOME: %v", err)
 	}
 }
+
+func TestInstallOptionsImportEnv(t *testing.T) {
+	io := IO{Getenv: func(k string) string { return map[string]string{"HOME": "/home/u"}[k] }, Version: "2026.11.0"}
+	o, err := installOptions(map[string]string{"import-env": "/srv/old/.env"}, io)
+	if err != nil || o.ImportEnv != "/srv/old/.env" {
+		t.Fatalf("%+v %v", o, err)
+	}
+	if o, err := installOptions(map[string]string{"import-env": "rel.env"}, io); err != nil || !strings.HasSuffix(o.ImportEnv, "/rel.env") || !strings.HasPrefix(o.ImportEnv, "/") {
+		t.Errorf("relative --import-env: %q %v", o.ImportEnv, err)
+	}
+	for _, bad := range []string{"", noValue, "true"} {
+		if _, err := installOptions(map[string]string{"import-env": bad}, io); err == nil || !strings.Contains(err.Error(), "needs a file") {
+			t.Errorf("--import-env %q: %v", bad, err)
+		}
+	}
+	if err := cmdUpdate(nil, map[string]string{"import-env": "/x"}, globals{}, io); err == nil || !strings.Contains(err.Error(), "never replaces a secret") {
+		t.Errorf("update --import-env: %v", err)
+	}
+}

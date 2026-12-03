@@ -106,5 +106,14 @@ func LoadStackSet(mode string, names []string) (*Stack, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Stack{Meta: out.Meta, Compose: out.Compose, Files: out.Files}, nil
+	st := &Stack{Meta: out.Meta, Compose: out.Compose, Files: out.Files}
+	if stackHook != nil {
+		stackHook(st)
+	}
+	return st, nil
 }
+
+// stackHook is a test seam: it adjusts every generated set (a test adds
+// declared secrets to the embedded catalogue, which declares none yet). Nil in
+// production.
+var stackHook func(*Stack)

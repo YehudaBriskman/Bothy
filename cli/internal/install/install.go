@@ -36,8 +36,13 @@ type Options struct {
 	// "not attested" is fatal either way).
 	RequireAttestation bool
 	WaitTimeout        int // seconds `compose up --wait` may take; 0 means 180
-	previous           *Previous
-	pending            *PendingOp // set by the module verbs: recorded in the in-progress receipt
+	// ImportEnv is a KEY=value file (a checkout box's .env) whose declared
+	// secrets are taken verbatim instead of generated (`--import-env`, for
+	// `bothy migrate`). Install only; a held secret is never replaced by it.
+	ImportEnv string
+	imported  map[string]string // the declared secrets ImportEnv carries and this machine lacks
+	previous  *Previous
+	pending   *PendingOp // set by the module verbs: recorded in the in-progress receipt
 	// HTTPGet is the verify probe; nil means net/http.
 	HTTPGet func(url string) (int, []byte, error)
 }
@@ -152,8 +157,10 @@ func sameFile(path string, want []byte) bool {
 	return err == nil && bytes.Equal(got, want)
 }
 
-// EnvFile renders the stack's .env: the digest refs and the published port.
-func EnvFile(st *Stack, o Options, images map[string]string) []byte {
+// EnvFile renders the stack's .env: the digest refs, the published port and the
+// module set's secrets (held: name -> value, from secrets.go). It is the only
+// file a secret value is written to besides its own.
+func EnvFile(st *Stack, o Options, images map[string]string, held map[string]string) []byte {
 	var b strings.Builder
 	b.WriteString("# Written by `bothy install`. Rewritten on every run: do not edit.\n")
 	fmt.Fprintf(&b, "BOTHY_BIND=%s\n", o.Bind)
@@ -164,6 +171,7 @@ func EnvFile(st *Stack, o Options, images map[string]string) []byte {
 	for _, k := range keys {
 		fmt.Fprintf(&b, "%s=%s\n", k, images[k])
 	}
+	b.WriteString(secretEnv(st, held))
 	return []byte(b.String())
 }
 
@@ -257,6 +265,14 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 	}
 
 	// 3. the plan.
+	imported, importNames, err := loadImport(o, st)
+	if err != nil {
+		return err
+	}
+	o.imported = imported
+	if o.ImportEnv != "" {
+		p("import: %d secret(s) from %s taken verbatim (%s); values are not printed", len(importNames), o.ImportEnv, strings.Join(importNames, ", "))
+	}
 	images := map[string]string{}
 	for _, s := range st.Meta.Services {
 		ref, err := m.Lookup(s.ImageKey, s.Own)
@@ -404,7 +420,27 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 	key := filepath.Join(o.secretsDir(), "master.key")
 	ksState, kerr := keyState(key)
 	keyOK := kerr == nil && ksState == "ok" // done only when it PARSES; legacy hex is converted, an empty file regenerated
-	acts = append(acts, Action{"secrets", fmt.Sprintf("generate %s (32 random bytes in the `bothy-master-key v1` format the settings store reads, 0600, in a 0700 directory, written crash-safely; never printed, never in the binary)", key), keyOK,
+	ss := scanSecrets(o, st)
+	desc := fmt.Sprintf("generate %s (32 random bytes in the `bothy-master-key v1` format the settings store reads, 0600, in a 0700 directory, written crash-safely; never printed, never in the binary)", key)
+	if len(ss.missing) > 0 {
+		var gen, imp []string
+		for _, r := range ss.missing {
+			if _, ok := o.imported[r.Name]; ok {
+				imp = append(imp, r.Name)
+			} else {
+				gen = append(gen, r.Name+" ("+r.Kind+")")
+			}
+		}
+		desc += fmt.Sprintf("; and the module secrets, one 0600 file each in %s, created once and never regenerated or printed:", o.secretsDir())
+		if len(gen) > 0 {
+			desc += " generate " + strings.Join(gen, ", ")
+		}
+		if len(imp) > 0 {
+			desc += " import " + strings.Join(imp, ", ")
+		}
+	}
+	secretsDone := keyOK && len(ss.missing) == 0 && !ss.loosePerm && ss.err == nil
+	acts = append(acts, Action{"secrets", desc, secretsDone,
 		func(context.Context) error {
 			if err := os.MkdirAll(o.secretsDir(), 0o700); err != nil {
 				return err
@@ -415,7 +451,10 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 			if err := os.Chmod(o.secretsDir(), 0o700); err != nil {
 				return err
 			}
-			return ensureMasterKey(key)
+			if err := ensureMasterKey(key); err != nil {
+				return err
+			}
+			return ensureSecrets(o, st)
 		}})
 
 	// receipt (in-progress marker, written before anything is started)
@@ -437,7 +476,9 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 		}})
 
 	// stack files
-	envB := EnvFile(st, o, images)
+	// .env carries the secrets: a missing one makes it stale now, and it is
+	// rendered again from what is held once the secrets step has run.
+	envB := EnvFile(st, o, images, ss.held)
 	files := map[string][]byte{"compose.yml": st.Compose, ".env": envB}
 	for n, b := range st.Files {
 		files[n] = b
@@ -445,12 +486,24 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 	names := sortedKeys(files)
 	var stale []string
 	for _, n := range names {
+		if n == ".env" && (len(ss.missing) > 0 || ss.err != nil) {
+			stale = append(stale, n)
+			continue
+		}
 		if !sameFile(filepath.Join(o.stackDir(), filepath.FromSlash(n)), files[n]) {
 			stale = append(stale, n)
 		}
 	}
-	acts = append(acts, Action{"files", fmt.Sprintf("write %s (embedded stack for %s; .env carries the digest refs)", strings.Join(names, ", "), o.Mode), len(stale) == 0,
+	acts = append(acts, Action{"files", fmt.Sprintf("write %s (embedded stack for %s; .env carries the digest refs and the module secrets, 0600)", strings.Join(names, ", "), o.Mode), len(stale) == 0,
 		func(context.Context) error {
+			now := scanSecrets(o, st)
+			if now.err != nil {
+				return now.err
+			}
+			if len(now.missing) > 0 {
+				return fmt.Errorf("secret %s is not on this machine yet: the secrets step must run first", now.missing[0].Name)
+			}
+			files[".env"] = EnvFile(st, o, images, now.held)
 			for _, n := range names {
 				perm := os.FileMode(0o644)
 				if n == ".env" {
