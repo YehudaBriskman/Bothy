@@ -341,12 +341,36 @@ func moduleChange(ctx context.Context, h Host, o Options, op string, c ModuleCha
 	// preflight: the budget and the host, for what is ADDED (the running stack is
 	// already out of MemAvailable)
 	if op == "add" && !resume {
-		delta := &Stack{Meta: stackgen.Meta{ReserveMiB: newSt.Meta.ReserveMiB, Services: fresh, Publish: nil}}
+		// the ports this change adds: a module's rows never take --port, so the
+		// delta is checked at the rows' defaults, and they are not ours yet
+		oldPub := map[string]bool{}
+		for _, r := range oldSt.Meta.Publish {
+			oldPub[r.Env] = true
+		}
+		var newPub []stackgen.PublishRow
+		for _, r := range newSt.Meta.Publish {
+			if !oldPub[r.Env] {
+				newPub = append(newPub, r)
+				p("publishes %s:%d (%s, container port %d)", o.Bind, r.Default, r.Service, r.Container)
+			}
+		}
+		oldHA := map[string]bool{}
+		for _, r := range oldSt.Meta.HostAccess {
+			oldHA[r.Service] = true
+		}
+		var newHA []stackgen.HostAccessRow
+		for _, r := range newSt.Meta.HostAccess {
+			if !oldHA[r.Service] {
+				newHA = append(newHA, r)
+			}
+		}
+		printHostAccess(p, newHA)
+		delta := &Stack{Meta: stackgen.Meta{ReserveMiB: newSt.Meta.ReserveMiB, Services: fresh, Publish: newPub}}
 		var pm *Manifest
 		if len(fresh) > 0 {
 			pm = m
 		}
-		pf := Preflight(ctx, h, PreflightIn{Stack: delta, Manifest: pm, Bind: o.Bind, Port: o.Port, DataDir: nearest(o.DataDir), OwnPortsOK: true})
+		pf := Preflight(ctx, h, PreflightIn{Stack: delta, Manifest: pm, Bind: o.Bind, DataDir: nearest(o.DataDir)})
 		pf = append(pf, volumeChecks(o, oldSt, newSt)...)
 		p("\npreflight (for the %d MiB this adds):", sumMem(fresh))
 		for _, c := range pf {

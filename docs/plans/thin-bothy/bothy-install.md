@@ -674,7 +674,10 @@ the write, delete and raw/archive routes of `files` (deliberately not exposed).
    `PinnedManifestSHA` in the release build.
 2. Re-run `REPAIR_CHECKSUMS=0 lab/install-proof/run-lab-release.sh <tag>` on the next release (the default https path, no
    local copies), and a verified attestation with an authenticated `gh` in the guest. Done once with workarounds (10c).
-3. Add `env_set` and a `contains` verify kind (small Go) so the next module really is data-only.
+3. Add `env_set` and a `contains` verify kind (small Go) so the next module really is data-only. *Done:* `contains`
+   is `health.http`; `env_set` landed with the rest of the `standard`/`full` vocabulary in #532 (per-module `publish`,
+   `edge_files`, named `volumes` with `external_name`, network `keep_name`, `host_access`, `files` directories), and
+   the `files` module now sets `POLICY_FILE` with `env_set` and runs the image's own CMD.
 4. Run the proof on `lab-mini` and an arm64 guest (needs qemu-system-aarch64 and firmware on the host).
 5. Wire the web updater to read the receipt's manifest and call the same update code; add the system scope.
 6. Wire `bothy.sh` to download the binary (checksum-verified) instead of cloning.

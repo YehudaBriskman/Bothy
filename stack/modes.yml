@@ -24,7 +24,33 @@
 #                       containers' healthchecks (a module needs at least one of the two):
 #                         bytes  a path via the edge equals a file inside a service
 #                         http   a path via the edge contains a given text
-#   overrides           adjust a repo service for an installed box (see `edge`)
+#   overrides           adjust a repo service for an installed box (see `edge`):
+#                       command_remove/command_add/replace, volumes_remove/volumes_add,
+#                       tmpfs_add, env_remove, env_set (KEY=value), drop_keys,
+#                       labels_remove, labels_set
+#   files               a `from` that is a DIRECTORY is copied whole (a provisioning
+#                       tree, a realm export); regular files only, never empty
+#   publish             host ports the module's services publish, rows like a mode's
+#                       (`--port` moves only the mode's first row; a module's rows
+#                       publish their default). env and default port are unique
+#                       across the whole catalogue
+#   edge_files          static Traefik dynamic files ({from, to?}) copied into the
+#                       mode's edge dir and linted with the generated routes: http
+#                       only, no Host(), exact Path() at priority >= 2, entrypoints
+#                       that exist, backends and forwardAuth that name a service of
+#                       the set
+#   volumes             the named volumes its services mount: {name: {}} becomes
+#                       `bothy-<name>`; {name: {external_name: X}} uses X, so a box
+#                       that already has X adopts it (never `external: true`: a
+#                       fresh box creates it). An undeclared named volume is an error
+#   host_access         THE reviewed exception to "no container gets the host":
+#                       [{service, binds: [host paths], privileged, reason}]. Each
+#                       bind is mounted :ro; such a service publishes no port and
+#                       has no edge route; host network/pid are never granted; the
+#                       edge never has it. `bothy install` and `bothy module add`
+#                       print every row with its reason. The Docker socket reaches a
+#                       container only through a row like this (a socket proxy, or
+#                       cadvisor/Alloy, decision 2 of #530)
 #   secrets             [{name, kind}] the module's services read from the stack's .env.
 #                       kind: password (24 x [A-Za-z0-9]) | hex32 (64 hex) | cookie
 #                       (url-safe base64 of 32 bytes). `bothy install` generates each
@@ -32,6 +58,10 @@
 #                       renders it into <root>/stack/.env (0600) and never regenerates
 #                       it; a name shared by two modules is one value (same kind).
 #                       BOTHY_* and the publish variables are the installer's own.
+#
+# A mode may also say `networks: {devnet: {keep_name: true}}`: a kept network
+# keeps the repo's name instead of becoming `bothy-<name>` (adopting the dev
+# box's network).
 #
 # The generator is deliberately strict. It refuses (loudly, at generate time) a
 # selected service that bind-mounts anything not declared below, because the repo
@@ -56,7 +86,8 @@ modes:
     edge: {service: traefik, dir: traefik/dynamic, file: routes.yml}
     # Bind sources that may stay as written. Everything else must be a relative
     # path inside the service's own directory under the install root. The Docker
-    # socket is never allowed (a lint refuses it anywhere in the generated stack).
+    # socket is never allowed here (a lint refuses it anywhere in the generated
+    # stack unless a module's host_access row declares it).
     allow_binds: []
     # Bytes check after `up`: the installer fetches version_path through the edge;
     # it must report the release commit under version_key. (Each module's own rows
@@ -127,8 +158,8 @@ modules:
           - ./notes:/repos/notes:ro
           - ./policy:/etc/bothy-files:ro
         tmpfs_add: [/audit, /var/lib/bothy/trash, /var/lib/bothy/config-trash]   # nothing can write; the loader wants them
-        # the Dockerfile's CMD with POLICY_FILE pointed at the installed policy
-        command_add: [sh, -c, "POLICY_FILE=/etc/bothy-files/policy.toml exec python3 -u app.py"]
+        # the installed policy; the image's own CMD (python3 -u app.py) runs as is
+        env_set: [POLICY_FILE=/etc/bothy-files/policy.toml]
         # The repo declares this service's routes in edge/dynamic/bothy-files.yml
         # behind SSO middlewares an installed box does not have; here only the
         # READ routes exist, each exact Path(), no Host().

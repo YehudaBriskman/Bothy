@@ -193,11 +193,8 @@ func Preflight(ctx context.Context, h Host, in PreflightIn) []Check {
 
 	// Ports: a listener we can see. Docker binds as root, so a bind() test as
 	// this user would lie for port 80; the kernel's table does not.
-	for _, p := range in.Stack.Meta.Publish {
-		port := in.Port
-		if port == 0 {
-			port = p.Default
-		}
+	for i, p := range in.Stack.Meta.Publish {
+		port := rowPort(in.Port, i, p)
 		if in.OwnPortsOK {
 			add("port", OK, fmt.Sprintf("%s:%d is held by this install", in.Bind, port), "")
 			continue

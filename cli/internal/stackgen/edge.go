@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -45,7 +47,20 @@ var (
 // slice-valued keys in labels are comma lists (Traefik's own label rule).
 var sliceKeys = map[string]bool{"entrypoints": true, "middlewares": true, "prefixes": true}
 
-func genEdge(m Mode, defs map[string]map[string]any, services map[string]any) ([]byte, error) {
+// edgeStatic is one module's static dynamic file (edge_files), as read.
+type edgeStatic struct {
+	module, name string
+	body         []byte
+}
+
+func edgeFileName(ef EdgeFileRow) string {
+	if ef.To != "" {
+		return ef.To
+	}
+	return path.Base(ef.From)
+}
+
+func genEdge(m Mode, publish []PublishRow, defs map[string]map[string]any, services map[string]any, static []edgeStatic) ([]byte, error) {
 	e := m.Edge
 	if e.Service == "" || e.Dir == "" {
 		return nil, fmt.Errorf("edge needs a service and a dir")
@@ -54,7 +69,7 @@ func genEdge(m Mode, defs map[string]map[string]any, services map[string]any) ([
 	if !ok {
 		return nil, fmt.Errorf("edge service %q is not in this mode", e.Service)
 	}
-	entry, err := lintEdgeStatic(m, e, edge)
+	entry, err := lintEdgeStatic(e, publish, edge)
 	if err != nil {
 		return nil, err
 	}
@@ -118,57 +133,17 @@ func genEdge(m Mode, defs map[string]map[string]any, services map[string]any) ([
 		}
 	}
 
-	// Lint what was built.
-	rnames := make([]string, 0, len(routers))
-	for n := range routers {
-		rnames = append(rnames, n)
+	// The static files join the same namespace: a generated router may use a
+	// middleware an edge file declares (a forward-auth gate), and the lint below
+	// holds every router, generated or static, to the same rules.
+	allR, allS, allM := copyMap(routers), copyMap(svcs), copyMap(mws)
+	for _, st := range static {
+		if err := mergeStatic(st, allR, allS, allM, owner); err != nil {
+			return nil, err
+		}
 	}
-	sort.Strings(rnames)
-	for _, n := range rnames {
-		r := routers[n].(map[string]any)
-		rule, _ := r["rule"].(string)
-		rule = strings.Join(strings.Fields(rule), " ")
-		prio, _ := r["priority"].(int)
-		switch {
-		case rule == "":
-			return nil, fmt.Errorf("router %s has no rule", n)
-		case hostRuleRe.MatchString(rule):
-			return nil, fmt.Errorf("router %s: %q uses a Host rule; the name layer is retired (a Host rule matches nothing, forever). Use an exact Path() rule", n, rule)
-		case rule == "PathPrefix(`/`)":
-			if prio != 1 {
-				return nil, fmt.Errorf("router %s: the catch-all PathPrefix(`/`) must have priority 1, not %d", n, prio)
-			}
-		case exactRuleRe.MatchString(rule):
-			if prio < 2 {
-				return nil, fmt.Errorf("router %s: an exact Path() router needs priority >= 2 (1 is the catch-all's)", n)
-			}
-		default:
-			return nil, fmt.Errorf("router %s: rule %q is not an exact Path() rule or the priority-1 catch-all", n, rule)
-		}
-		if _, ok := r["priority"]; !ok {
-			return nil, fmt.Errorf("router %s: set an explicit priority", n)
-		}
-		ep, _ := r["entryPoints"].([]any)
-		if len(ep) == 0 {
-			return nil, fmt.Errorf("router %s: name its entrypoints (it would otherwise listen on all of them)", n)
-		}
-		for _, x := range ep {
-			if !entry[x.(string)] {
-				return nil, fmt.Errorf("router %s: entrypoint %q does not exist in this mode (the edge declares: %s)", n, x, strings.Join(sortedSet(entry), ", "))
-			}
-		}
-		svc, _ := r["service"].(string)
-		if svc == "" {
-			return nil, fmt.Errorf("router %s has no service", n)
-		}
-		if _, ok := svcs[svc]; !ok {
-			return nil, fmt.Errorf("router %s: service %q is not declared by any selected service's labels (api@internal is never routed in an installed box)", n, svc)
-		}
-		for _, mw := range strList(r["middlewares"]) {
-			if _, ok := mws[mw]; !ok {
-				return nil, fmt.Errorf("router %s: middleware %q is not declared", n, mw)
-			}
-		}
+	if err := lintRouters(allR, allS, allM, entry, services); err != nil {
+		return nil, err
 	}
 
 	// The labels are now config: drop them from the generated compose.
@@ -212,6 +187,184 @@ func genEdge(m Mode, defs map[string]map[string]any, services map[string]any) ([
 	return buf.Bytes(), nil
 }
 
+func copyMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+// mergeStatic parses one edge file and adds its routers, services and
+// middlewares to the combined set. Only the http section, and only the router
+// fields the label renderer supports, are accepted: tcp/udp routers, TLS and
+// the rest need a deliberate decision, not a copied file.
+func mergeStatic(st edgeStatic, routers, svcs, mws map[string]any, owner map[string]string) error {
+	where := fmt.Sprintf("module %s: edge file %s", st.module, st.name)
+	if !strings.HasSuffix(st.name, ".yml") && !strings.HasSuffix(st.name, ".yaml") {
+		return fmt.Errorf("%s: the file provider reads only .yml/.yaml", where)
+	}
+	if strings.Contains(st.name, "/") || strings.HasPrefix(st.name, ".") {
+		return fmt.Errorf("%s: a plain file name in the edge directory, please", where)
+	}
+	var doc map[string]any
+	if err := yaml.Unmarshal(st.body, &doc); err != nil {
+		return fmt.Errorf("%s: %w", where, err)
+	}
+	for k := range doc {
+		if k != "http" {
+			return fmt.Errorf("%s: top-level %q: only an http section is allowed", where, k)
+		}
+	}
+	h, _ := doc["http"].(map[string]any)
+	if h == nil {
+		return fmt.Errorf("%s: no http section", where)
+	}
+	for kind, v := range h {
+		dst := map[string]map[string]any{"routers": routers, "services": svcs, "middlewares": mws}[kind]
+		if dst == nil {
+			return fmt.Errorf("%s: http.%s is not supported (routers, services, middlewares)", where, kind)
+		}
+		items, ok := v.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%s: http.%s is not a map", where, kind)
+		}
+		for name, def := range items {
+			id := kind + "/" + name
+			if o, dup := owner[id]; dup {
+				return fmt.Errorf("%s: %s %q is already declared by %s", where, kind, name, o)
+			}
+			owner[id] = st.name
+			if kind == "routers" {
+				r, ok := def.(map[string]any)
+				if !ok {
+					return fmt.Errorf("%s: router %s is not a map", where, name)
+				}
+				for f := range r {
+					switch f {
+					case "rule", "service", "priority", "entryPoints", "middlewares":
+					default:
+						return fmt.Errorf("%s: router %s: field %q is not supported (tls, observability and the rest need a deliberate decision)", where, name, f)
+					}
+				}
+			}
+			dst[name] = def
+		}
+	}
+	return nil
+}
+
+// lintRouters holds every router of the installed edge to its rules, and checks
+// that what routers and middlewares point at exists in this set.
+func lintRouters(routers, svcs, mws map[string]any, entry map[string]bool, services map[string]any) error {
+	for _, n := range sortedKeysAny(svcs) {
+		for _, u := range lbURLs(svcs[n]) {
+			if err := targetIsSelected(u, services); err != nil {
+				return fmt.Errorf("service %s: %w", n, err)
+			}
+		}
+	}
+	for _, n := range sortedKeysAny(mws) {
+		mw, _ := mws[n].(map[string]any)
+		if fa, ok := mw["forwardAuth"].(map[string]any); ok {
+			if err := targetIsSelected(fmt.Sprint(fa["address"]), services); err != nil {
+				return fmt.Errorf("middleware %s: forwardAuth: %w", n, err)
+			}
+		}
+	}
+	rnames := make([]string, 0, len(routers))
+	for n := range routers {
+		rnames = append(rnames, n)
+	}
+	sort.Strings(rnames)
+	for _, n := range rnames {
+		r, ok := routers[n].(map[string]any)
+		if !ok {
+			return fmt.Errorf("router %s is not a map", n)
+		}
+		rule, _ := r["rule"].(string)
+		rule = strings.Join(strings.Fields(rule), " ")
+		prio, _ := r["priority"].(int)
+		switch {
+		case rule == "":
+			return fmt.Errorf("router %s has no rule", n)
+		case hostRuleRe.MatchString(rule):
+			return fmt.Errorf("router %s: %q uses a Host rule; the name layer is retired (a Host rule matches nothing, forever). Use an exact Path() rule", n, rule)
+		case rule == "PathPrefix(`/`)":
+			if prio != 1 {
+				return fmt.Errorf("router %s: the catch-all PathPrefix(`/`) must have priority 1, not %d", n, prio)
+			}
+		case exactRuleRe.MatchString(rule):
+			if prio < 2 {
+				return fmt.Errorf("router %s: an exact Path() router needs priority >= 2 (1 is the catch-all's)", n)
+			}
+		default:
+			return fmt.Errorf("router %s: rule %q is not an exact Path() rule or the priority-1 catch-all", n, rule)
+		}
+		if _, ok := r["priority"]; !ok {
+			return fmt.Errorf("router %s: set an explicit priority", n)
+		}
+		ep, _ := r["entryPoints"].([]any)
+		if len(ep) == 0 {
+			return fmt.Errorf("router %s: name its entrypoints (it would otherwise listen on all of them)", n)
+		}
+		for _, x := range ep {
+			if xs, _ := x.(string); !entry[xs] {
+				return fmt.Errorf("router %s: entrypoint %q does not exist in this mode (the edge declares: %s)", n, x, strings.Join(sortedSet(entry), ", "))
+			}
+		}
+		svc, _ := r["service"].(string)
+		if svc == "" {
+			return fmt.Errorf("router %s has no service", n)
+		}
+		if _, ok := svcs[svc]; !ok {
+			return fmt.Errorf("router %s: service %q is not declared by any selected service's labels (api@internal is never routed in an installed box)", n, svc)
+		}
+		for _, mw := range strList(r["middlewares"]) {
+			if _, ok := mws[mw]; !ok {
+				return fmt.Errorf("router %s: middleware %q is not declared", n, mw)
+			}
+		}
+	}
+
+	return nil
+}
+
+func sortedKeysAny(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func lbURLs(v any) []string {
+	var out []string
+	vm, _ := v.(map[string]any)
+	lb, _ := vm["loadBalancer"].(map[string]any)
+	srv, _ := lb["servers"].([]any)
+	for _, x := range srv {
+		if xm, ok := x.(map[string]any); ok {
+			out = append(out, fmt.Sprint(xm["url"]))
+		}
+	}
+	return out
+}
+
+// targetIsSelected: a backend URL must name a service of this set, so a gate
+// or route never points at a container that is not there.
+func targetIsSelected(raw string, services map[string]any) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return fmt.Errorf("%q is not a URL", raw)
+	}
+	if _, ok := services[u.Hostname()]; !ok {
+		return fmt.Errorf("%q names %s, which is not a service of this set", raw, u.Hostname())
+	}
+	return nil
+}
+
 func sortedSet(m map[string]bool) []string {
 	var o []string
 	for k := range m {
@@ -223,7 +376,7 @@ func sortedSet(m map[string]bool) []string {
 
 // lintEdgeStatic checks the Traefik static config the mode ends up with and
 // returns the set of entrypoint names it declares.
-func lintEdgeStatic(m Mode, e *EdgeSpec, edge map[string]any) (map[string]bool, error) {
+func lintEdgeStatic(e *EdgeSpec, publish []PublishRow, edge map[string]any) (map[string]bool, error) {
 	cmd := strList(edge["command"])
 	entry := map[string]bool{}
 	var pingEP, promEP bool
@@ -256,7 +409,7 @@ func lintEdgeStatic(m Mode, e *EdgeSpec, edge map[string]any) (map[string]bool, 
 				return nil, fmt.Errorf("edge %s: entrypoint %s address %q: use :PORT (published) or 127.0.0.1:PORT (internal)", e.Service, mm[1], addr)
 			}
 			pub := false
-			for _, p := range m.Publish {
+			for _, p := range publish {
 				pub = pub || (p.Service == e.Service && p.Container == port)
 			}
 			if !pub {
@@ -356,17 +509,38 @@ func setNested(root map[string]any, path []string, val string) {
 }
 
 // lintStack holds for every mode, edge or not: nothing generated may hand a
-// container the Docker socket or the host.
-func lintStack(services map[string]any) error {
-	for n, v := range services {
-		b, _ := json.Marshal(v)
-		s := string(b)
-		if strings.Contains(s, "docker.sock") {
-			return fmt.Errorf("service %s mounts or references the Docker socket; an installed box never hands it to a container (it is root on the machine)", n)
+// container the Docker socket or the host, except what a module declares in a
+// host_access row (decision 1.2 of #530: a socket proxy, cadvisor, Alloy). The
+// exception covers exactly the declared read-only binds and, if stated,
+// privileged; never host network or host pid, and never the socket by any other
+// route (an environment variable, a second mount).
+func lintStack(services map[string]any, hostAccess map[string]HostAccessRow) error {
+	for _, n := range sortedKeysAny(services) {
+		def, _ := services[n].(map[string]any)
+		ha, declared := hostAccess[n]
+		probe := def
+		if declared {
+			probe = map[string]any{}
+			for k, v := range def {
+				probe[k] = v
+			}
+			var vols []any
+			for _, v := range strList(def["volumes"]) {
+				if !containsStr(ha.Binds, strings.SplitN(v, ":", 2)[0]) {
+					vols = append(vols, v)
+				}
+			}
+			probe["volumes"] = vols
 		}
-		def, _ := v.(map[string]any)
-		if def["privileged"] == true || def["network_mode"] == "host" || def["pid"] == "host" {
-			return fmt.Errorf("service %s asks for privileged, host network or host pid", n)
+		b, _ := json.Marshal(probe)
+		if strings.Contains(string(b), "docker.sock") {
+			return fmt.Errorf("service %s mounts or references the Docker socket; an installed box never hands it to a container (it is root on the machine) unless its module declares it in a host_access row", n)
+		}
+		if def["network_mode"] == "host" || def["pid"] == "host" {
+			return fmt.Errorf("service %s asks for host network or host pid, which no host_access row can grant", n)
+		}
+		if def["privileged"] == true && !(declared && ha.Privileged) {
+			return fmt.Errorf("service %s asks for privileged without a host_access row that says so", n)
 		}
 	}
 	return nil

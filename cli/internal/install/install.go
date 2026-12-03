@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/BothyBox/bothy/cli/internal/stackgen"
 )
 
 // PinnedManifestSHA is stamped at release build time
@@ -164,8 +166,8 @@ func EnvFile(st *Stack, o Options, images map[string]string, held map[string]str
 	var b strings.Builder
 	b.WriteString("# Written by `bothy install`. Rewritten on every run: do not edit.\n")
 	fmt.Fprintf(&b, "BOTHY_BIND=%s\n", o.Bind)
-	for _, p := range st.Meta.Publish {
-		fmt.Fprintf(&b, "%s=%d\n", p.Env, portOr(o, p.Default))
+	for i, p := range st.Meta.Publish {
+		fmt.Fprintf(&b, "%s=%d\n", p.Env, rowPort(o.Port, i, p))
 	}
 	keys := sortedKeys(images)
 	for _, k := range keys {
@@ -173,6 +175,35 @@ func EnvFile(st *Stack, o Options, images map[string]string, held map[string]str
 	}
 	b.WriteString(secretEnv(st, held))
 	return []byte(b.String())
+}
+
+// rowPort is the host port of publish row i. `--port` moves only the first row,
+// the mode's own (the edge); a module's row always publishes its default.
+func rowPort(port, i int, p stackgen.PublishRow) int {
+	if i == 0 && port != 0 {
+		return port
+	}
+	return p.Default
+}
+
+// printHostAccess shows the reviewed host-access exceptions of a set, so a
+// person sees what holds the machine before anything is applied.
+func printHostAccess(p func(string, ...any), rows []stackgen.HostAccessRow) {
+	if len(rows) == 0 {
+		return
+	}
+	p("\nhost access (declared in stack/modes.yml host_access; nothing else in this stack reaches the host):")
+	for _, r := range rows {
+		var what []string
+		for _, b := range r.Binds {
+			what = append(what, b+" (read-only)")
+		}
+		if r.Privileged {
+			what = append(what, "privileged")
+		}
+		p("  %s (module %s): %s", r.Service, r.Module, strings.Join(what, ", "))
+		p("       why: %s", r.Reason)
+	}
 }
 
 func portOr(o Options, def int) int {
@@ -263,6 +294,8 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 	if Failed(pf) {
 		return ErrPreflight
 	}
+
+	printHostAccess(p, st.Meta.HostAccess)
 
 	// 3. the plan.
 	imported, importNames, err := loadImport(o, st)

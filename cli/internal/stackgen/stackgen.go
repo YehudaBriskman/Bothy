@@ -62,6 +62,15 @@ type Mode struct {
 	// routers plus a priority-1 catch-all, no dashboard, nothing listening on an
 	// unpublished port except loopback).
 	Edge *EdgeSpec `yaml:"edge"`
+	// Networks adjusts how a kept network is named. By default a network two
+	// selected services share becomes `bothy-<name>`; keep_name keeps the repo's
+	// own name (`devnet`), so a box that already runs the dev stack adopts its
+	// network instead of growing a second one beside it.
+	Networks map[string]NetworkSpec `yaml:"networks"`
+}
+
+type NetworkSpec struct {
+	KeepName bool `yaml:"keep_name"`
 }
 
 // ModeVerify is the part of the bytes check that belongs to the mode: the
@@ -96,8 +105,22 @@ type Module struct {
 	// Modes lists the modes that install this module by default. A module in no
 	// mode is opt-in: added with `bothy module add`.
 	Modes []string `yaml:"modes"`
-	// Files are copied from the repo into <install root>/stack/<to>.
+	// Files are copied from the repo into <install root>/stack/<to>. A `from`
+	// that is a directory is copied whole (a provisioning tree, a realm export).
 	Files []FileRow `yaml:"files"`
+	// Publish lists the host ports this module's services publish, like the
+	// mode's own rows. `--port` moves only the mode's first row (the edge).
+	Publish []PublishRow `yaml:"publish"`
+	// EdgeFiles are static Traefik dynamic files (forward-auth middlewares, gates)
+	// copied into the mode's edge directory and linted with the generated routes.
+	EdgeFiles []EdgeFileRow `yaml:"edge_files"`
+	// Volumes declares the named volumes the module's services use. A named
+	// volume a service mounts must be declared here, or generation fails.
+	Volumes map[string]VolumeSpec `yaml:"volumes"`
+	// HostAccess is the reviewed exception to "nothing gets the host": a service
+	// that binds a host path (the Docker socket, /sys, /) or runs privileged.
+	// Shown by `bothy install` and `bothy module add`; refused when undeclared.
+	HostAccess []HostAccessRow `yaml:"host_access"`
 	// Health is the module's contract beyond the containers' own healthchecks.
 	Health Health `yaml:"health"`
 	// Overrides adjusts a repo service for an installed box (override.go). Data
@@ -128,6 +151,38 @@ type PublishRow struct {
 type FileRow struct {
 	From string `yaml:"from"`
 	To   string `yaml:"to"`
+}
+
+// EdgeFileRow is one static file for the edge's dynamic directory. To is the
+// file name there (default: the base name of From).
+type EdgeFileRow struct {
+	From string `yaml:"from"`
+	To   string `yaml:"to"`
+}
+
+// VolumeSpec is one named volume of a module. The volume is `bothy-<name>`
+// unless external_name is set: then that exact name is used, so a box that
+// already has the volume (the dev stack's) adopts it, and a box that does not
+// gets it created under that name. It is never `external: true`, which would
+// make a fresh box fail.
+type VolumeSpec struct {
+	ExternalName string `yaml:"external_name"`
+}
+
+// HostAccessRow is one service's declared host access.
+type HostAccessRow struct {
+	Module     string   `yaml:"-" json:"module"`
+	Service    string   `yaml:"service" json:"service"`
+	Binds      []string `yaml:"binds" json:"binds,omitempty"` // host paths, each mounted read-only
+	Privileged bool     `yaml:"privileged" json:"privileged,omitempty"`
+	Reason     string   `yaml:"reason" json:"reason"`
+}
+
+// VolumeMeta is a named volume of the generated set.
+type VolumeMeta struct {
+	Name    string `json:"name"`    // the Docker volume name
+	Module  string `json:"module"`  // its owner
+	Adopted bool   `json:"adopted"` // external_name: may hold data the install did not create
 }
 
 // VerifySpec is what the installer checks after `up`, for the whole set.
@@ -163,19 +218,24 @@ type Meta struct {
 	Networks   []string     `json:"networks"`
 	Verify     VerifySpec   `json:"verify"`
 	Secrets    []SecretRow  `json:"secrets,omitempty"` // names and kinds only; values never leave the machine
+	// Volumes and HostAccess are omitted when empty, so a set with neither has
+	// the stack.json it had before they existed.
+	Volumes    []VolumeMeta    `json:"volumes,omitempty"`
+	HostAccess []HostAccessRow `json:"host_access,omitempty"`
 }
 
 // ModuleMeta is one member of the generated set.
 type ModuleMeta struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description,omitempty"`
-	MemMiB      int      `json:"mem_mib"`
-	Core        bool     `json:"core,omitempty"`
-	Requires    []string `json:"requires"` // as declared
-	Provides    []string `json:"provides"`
-	Services    []string `json:"services"`
-	Files       []string `json:"files"`  // files this module owns, under the stack dir
-	Mkdirs      []string `json:"mkdirs"` // directories its services bind-mount (kept on remove: they may hold data)
+	Name        string       `json:"name"`
+	Description string       `json:"description,omitempty"`
+	MemMiB      int          `json:"mem_mib"`
+	Core        bool         `json:"core,omitempty"`
+	Requires    []string     `json:"requires"` // as declared
+	Provides    []string     `json:"provides"`
+	Services    []string     `json:"services"`
+	Files       []string     `json:"files"`  // files this module owns, under the stack dir
+	Mkdirs      []string     `json:"mkdirs"` // directories its services bind-mount (kept on remove: they may hold data)
+	Publish     []PublishRow `json:"publish,omitempty"`
 	// Secrets names the secrets it declares (kept on remove, like data).
 	Secrets []string `json:"secrets,omitempty"`
 }
@@ -298,12 +358,25 @@ func Generate(repo string) (map[string][]byte, error) {
 		for _, s := range mod.Services {
 			wanted[mod.Compose][s] = true
 		}
+		var srcs []string
 		for _, f := range mod.Files {
-			b, err := fs.ReadFile(fsys, f.From)
+			pairs, err := expandFile(fsys, f)
+			if err != nil {
+				return nil, fmt.Errorf("module %s: %w", m, err)
+			}
+			for _, pr := range pairs {
+				srcs = append(srcs, pr.from)
+			}
+		}
+		for _, ef := range mod.EdgeFiles {
+			srcs = append(srcs, path.Clean(ef.From))
+		}
+		for _, src := range srcs {
+			b, err := fs.ReadFile(fsys, src)
 			if err != nil {
 				return nil, err
 			}
-			out[SourceDir+"/"+path.Clean(f.From)] = b
+			out[SourceDir+"/"+src] = b
 		}
 	}
 	for p, svcs := range wanted {
@@ -367,6 +440,29 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	set, err := ms.Closure(names)
 	if err != nil {
 		return nil, err
+	}
+	// the published ports: the mode's rows first (the first is the one --port
+	// moves), then each module's, in set order
+	publish := append([]PublishRow{}, m.Publish...)
+	hostAccess := map[string]HostAccessRow{} // service -> its declared exception
+	var hostRows []HostAccessRow
+	for _, mn := range set {
+		mod := ms.Modules[mn]
+		publish = append(publish, mod.Publish...)
+		for _, h := range mod.HostAccess {
+			h.Module = mn
+			if m.Edge != nil && h.Service == m.Edge.Service {
+				return nil, fmt.Errorf("module %s: the edge (%s) never gets host access", mn, h.Service)
+			}
+			hostAccess[h.Service] = h
+			hostRows = append(hostRows, h)
+		}
+	}
+	netName := func(n string) string {
+		if m.Networks[n].KeepName {
+			return n
+		}
+		return "bothy-" + n
 	}
 	type sel struct {
 		module string
@@ -443,14 +539,19 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	meta := Meta{Schema: SchemaVersion, Mode: mode, Title: m.Title, Project: m.Project, ReserveMiB: m.ReserveMiB,
 		Publish: m.Publish, Mkdirs: []string{}, Files: []string{}, Networks: []string{},
 		Verify: VerifySpec{VersionPath: m.Verify.VersionPath, VersionKey: m.Verify.VersionKey, Bytes: []BytesRow{}}}
+	meta.Publish = publish
+	meta.HostAccess = hostRows
 	for _, n := range kept {
-		meta.Networks = append(meta.Networks, "bothy-"+n)
+		meta.Networks = append(meta.Networks, netName(n))
 	}
 	services := map[string]any{}
 	mkdirs := map[string]bool{}
 	modMkdirs := map[string]map[string]bool{}
 	modMem := map[string]int{}
-	healthy := map[string]bool{} // module -> some service carries a healthcheck
+	volumes := map[string]VolumeMeta{}       // docker volume name -> meta
+	volUsed := map[string]map[string]bool{}  // module -> declared volume keys some service mounts
+	hostUsed := map[string]map[string]bool{} // service -> host_access binds it mounts
+	healthy := map[string]bool{}             // module -> some service carries a healthcheck
 	for _, s := range order {
 		d := selected[s]
 		def := map[string]any{}
@@ -475,7 +576,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 
 		// ports
 		var ports []any
-		for _, p := range m.Publish {
+		for _, p := range publish {
 			if p.Service == s {
 				ports = append(ports, fmt.Sprintf("${BOTHY_BIND:-127.0.0.1}:${%s:-%d}:%d", p.Env, p.Default, p.Container))
 			}
@@ -487,7 +588,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		var nets []any
 		for _, n := range netNames(d.def["networks"]) {
 			if keep[n] {
-				nets = append(nets, "bothy-"+n)
+				nets = append(nets, netName(n))
 			}
 		}
 		if len(nets) > 0 {
@@ -506,8 +607,17 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 					return nil, fmt.Errorf("service %s: volume %q has no target", s, vs)
 				}
 				src := parts[0]
+				ha, hasHA := hostAccess[s]
 				switch {
 				case allow[src]:
+				case hasHA && containsStr(ha.Binds, src):
+					if len(parts) != 3 || parts[2] != "ro" {
+						return nil, fmt.Errorf("service %s: host_access bind %q must be mounted read-only (:ro)", s, vs)
+					}
+					if hostUsed[s] == nil {
+						hostUsed[s] = map[string]bool{}
+					}
+					hostUsed[s][src] = true
 				case strings.HasPrefix(src, "./") && !strings.Contains(src, ".."):
 					rel := path.Join(s, strings.TrimPrefix(src, "./"))
 					mkdirs[rel] = true
@@ -517,7 +627,20 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 					modMkdirs[d.module][rel] = true
 					parts[0] = "./" + rel
 				case !strings.ContainsAny(src, "/.$"):
-					return nil, fmt.Errorf("service %s: named volume %q is not supported yet", s, src)
+					spec, ok := ms.Modules[d.module].Volumes[src]
+					if !ok {
+						return nil, fmt.Errorf("service %s: named volume %q is not declared under module %s's volumes in stack/modes.yml", s, src, d.module)
+					}
+					name := "bothy-" + src
+					if spec.ExternalName != "" {
+						name = spec.ExternalName
+					}
+					volumes[name] = VolumeMeta{Name: name, Module: d.module, Adopted: spec.ExternalName != ""}
+					if volUsed[d.module] == nil {
+						volUsed[d.module] = map[string]bool{}
+					}
+					volUsed[d.module][src] = true
+					parts[0] = name
 				default:
 					return nil, fmt.Errorf("service %s mounts %q, which an installed box does not have; allow it in stack/modes.yml or drop the service from this mode", s, src)
 				}
@@ -534,7 +657,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				cs, _ := c.(string)
 				for n := range keep {
 					if strings.HasSuffix(cs, "="+n) {
-						cs = strings.TrimSuffix(cs, n) + "bothy-" + n
+						cs = strings.TrimSuffix(cs, n) + netName(n)
 					}
 				}
 				nc = append(nc, cs)
@@ -562,9 +685,31 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		services[s] = def
 		meta.Services = append(meta.Services, Service{Name: s, Module: d.module, ImageKey: key, ImageVar: ivar, Own: own, MemMiB: mem})
 	}
-	for _, p := range m.Publish {
+	for _, p := range publish {
 		if _, ok := services[p.Service]; !ok {
 			return nil, fmt.Errorf("publish names unknown service %q", p.Service)
+		}
+		if _, ok := hostAccess[p.Service]; ok {
+			return nil, fmt.Errorf("service %s has host access and publishes a port: a service that holds the host is never reachable from outside", p.Service)
+		}
+	}
+	for _, mn := range set {
+		for v := range ms.Modules[mn].Volumes {
+			if !volUsed[mn][v] {
+				return nil, fmt.Errorf("module %s declares volume %q, which none of its services mounts (stale?)", mn, v)
+			}
+		}
+	}
+	for _, h := range hostRows {
+		for _, b := range h.Binds {
+			if !hostUsed[h.Service][b] {
+				return nil, fmt.Errorf("module %s: host_access bind %q matches no mount of %s (stale?)", h.Module, b, h.Service)
+			}
+		}
+		for _, l := range labelList(selected[h.Service].def["labels"]) {
+			if strings.EqualFold(l, "traefik.enable=true") {
+				return nil, fmt.Errorf("service %s has host access and an edge route: a service that holds the host is never reachable from outside", h.Service)
+			}
 		}
 	}
 	files := map[string][]byte{}
@@ -575,9 +720,32 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		for _, s := range order {
 			defs[s] = selected[s].def
 		}
-		routes, err := genEdge(m, defs, services)
+		var static []edgeStatic
+		for _, mn := range set {
+			for _, ef := range ms.Modules[mn].EdgeFiles {
+				b, err := fs.ReadFile(fsys, ef.From)
+				if err != nil {
+					return nil, fmt.Errorf("module %s: edge file: %w", mn, err)
+				}
+				static = append(static, edgeStatic{module: mn, name: edgeFileName(ef), body: b})
+			}
+		}
+		routes, err := genEdge(m, publish, defs, services, static)
 		if err != nil {
 			return nil, err
+		}
+		for _, st := range static {
+			to := path.Join(m.Edge.Dir, st.name)
+			if _, dup := files[to]; dup || st.name == edgeFile(m.Edge) {
+				return nil, fmt.Errorf("module %s: edge file %s collides with another file in %s", st.module, st.name, m.Edge.Dir)
+			}
+			files[to] = st.body
+			meta.Files = append(meta.Files, to)
+			modFiles[st.module] = append(modFiles[st.module], to)
+			if modMkdirs[st.module] == nil {
+				modMkdirs[st.module] = map[string]bool{}
+			}
+			modMkdirs[st.module][m.Edge.Dir] = true
 		}
 		to := path.Join(m.Edge.Dir, edgeFile(m.Edge))
 		files[to] = routes
@@ -590,28 +758,42 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		}
 		modMkdirs[eo][m.Edge.Dir] = true
 	}
-	if err := lintStack(services); err != nil {
+	for _, mn := range set {
+		if len(ms.Modules[mn].EdgeFiles) > 0 && m.Edge == nil {
+			return nil, fmt.Errorf("module %s has edge_files but mode %s has no edge", mn, mode)
+		}
+	}
+	if err := lintStack(services, hostAccess); err != nil {
 		return nil, err
 	}
 	// static files
 	for _, mn := range set {
 		for _, f := range ms.Modules[mn].Files {
-			to := path.Clean(f.To)
-			if strings.HasPrefix(to, "..") || path.IsAbs(to) {
+			if to := path.Clean(f.To); strings.HasPrefix(to, "..") || path.IsAbs(to) {
 				return nil, fmt.Errorf("module %s: file target %q escapes the stack directory", mn, f.To)
 			}
-			b, err := fs.ReadFile(fsys, f.From)
+			pairs, err := expandFile(fsys, f)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("module %s: %w", mn, err)
 			}
-			files[to] = b
-			meta.Files = append(meta.Files, to)
-			mkdirs[path.Dir(to)] = true
-			modFiles[mn] = append(modFiles[mn], to)
-			if modMkdirs[mn] == nil {
-				modMkdirs[mn] = map[string]bool{}
+			for _, pr := range pairs {
+				to := pr.to
+				if _, dup := files[to]; dup {
+					return nil, fmt.Errorf("module %s: file %s is written twice", mn, to)
+				}
+				b, err := fs.ReadFile(fsys, pr.from)
+				if err != nil {
+					return nil, err
+				}
+				files[to] = b
+				meta.Files = append(meta.Files, to)
+				mkdirs[path.Dir(to)] = true
+				modFiles[mn] = append(modFiles[mn], to)
+				if modMkdirs[mn] == nil {
+					modMkdirs[mn] = map[string]bool{}
+				}
+				modMkdirs[mn][path.Dir(to)] = true
 			}
-			modMkdirs[mn][path.Dir(to)] = true
 		}
 	}
 	// per-module meta, and the set's bytes contract
@@ -631,6 +813,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		for _, sr := range mod.Secrets {
 			mm.Secrets = append(mm.Secrets, sr.Name)
 		}
+		mm.Publish = mod.Publish
 		meta.Modules = append(meta.Modules, mm)
 		meta.Verify.Bytes = append(meta.Verify.Bytes, mod.Health.Bytes...)
 		meta.Verify.HTTP = append(meta.Verify.HTTP, mod.Health.HTTP...)
@@ -646,11 +829,19 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 
 	networks := map[string]any{}
 	for _, n := range kept {
-		networks["bothy-"+n] = map[string]any{"name": "bothy-" + n}
+		networks[netName(n)] = map[string]any{"name": netName(n)}
 	}
 	doc := map[string]any{"name": m.Project, "services": services}
 	if len(networks) > 0 {
 		doc["networks"] = networks
+	}
+	if len(volumes) > 0 {
+		vd := map[string]any{}
+		for _, n := range sortedKeysV(volumes) {
+			vd[n] = map[string]any{"name": n}
+			meta.Volumes = append(meta.Volumes, volumes[n])
+		}
+		doc["volumes"] = vd
 	}
 	var buf bytes.Buffer
 	buf.WriteString("# GENERATED by cli/cmd/stackgen from stack/modes.yml and the repo's compose files.\n")
@@ -670,6 +861,62 @@ func readCompose(fsys fs.FS, p string) ([]byte, error) {
 		return b, nil
 	}
 	return fs.ReadFile(fsys, p+".src")
+}
+
+func containsStr(ss []string, s string) bool {
+	for _, x := range ss {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedKeysV(m map[string]VolumeMeta) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+type filePair struct{ from, to string }
+
+// expandFile turns a files row into source -> target pairs. A file is itself; a
+// directory is every regular file under it, at the same relative path under
+// `to`. Anything else (a symlink, a device) and an empty directory are refused:
+// what ships must be exactly what a reviewer sees in the repo.
+func expandFile(fsys fs.FS, f FileRow) ([]filePair, error) {
+	from, to := path.Clean(f.From), path.Clean(f.To)
+	fi, err := fs.Stat(fsys, from)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.IsDir() {
+		return []filePair{{from, to}}, nil
+	}
+	var out []filePair
+	err = fs.WalkDir(fsys, from, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("files: %s is not a regular file", p)
+		}
+		out = append(out, filePair{p, path.Join(to, strings.TrimPrefix(p, from+"/"))})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("files: directory %s is empty", from)
+	}
+	return out, nil
 }
 
 func nz(s []string) []string {

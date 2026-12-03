@@ -1,0 +1,175 @@
+{
+  "schema": 2,
+  "mode": "t",
+  "title": "T",
+  "project": "p",
+  "reserve_mib": 1,
+  "modules": [
+    {
+      "name": "e",
+      "mem_mib": 32,
+      "core": true,
+      "requires": [],
+      "provides": [],
+      "services": [
+        "edge"
+      ],
+      "files": [
+        "edge/dynamic/routes.yml"
+      ],
+      "mkdirs": [
+        "edge/dynamic"
+      ]
+    },
+    {
+      "name": "g",
+      "mem_mib": 64,
+      "requires": [
+        "e"
+      ],
+      "provides": [],
+      "services": [
+        "grafana"
+      ],
+      "files": [
+        "edge/dynamic/auth.yml",
+        "grafana/provisioning/dashboards/home.json",
+        "grafana/provisioning/datasources/ds.yml"
+      ],
+      "mkdirs": [
+        "edge/dynamic",
+        "grafana/provisioning",
+        "grafana/provisioning/dashboards",
+        "grafana/provisioning/datasources"
+      ],
+      "publish": [
+        {
+          "service": "grafana",
+          "container": 3000,
+          "env": "G_PORT",
+          "default": 3000
+        }
+      ]
+    },
+    {
+      "name": "ops",
+      "mem_mib": 64,
+      "requires": [
+        "e"
+      ],
+      "provides": [],
+      "services": [
+        "socket-proxy",
+        "scraper"
+      ],
+      "files": [],
+      "mkdirs": []
+    }
+  ],
+  "services": [
+    {
+      "name": "edge",
+      "module": "e",
+      "image_key": "traefik",
+      "image_var": "BOTHY_IMAGE_TRAEFIK",
+      "own": false,
+      "mem_mib": 32
+    },
+    {
+      "name": "grafana",
+      "module": "g",
+      "image_key": "grafana",
+      "image_var": "BOTHY_IMAGE_GRAFANA",
+      "own": false,
+      "mem_mib": 64
+    },
+    {
+      "name": "scraper",
+      "module": "ops",
+      "image_key": "scraper",
+      "image_var": "BOTHY_IMAGE_SCRAPER",
+      "own": false,
+      "mem_mib": 32
+    },
+    {
+      "name": "socket-proxy",
+      "module": "ops",
+      "image_key": "socket-proxy",
+      "image_var": "BOTHY_IMAGE_SOCKET_PROXY",
+      "own": false,
+      "mem_mib": 32
+    }
+  ],
+  "publish": [
+    {
+      "service": "edge",
+      "container": 80,
+      "env": "P",
+      "default": 80
+    },
+    {
+      "service": "grafana",
+      "container": 3000,
+      "env": "G_PORT",
+      "default": 3000
+    }
+  ],
+  "mkdirs": [
+    "edge/dynamic",
+    "grafana/provisioning",
+    "grafana/provisioning/dashboards",
+    "grafana/provisioning/datasources"
+  ],
+  "files": [
+    "edge/dynamic/auth.yml",
+    "edge/dynamic/routes.yml",
+    "grafana/provisioning/dashboards/home.json",
+    "grafana/provisioning/datasources/ds.yml"
+  ],
+  "networks": [
+    "devnet",
+    "bothy-socknet"
+  ],
+  "verify": {
+    "version_path": "",
+    "version_key": "",
+    "bytes": [],
+    "http": [
+      {
+        "path": "/",
+        "contains": "x"
+      }
+    ]
+  },
+  "volumes": [
+    {
+      "name": "bothy-scraper-data",
+      "module": "ops",
+      "adopted": false
+    },
+    {
+      "name": "monitoring_grafana_data",
+      "module": "g",
+      "adopted": true
+    }
+  ],
+  "host_access": [
+    {
+      "module": "ops",
+      "service": "socket-proxy",
+      "binds": [
+        "/var/run/docker.sock"
+      ],
+      "reason": "the one read-only socket proxy"
+    },
+    {
+      "module": "ops",
+      "service": "scraper",
+      "binds": [
+        "/sys"
+      ],
+      "privileged": true,
+      "reason": "per-container metrics read from cgroups"
+    }
+  ]
+}
