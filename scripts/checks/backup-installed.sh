@@ -33,8 +33,10 @@ ok()  { printf 'PASS  %s\n' "$1"; pass=$((pass + 1)); }
 bad() { printf 'FAIL  %s\n' "$1"; [ -n "${2:-}" ] && printf '      %s\n' "$2"; fail=$((fail + 1)); }
 
 # ── the asset, unpacked the way `bothy host install` lays it out ────────────
-bash scripts/build-host.sh --out "$T/dist" >/dev/null || { echo "FAIL  build-host.sh"; exit 1; }
-V=$(tr -d '[:space:]' < VERSION)
+# the working tree as a commit (HEAD when clean): a planted mutation is seen
+C=$(git stash create 2>/dev/null); C=${C:-$(git rev-parse HEAD)}
+bash scripts/build-host.sh --out "$T/dist" --commit "$C" >/dev/null || { echo "FAIL  build-host.sh"; exit 1; }
+V=$(git show "$C:VERSION" | tr -d '[:space:]')
 ROOT=$T/data/bothy
 mkdir -p "$ROOT/host/$V" "$ROOT/stack/bothy-ops/audit" "$ROOT/stack/bothy-settings/state"
 tar -xzf "$T/dist/bothy-host_$V.tar.gz" -C "$ROOT/host/$V"

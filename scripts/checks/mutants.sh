@@ -3345,8 +3345,8 @@ BKI_CHECK=(bash scripts/checks/backup-installed.sh)
 # The wall clock in the archive: two builds of one commit stop matching.
 mutant "the host asset's timestamps follow the build, not the commit" \
   scripts/build-host.sh \
-  'find "$STAGE/t" -exec touch -h -d "@$EPOCH" {} +' \
-  ':' \
+  'EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct "$COMMIT")}' \
+  'EPOCH=$(date +%s)' \
   -- "${HA_CHECK[@]}"
 
 # A listed path left out of the asset: the units would run nothing.

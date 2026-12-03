@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The host-layer release asset (#537): reproducible, complete, nothing else.
 #
-#   1. scripts/build-host.sh twice from HEAD gives the same bytes (what a person
+#   1. scripts/build-host.sh twice from one commit gives the same bytes (what a person
 #      rebuilding a release compares with the published sha256);
 #   2. the archive holds exactly host/asset.list's paths (as committed) plus
 #      HOST.json, and HOST.json's sums match the members;
@@ -23,24 +23,27 @@ fail=0
 ok()  { printf 'PASS  %s\n' "$1"; pass=$((pass + 1)); }
 bad() { printf 'FAIL  %s\n' "$1"; [ -n "${2:-}" ] && printf '      %s\n' "$2"; fail=$((fail + 1)); }
 
-V=$(git show HEAD:VERSION | tr -d '[:space:]')
+# The working tree as a commit (HEAD itself when it is clean, as in CI): what
+# is checked is what is on disk, so a planted mutation is seen.
+C=$(git stash create 2>/dev/null); C=${C:-$(git rev-parse HEAD)}
+V=$(git show "$C:VERSION" | tr -d '[:space:]')
 A=bothy-host_$V.tar.gz
-bash scripts/build-host.sh --out "$T/a" >/dev/null 2>"$T/err" || { bad "build-host.sh failed" "$(cat "$T/err")"; echo; echo "0 passed, 1 failed"; exit 1; }
+bash scripts/build-host.sh --out "$T/a" --commit "$C" >/dev/null 2>"$T/err" || { bad "build-host.sh failed" "$(cat "$T/err")"; echo; echo "0 passed, 1 failed"; exit 1; }
 sleep 1   # a build that leaked the wall clock into the archive would differ now
-bash scripts/build-host.sh --out "$T/b" >/dev/null 2>&1
+bash scripts/build-host.sh --out "$T/b" --commit "$C" >/dev/null 2>&1
 cmp -s "$T/a/$A" "$T/b/$A" && ok "two builds of $A are byte-identical" || bad "two builds differ: the asset is not reproducible"
 
 mkdir "$T/x"
 tar -xzf "$T/a/$A" -C "$T/x"
-python3 -I - "$T/x" "$V" "$(git rev-parse HEAD)" <<'PY' && ok "the archive is exactly host/asset.list (as committed) plus HOST.json, and HOST.json matches it" || bad "archive contents"
+python3 -I - "$T/x" "$V" "$C" <<'PY' && ok "the archive is exactly host/asset.list (as committed) plus HOST.json, and HOST.json matches it" || bad "archive contents"
 import hashlib, json, os, subprocess, sys
 root, version, commit = sys.argv[1:4]
 listed = []
-for line in subprocess.run(["git", "show", "HEAD:host/asset.list"], capture_output=True, text=True, check=True).stdout.splitlines():
+for line in subprocess.run(["git", "show", commit + ":host/asset.list"], capture_output=True, text=True, check=True).stdout.splitlines():
     line = line.split("#", 1)[0].strip()
     if line:
         listed.append(line)
-want = set(subprocess.run(["git", "ls-tree", "-r", "--name-only", "HEAD", "--", *listed], capture_output=True, text=True, check=True).stdout.split())
+want = set(subprocess.run(["git", "ls-tree", "-r", "--name-only", commit, "--", *listed], capture_output=True, text=True, check=True).stdout.split())
 have = set()
 for d, _, names in os.walk(root):
     for n in names:
@@ -111,8 +114,8 @@ PY
 # 5. checksums.txt gets one sorted line, idempotently
 mkdir "$T/c"
 printf '%064d  bothy_%s_linux_amd64.tar.gz\n%064d  bothy_%s_darwin_arm64.tar.gz\n' 1 "$V" 2 "$V" | LC_ALL=C sort -k2 > "$T/c/checksums.txt"
-bash scripts/build-host.sh --out "$T/c" >/dev/null 2>&1
-bash scripts/build-host.sh --out "$T/c" >/dev/null 2>&1
+bash scripts/build-host.sh --out "$T/c" --commit "$C" >/dev/null 2>&1
+bash scripts/build-host.sh --out "$T/c" --commit "$C" >/dev/null 2>&1
 n=$(grep -c "  $A\$" "$T/c/checksums.txt")
 sorted=$(LC_ALL=C sort -k2 "$T/c/checksums.txt")
 if [ "$n" = 1 ] && [ "$sorted" = "$(cat "$T/c/checksums.txt")" ] && [ "$(wc -l < "$T/c/checksums.txt")" = 3 ] \
