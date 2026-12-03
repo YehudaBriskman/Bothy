@@ -40,6 +40,7 @@ type box struct {
 	web  []byte
 	rev  string // what /version.json answers
 	good map[string]bool
+	out  string // what the first install printed
 }
 
 func (b *box) ca(more ...string) string {
@@ -67,9 +68,16 @@ func (b *box) have(refs ...string) {
 }
 
 // newBox installs release 2026.11.0 (digests a b c) on fakes.
-func newBox(t *testing.T) *box {
+func newBox(t *testing.T) *box { return newBoxWith(t, nil) }
+
+// newBoxWith is newBox with the install options adjusted first; the install's
+// output is kept in b.out.
+func newBoxWith(t *testing.T, adjust func(*Options)) *box {
 	o := opts(t)
 	o.DryRun = false
+	if adjust != nil {
+		adjust(&o)
+	}
 	b := &box{t: t, h: newHost(), o: o, st: mini(t), web: []byte("<html>portal 1</html>"), rev: commit}
 	o.HTTPGet = func(u string) (int, []byte, error) {
 		if strings.HasSuffix(u, "/version.json") {
@@ -89,6 +97,7 @@ func newBox(t *testing.T) *box {
 	if err := Install(context.Background(), b.h, b.o, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
+	b.out = out.String()
 	b.have("ghcr.io/o/bothy-web@"+digest('a'), "traefik@"+digest('b'), "ghcr.io/o/bothy-files@"+digest('c'))
 	return b
 }

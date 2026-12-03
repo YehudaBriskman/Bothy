@@ -66,7 +66,7 @@ Default is **user scope: no root anywhere**.
 | generated stack | `<root>/stack/{compose.yml, .env, <service>/...}` | `.env` 0600, rest 0644/0755 |
 | bind sources for services (`traefik/dynamic`, `bothy-web/data`) | under `<root>/stack/` | 0755, **created by us** so Docker never creates them as root |
 | receipt | `<root>/receipt.json` | 0600, written atomically |
-| config and secrets (`--config-dir`, named `bothy`) | `${XDG_CONFIG_HOME:-~/.config}/bothy/secrets/` | dir **0700**, `master.key` **0600** |
+| config and secrets (`--config-dir`, named `bothy`) | `${XDG_CONFIG_HOME:-~/.config}/bothy/secrets/` | dir **0700**, `master.key` and each module secret `<NAME>` **0600** |
 
 `master.key` is 32 random bytes from `crypto/rand`, generated **on this machine**, never printed, never
 rotated by a re-run, in the settings library's `bothy-master-key v1` format (one `<key_id> <base64>` line;
@@ -601,6 +601,7 @@ port on resume, lock, no-directory-left, empty key, pull-failure hint), `install
 | I20 | Installed edge is **file-provider only**: stackgen renders `traefik.*` compose labels into `routes.yml` at generate time, lints it (no `Host*`, exact `Path()` at priority >= 2 plus one `PathPrefix(/)` catch-all at priority 1, no `api@internal`, no dashboard, entrypoints published or `127.0.0.1`), and refuses `docker.sock`, `privileged`, host network or pid anywhere in the stack | the edge is the most exposed process; a module still declares its route once, in its labels |
 | I21 | `files` roots policy for a machine with no `~/stacks` and no notes repo: **one root, `notes`, read-only**, mapped to `<root>/stack/bothy-files/notes` (a symlink repoints it); deny and sensitive lists copied verbatim from `apps/bothy-files/policy.toml` (a test fails on drift); only the 12 read routes are exposed (no write, delete, config, raw or archive); audit and undo dirs are tmpfs | least privilege: read-only three times over (policy, `:ro` mount, no route); a first install has no login in front of files, so the safe default is a viewer. **Anyone who can reach the port can read that folder, which is why the bind defaults to loopback and the `--bind` help text says so** |
 | I22 | `bothy update` rolls back to the **previous receipt's digests**, not whatever is running | the receipt is the record of what was verified |
+| I23 | Module secrets (#533) are declared in `modes.yml` (`secrets: [{name, kind: password\|hex32\|cookie}]`), generated once on the machine into `<config>/secrets/<NAME>` (0600, created with link(2), never overwritten) and rendered only into `<root>/stack/.env` (0600). Re-run, update and module changes read them; `--import-env FILE` takes a checkout's values verbatim and refuses one that differs from a held value; uninstall keeps them, `--purge` deletes the directory. The settings store takes them over when it has a Go writer | a password baked into a volume must never change; the config dir is the one place that already holds a secret with the right modes |
 
 ## 12. Open questions, answered (owner delegated the choice, 2026-11-17)
 

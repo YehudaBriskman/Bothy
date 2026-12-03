@@ -102,6 +102,9 @@ func (ms *Modes) validate() error {
 			return fmt.Errorf("modules require each other in a cycle: %s", cyc)
 		}
 	}
+	if err := ms.validateSecrets(); err != nil {
+		return err
+	}
 	for mode, m := range ms.Modes {
 		if m.Edge != nil && m.Edge.Service == "" {
 			return fmt.Errorf("mode %s: edge needs a service", mode)

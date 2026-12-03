@@ -103,6 +103,8 @@ type Module struct {
 	// Overrides adjusts a repo service for an installed box (override.go). Data
 	// only: a module's compose file is the repo's, written for a checkout.
 	Overrides map[string]Override `yaml:"overrides"`
+	// Secrets the module's services read from the stack's .env (secrets.go).
+	Secrets []SecretRow `yaml:"secrets"`
 }
 
 // Health: what must be true, read as BYTES (not a status code), after an apply.
@@ -160,6 +162,7 @@ type Meta struct {
 	Files      []string     `json:"files"`
 	Networks   []string     `json:"networks"`
 	Verify     VerifySpec   `json:"verify"`
+	Secrets    []SecretRow  `json:"secrets,omitempty"` // names and kinds only; values never leave the machine
 }
 
 // ModuleMeta is one member of the generated set.
@@ -173,6 +176,8 @@ type ModuleMeta struct {
 	Services    []string `json:"services"`
 	Files       []string `json:"files"`  // files this module owns, under the stack dir
 	Mkdirs      []string `json:"mkdirs"` // directories its services bind-mount (kept on remove: they may hold data)
+	// Secrets names the secrets it declares (kept on remove, like data).
+	Secrets []string `json:"secrets,omitempty"`
 }
 
 type Service struct {
@@ -623,6 +628,9 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		sort.Strings(modFiles[mn])
 		mm.Files = nz(modFiles[mn])
 		mm.Mkdirs = sortedKeys(modMkdirs[mn])
+		for _, sr := range mod.Secrets {
+			mm.Secrets = append(mm.Secrets, sr.Name)
+		}
 		meta.Modules = append(meta.Modules, mm)
 		meta.Verify.Bytes = append(meta.Verify.Bytes, mod.Health.Bytes...)
 		meta.Verify.HTTP = append(meta.Verify.HTTP, mod.Health.HTTP...)
@@ -634,6 +642,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	}
 	sort.Strings(meta.Mkdirs)
 	sort.Strings(meta.Files)
+	meta.Secrets = ms.setSecrets(set)
 
 	networks := map[string]any{}
 	for _, n := range kept {
