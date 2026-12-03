@@ -27,7 +27,18 @@
 #   overrides           adjust a repo service for an installed box (see `edge`):
 #                       command_remove/command_add/replace, volumes_remove/volumes_add,
 #                       tmpfs_add, env_remove, env_set (KEY=value), drop_keys,
-#                       labels_remove, labels_set
+#                       labels_remove, labels_set, networks_remove (repo networks
+#                       the service must not join), healthcheck (set the compose
+#                       check, e.g. the one the image carries; never `disable`)
+#   unauthenticated_read  true when its edge routes serve data (logs, metrics) to
+#                       anyone who reaches the port (no login yet). The installer
+#                       refuses such a set on a non-loopback --bind unless the
+#                       person passes --expose-unauthenticated (install, update,
+#                       module add), so the default fails closed
+#   backup              {volumes: [keys of its volumes], dirs: [stack-dir paths it
+#                       bind-mounts]}: the data a host backup reads, listed in
+#                       stack.json `backup`. What, not how: the host half (a
+#                       timer and a script) is installed by the binary (#537)
 #   files               a `from` that is a DIRECTORY is copied whole (a provisioning
 #                       tree, a realm export); regular files only, never empty
 #   publish             host ports the module's services publish, rows like a mode's
@@ -59,6 +70,11 @@
 #                       it; a name shared by two modules is one value (same kind).
 #                       BOTHY_* and the publish variables are the installer's own.
 #
+# The installer also writes BOTHY_CONFIG_DIR (the config dir) and PUID/PGID (the
+# installing user) into the stack's .env. A mode may allow-list a bind whose
+# source starts with ${BOTHY_CONFIG_DIR}; nothing else from outside the install
+# root is ever mounted except through a host_access row.
+#
 # A mode may also say `networks: {devnet: {keep_name: true}}`: a kept network
 # keeps the repo's name instead of becoming `bothy-<name>` (adopting the dev
 # box's network).
@@ -87,11 +103,34 @@ modes:
     # Bind sources that may stay as written. Everything else must be a relative
     # path inside the service's own directory under the install root. The Docker
     # socket is never allowed here (a lint refuses it anywhere in the generated
-    # stack unless a module's host_access row declares it).
-    allow_binds: []
+    # stack unless a module's host_access row declares it). The one entry: the
+    # settings store reads the master key `bothy install` generated in the config
+    # dir (secrets/master.key, 0600 in a 0700 dir). Every mode lists it, because
+    # every module can join every mode.
+    allow_binds: ["${BOTHY_CONFIG_DIR}/secrets"]
     # Bytes check after `up`: the installer fetches version_path through the edge;
     # it must report the release commit under version_key. (Each module's own rows
     # are under its `health`.)
+    verify:
+      version_path: /version.json
+      version_key: revision
+
+  # "Bothy": mini + metrics, logs, and the Bothy services that make the box
+  # operable (ops, settings) (docs/plans/thin-bothy/modes-and-modules.md s2).
+  # NOT here yet: `alerts` (no rule evaluator exists without Grafana; an owner
+  # decision, see #534) and the `backups` host half (#537): what a backup reads is
+  # declared per module under `backup`.
+  standard:
+    title: Bothy
+    project: bothy
+    # footprint-and-budgets.md s3: standard's hard budget is 3 GB (T). The
+    # default set's limits are 2048 MiB, so the RAM gate (limits + reserve) asks
+    # for exactly that budget. Mini keeps 512: its own budget is not the gate's.
+    reserve_mib: 1024
+    publish:
+      - {service: traefik, container: 80, env: BOTHY_HTTP_PORT, default: 80}
+    edge: {service: traefik, dir: traefik/dynamic, file: routes.yml}
+    allow_binds: ["${BOTHY_CONFIG_DIR}/secrets"]
     verify:
       version_path: /version.json
       version_key: revision
@@ -104,7 +143,7 @@ modules:
     services: [traefik]
     memory_mib: 128
     provides: [edge]
-    modes: [mini]
+    modes: [mini, standard]
     # The repo's edge is written for the dev box: a docker provider with the
     # socket mounted, a sandbox origin on :8100, a Prometheus on devnet. An
     # installed box gets the FILE provider only (decision Q1): no socket in
@@ -127,7 +166,7 @@ modules:
     memory_mib: 64
     requires: [edge]
     provides: [portal]
-    modes: [mini]
+    modes: [mini, standard]
     health:
       bytes:
         - {path: /, service: bothy-web, file: /usr/share/nginx/html/index.html}
@@ -147,7 +186,7 @@ modules:
     memory_mib: 256
     requires: [edge]
     provides: [notes]
-    modes: [mini]
+    modes: [mini, standard]
     files:
       - {from: stack/installed/bothy-files.policy.toml, to: bothy-files/policy/policy.toml}
     overrides:
@@ -214,3 +253,202 @@ modules:
           - traefik.http.routers.node-metrics.service=node-metrics
           - traefik.http.routers.node-metrics.middlewares=node-metrics-path
           - traefik.http.middlewares.node-metrics-path.replacePath.path=/metrics
+
+  # ── standard ("Bothy") ──────────────────────────────────────────────────────
+  # Each module below is the repo's own service, unchanged in its compose file,
+  # with an installed-box override. Volumes keep this box's names (decision 5 of
+  # #530): a fresh box creates them under that name, this box adopts its own.
+
+  # Time series for the portal's graphs. node-exporter is the `node-metrics`
+  # module (required, so it comes along): it keeps that module's shape - no host
+  # filesystem, one public route - because a service that holds the host may never
+  # be routed, and node-metrics is already routed and lab-proved.
+  metrics:
+    description: Time series for the portal's graphs - VictoriaMetrics (15 days) scraping every container (cAdvisor) and the machine (node-metrics); read-only queries at /-/api/prom/query and /-/api/prom/query_range.
+    compose: monitoring/compose.yml
+    services: [victoriametrics, cadvisor]
+    memory_mib: 640          # victoriametrics 512 + cadvisor 128 (compose limits)
+    requires: [edge, node-metrics]
+    modes: [standard]
+    unauthenticated_read: true
+    files:
+      - {from: stack/installed/victoriametrics/prometheus.yml, to: victoriametrics/config/prometheus.yml}
+    volumes:
+      victoriametrics_data: {external_name: monitoring_victoriametrics_data}
+    host_access:
+      - service: cadvisor
+        binds: [/, /dev/disk, /sys, /var/lib/docker, /var/run]
+        privileged: true
+        reason: cAdvisor reads every container's CPU, memory and network from the cgroup tree and the Docker daemon (/var/run holds docker.sock). It publishes no port and has no edge route; only VictoriaMetrics scrapes it.
+    backup:
+      volumes: [victoriametrics_data]
+    health:
+      http:
+        - {path: "/-/api/prom/query?query=vm_app_version", contains: "\"status\":\"success\""}
+    overrides:
+      victoriametrics:
+        # The repo's entrypoint is `sh -c` so it can read the basic-auth username
+        # from a file bootstrap writes. Here VictoriaMetrics publishes no port, so
+        # it has no login of its own; the image's own entrypoint runs these flags.
+        drop_keys: [entrypoint]
+        command_remove: ["exec /victoria-metrics-prod"]
+        command_add: [-storageDataPath=/victoria-metrics-data, -retentionPeriod=15d, -promscrape.config=/etc/prometheus/prometheus.yml]
+        volumes_remove: [/etc/prometheus/prometheus.yml, /etc/prometheus/prom-username.txt, /etc/prometheus/prom-password.txt]
+        volumes_add: [./config:/etc/prometheus:ro]     # a directory: an update never strands the old inode
+        # The repo's edge/dynamic/bothy-prom.yml, minus the injected credential:
+        # the same two READ endpoints, each exact Path(). Never the admin API.
+        labels_set:
+          - traefik.enable=true
+          - traefik.http.services.bothy-prom.loadbalancer.server.port=8428
+          - "traefik.http.routers.bothy-prom-query.rule=Path(`/-/api/prom/query`)"
+          - traefik.http.routers.bothy-prom-query.priority=100
+          - traefik.http.routers.bothy-prom-query.entrypoints=web
+          - traefik.http.routers.bothy-prom-query.service=bothy-prom
+          - traefik.http.routers.bothy-prom-query.middlewares=bothy-prom-query-path
+          - traefik.http.middlewares.bothy-prom-query-path.replacePath.path=/api/v1/query
+          - "traefik.http.routers.bothy-prom-query-range.rule=Path(`/-/api/prom/query_range`)"
+          - traefik.http.routers.bothy-prom-query-range.priority=100
+          - traefik.http.routers.bothy-prom-query-range.entrypoints=web
+          - traefik.http.routers.bothy-prom-query-range.service=bothy-prom
+          - traefik.http.routers.bothy-prom-query-range.middlewares=bothy-prom-query-range-path
+          - traefik.http.middlewares.bothy-prom-query-range-path.replacePath.path=/api/v1/query_range
+      cadvisor:
+        # host_access binds are clean paths; the repo writes two with a trailing /
+        volumes_remove: [/var/lib/docker, /dev/disk]
+        volumes_add: [/var/lib/docker:/var/lib/docker:ro, /dev/disk:/dev/disk:ro]
+
+  # Every container's logs, searchable: Loki (7 days) fed by Alloy.
+  logs:
+    description: Every container's logs, searchable for 7 days - Loki fed by Alloy; read-only queries at /-/api/loki/query_range and /-/api/loki/labels.
+    compose: monitoring/compose.yml
+    services: [loki, alloy]
+    memory_mib: 640          # loki 384 + alloy 256 (compose limits)
+    requires: [edge]
+    modes: [standard]
+    unauthenticated_read: true
+    files:
+      - {from: monitoring/loki-config.yml, to: loki/config/local-config.yaml}
+      - {from: stack/installed/alloy/config.alloy, to: alloy/alloy/config.alloy}
+    volumes:
+      loki_data: {external_name: monitoring_loki_data}
+      alloy_data: {external_name: monitoring_alloy_data}
+    host_access:
+      - service: alloy
+        binds: [/var/run/docker.sock]
+        reason: Alloy discovers containers and reads their logs over the Docker API, as the dev box's collector does. It publishes no port, has no edge route and runs nothing but its config file.
+    backup:
+      volumes: [loki_data, alloy_data]
+    health:
+      http:
+        - {path: /-/api/loki/labels, contains: "\"status\":\"success\""}
+    overrides:
+      loki:
+        # The repo binds one FILE over the image's config; a directory here, so
+        # an update never strands the old inode. The image's /etc/loki holds only
+        # that file, and -config.file names the same path.
+        volumes_remove: [/etc/loki/local-config.yaml]
+        volumes_add: [./config:/etc/loki:ro]
+        # The repo's edge/dynamic/bothy-api.yml loki routes, each exact Path().
+        labels_set:
+          - traefik.enable=true
+          - traefik.http.services.bothy-loki.loadbalancer.server.port=3100
+          - "traefik.http.routers.bothy-loki-query-range.rule=Path(`/-/api/loki/query_range`)"
+          - traefik.http.routers.bothy-loki-query-range.priority=100
+          - traefik.http.routers.bothy-loki-query-range.entrypoints=web
+          - traefik.http.routers.bothy-loki-query-range.service=bothy-loki
+          - traefik.http.routers.bothy-loki-query-range.middlewares=bothy-loki-query-range-path
+          - traefik.http.middlewares.bothy-loki-query-range-path.replacePath.path=/loki/api/v1/query_range
+          - "traefik.http.routers.bothy-loki-labels.rule=Path(`/-/api/loki/labels`)"
+          - traefik.http.routers.bothy-loki-labels.priority=100
+          - traefik.http.routers.bothy-loki-labels.entrypoints=web
+          - traefik.http.routers.bothy-loki-labels.service=bothy-loki
+          - traefik.http.routers.bothy-loki-labels.middlewares=bothy-loki-labels-path
+          - traefik.http.middlewares.bothy-loki-labels-path.replacePath.path=/loki/api/v1/labels
+      alloy:
+        # promtail's legacy positions and ~/.local/state/devbox-logs: dev box only.
+        # The installed config (stack/installed/alloy) reads neither.
+        volumes_remove: [/promtail-positions, /host-logs]
+
+  # The two Docker socket proxies, read and write split, exactly as the dev box
+  # runs them (decision 2 of #530: ops reaches the socket only through these).
+  socket-proxy:
+    description: The two Docker socket proxies bothy-ops acts through - read (list, inspect) and write (start, stop, restart only); reachable from bothy-ops alone.
+    compose: apps/bothy/compose.socket-proxy.yml
+    services: [socket-read, socket-write]
+    memory_mib: 64           # 32 + 32 (compose limits)
+    host_access:
+      - service: socket-read
+        binds: [/var/run/docker.sock]
+        reason: The read proxy - containers and /system/df only, POST=0. Its only peer is bothy-ops (controlsocknet); the edge cannot reach it.
+      - service: socket-write
+        binds: [/var/run/docker.sock]
+        reason: The write proxy - start, stop and restart of a container, nothing else. Its only peer is bothy-ops (controlsocknet); the edge cannot reach it.
+    overrides:
+      socket-read:
+        # socketnet is how the dev box's portal reads the container list through
+        # the edge. A service that holds the host is never routed here, so the
+        # edge must not even share a network with it.
+        networks_remove: [socketnet]
+
+  # Container actions. NO edge route on an installed box yet: every bothy-ops
+  # route is gated by a login (sso-viewer / sso-operator on the dev box), and
+  # standard has no login module, so nothing is offered unauthenticated. The
+  # service, its proxies and its state are in place for the day one exists.
+  ops:
+    description: Container actions (start, stop, restart) and the updater's web half, through the socket proxies. Not routed until this box has a login.
+    compose: apps/bothy-ops/compose.yml
+    services: [bothy-ops]
+    memory_mib: 96
+    requires: [socket-proxy]
+    modes: [standard]
+    backup:
+      dirs: [bothy-ops/audit]
+    overrides:
+      bothy-ops:
+        # The dev box's state lives under ${STATE_ROOT}; an installed box's lives
+        # under the install root (<root>/stack/bothy-ops/...), created by the
+        # installer as the installing user, never by Docker as root. Same
+        # read-only/read-write split as the repo. No bothy-files audit to read:
+        # the installed notes reader keeps none.
+        volumes_remove: [/audit, /audit-files, /inventory, /updates, /spool, /tokens]
+        volumes_add:
+          - ./audit:/audit:rw
+          - ./state/inventory:/inventory:ro
+          - ./state/updates:/updates:ro
+          - ./state/updates/spool:/spool:rw
+          - ./state/tokens:/tokens:ro
+        # The proxies by compose service name (container_name is not kept).
+        env_set: [DOCKER_READ=http://socket-read:2375, DOCKER_WRITE=http://socket-write:2375]
+
+  # The settings and secrets store. Like ops, NOT routed until there is a login.
+  settings:
+    description: The settings and secrets store (SQLite, encrypted with the master key bothy install generated). Not routed until this box has a login.
+    compose: apps/bothy-settings/compose.yml
+    services: [bothy-settings]
+    memory_mib: 96
+    modes: [standard]
+    backup:
+      dirs: [bothy-settings/state]
+    overrides:
+      bothy-settings:
+        # The repo's bothy-settings-init exists to be the ONLY container that
+        # writes the key directory. Here `bothy install` writes the key, so no
+        # container does: the init's check (create the store, refuse a store
+        # without its key) runs as the first step of the service itself, and
+        # the service mounts the key read-only.
+        drop_keys: [depends_on]
+        command_add: ["sh", "-c", "python3 -u init.py && exec python3 -u server.py"]
+        # The store makes its own 0700 directory under a parent the installer
+        # created as the installing user (PUID in .env).
+        volumes_remove: [/state, /key]
+        volumes_add:
+          - ./state:/data:rw
+          - ${BOTHY_CONFIG_DIR}/secrets:/key:ro
+        env_set: [SETTINGS_STATE_DIR=/data/settings]
+        # The image's own HEALTHCHECK, stated here so the contract is in the stack.
+        healthcheck:
+          test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/healthz',timeout=2).status==200 else 1)"]
+          interval: 30s
+          timeout: 3s
+          retries: 3
+          start_period: 5s

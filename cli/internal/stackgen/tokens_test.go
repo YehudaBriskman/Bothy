@@ -1,13 +1,16 @@
 package stackgen
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
-// Installed mode has no bothy-ops today, so it has no /v1 and no token store to mount. The day a
-// mode adds bothy-ops, this fails until its token directory is mounted READ-ONLY (the repo
-// compose's shape) and the stack still has no docker socket: tokens are minted on the host only.
+// A mode that runs bothy-ops (standard, #534) mounts its token directory READ-ONLY (the repo
+// compose's shape), and bothy-ops itself has no docker socket: tokens are minted on the host only,
+// and container actions go through the socket proxies.
 func TestInstalledModeNeverRunsBothyOpsWithoutAReadOnlyTokenStore(t *testing.T) {
 	out, err := Generate(repoRoot)
 	if err != nil {
@@ -24,8 +27,18 @@ func TestInstalledModeNeverRunsBothyOpsWithoutAReadOnlyTokenStore(t *testing.T) 
 		if !strings.Contains(s, "/tokens:ro") {
 			t.Errorf("%s runs bothy-ops without a read-only /tokens mount", p)
 		}
-		if strings.Contains(s, "docker.sock") || strings.Contains(s, "Host(") {
-			t.Errorf("%s: socket or Host rule in an installed stack", p)
+		// bothy-ops itself never holds the socket: it acts through the proxies
+		// (decision 2 of #530); TestInstalledEdgeIsSocketlessAndHostless holds
+		// every other service to its host_access row.
+		var doc struct {
+			Services map[string]map[string]any `yaml:"services"`
+		}
+		if err := yaml.Unmarshal(b, &doc); err != nil {
+			t.Fatal(err)
+		}
+		ops, _ := json.Marshal(doc.Services["bothy-ops"])
+		if strings.Contains(string(ops), "docker.sock") || strings.Contains(string(ops), "privileged") || strings.Contains(s, "Host(") {
+			t.Errorf("%s: bothy-ops holds the socket, or a Host rule in an installed stack", p)
 		}
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"sort"
+	"strings"
 
 	"github.com/BothyBox/bothy/cli/internal/stackgen"
 )
@@ -31,7 +33,7 @@ type Stack struct {
 	Files   map[string][]byte // path under the stack dir -> content
 }
 
-// LoadStack returns the embedded definition of a mode ("mini").
+// LoadStack returns the embedded definition of a mode (see Modes).
 func LoadStack(mode string) (*Stack, error) {
 	return loadStack(stackFS, mode)
 }
@@ -59,14 +61,48 @@ func loadStack(fsys fs.FS, mode string) (*Stack, error) {
 	return s, nil
 }
 
-// Modes lists the modes embedded in this binary.
+// Modes lists the modes this binary can install: those its embedded
+// stack/modes.yml declares (and that were generated into it), sorted.
 func Modes() []string {
-	ents, _ := fs.ReadDir(stackFS, "stack")
 	var out []string
-	for _, e := range ents {
-		if e.IsDir() && e.Name()[0] != '_' { // _source is the module sources, not a mode
-			out = append(out, e.Name())
+	for _, m := range ModeList() {
+		out = append(out, m.Name)
+	}
+	return out
+}
+
+// ModeInfo is one installable mode, as `bothy install --help` shows it.
+type ModeInfo struct {
+	Name, Title string
+	Summary     string // its default modules and their memory cost
+}
+
+// ModeList reads the modes from the embedded catalogue (stack/modes.yml), so
+// the list a person is shown is the one the generator rendered, never a literal.
+func ModeList() []ModeInfo {
+	ms, err := Catalogue()
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(ms.Modes))
+	for n := range ms.Modes {
+		if _, err := fs.Stat(stackFS, path.Join("stack", n, "stack.json")); err == nil {
+			names = append(names, n)
 		}
+	}
+	sort.Strings(names)
+	var out []ModeInfo
+	for _, n := range names {
+		set, err := ms.DefaultSet(n)
+		if err != nil {
+			continue
+		}
+		mem := 0
+		for _, m := range set {
+			mem += ms.Modules[m].MemoryMiB
+		}
+		out = append(out, ModeInfo{Name: n, Title: ms.Modes[n].Title,
+			Summary: fmt.Sprintf("%s (%d MiB of limits + %d MiB reserve)", strings.Join(set, ", "), mem, ms.Modes[n].ReserveMiB)})
 	}
 	return out
 }

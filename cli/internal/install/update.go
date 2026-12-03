@@ -51,8 +51,13 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 		return fmt.Errorf("the receipt says the install root is %s, not %s", rec.DataDir, o.DataDir)
 	}
 	o.Mode, o.Bind, o.Port, o.ConfigDir = rec.Mode, rec.Bind, rec.Port, rec.ConfigDir // an update never moves the box
-	st, err := LoadStackSet(o.Mode, rec.Modules)                                      // the modules the box runs, not the mode's defaults
+	o.ExposeUnauthenticated = rec.ExposeUnauthenticated
+	st, err := LoadStackSet(o.Mode, rec.Modules) // the modules the box runs, not the mode's defaults
 	if err != nil {
+		return err
+	}
+	// the NEW release's catalogue may mark a module the box already runs
+	if err := checkExposure(st, o.Bind, o.ExposeUnauthenticated); err != nil {
 		return err
 	}
 	p("bothy update: %s %s -> release for binary %s (Compose runtime)", rec.Mode, rec.Version, o.BinaryVersion)

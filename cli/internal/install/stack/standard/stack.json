@@ -1,0 +1,412 @@
+{
+  "schema": 2,
+  "mode": "standard",
+  "title": "Bothy",
+  "project": "bothy",
+  "reserve_mib": 1024,
+  "modules": [
+    {
+      "name": "edge",
+      "description": "The front door - Traefik with the file provider only (no Docker socket), publishing the one host port.",
+      "mem_mib": 128,
+      "core": true,
+      "requires": [],
+      "provides": [
+        "edge"
+      ],
+      "services": [
+        "traefik"
+      ],
+      "files": [
+        "traefik/dynamic/routes.yml"
+      ],
+      "mkdirs": [
+        "traefik/dynamic"
+      ]
+    },
+    {
+      "name": "files",
+      "description": "Read-only notes reader - one folder, no write routes (this box has no login yet).",
+      "mem_mib": 256,
+      "requires": [
+        "edge"
+      ],
+      "provides": [
+        "notes"
+      ],
+      "services": [
+        "bothy-files"
+      ],
+      "files": [
+        "bothy-files/policy/policy.toml"
+      ],
+      "mkdirs": [
+        "bothy-files/notes",
+        "bothy-files/policy"
+      ]
+    },
+    {
+      "name": "logs",
+      "description": "Every container's logs, searchable for 7 days - Loki fed by Alloy; read-only queries at /-/api/loki/query_range and /-/api/loki/labels.",
+      "mem_mib": 640,
+      "requires": [
+        "edge"
+      ],
+      "provides": [],
+      "services": [
+        "loki",
+        "alloy"
+      ],
+      "files": [
+        "alloy/alloy/config.alloy",
+        "loki/config/local-config.yaml"
+      ],
+      "mkdirs": [
+        "alloy/alloy",
+        "loki/config"
+      ],
+      "unauthenticated_read": true
+    },
+    {
+      "name": "metrics",
+      "description": "Time series for the portal's graphs - VictoriaMetrics (15 days) scraping every container (cAdvisor) and the machine (node-metrics); read-only queries at /-/api/prom/query and /-/api/prom/query_range.",
+      "mem_mib": 640,
+      "requires": [
+        "edge",
+        "node-metrics"
+      ],
+      "provides": [],
+      "services": [
+        "victoriametrics",
+        "cadvisor"
+      ],
+      "files": [
+        "victoriametrics/config/prometheus.yml"
+      ],
+      "mkdirs": [
+        "victoriametrics/config"
+      ],
+      "unauthenticated_read": true
+    },
+    {
+      "name": "node-metrics",
+      "description": "Read-only machine numbers (memory, CPU, load, disk, network) as one text page at /-/api/node/metrics.",
+      "mem_mib": 64,
+      "requires": [
+        "edge"
+      ],
+      "provides": [
+        "node-metrics"
+      ],
+      "services": [
+        "node-exporter"
+      ],
+      "files": [],
+      "mkdirs": []
+    },
+    {
+      "name": "ops",
+      "description": "Container actions (start, stop, restart) and the updater's web half, through the socket proxies. Not routed until this box has a login.",
+      "mem_mib": 96,
+      "requires": [
+        "socket-proxy"
+      ],
+      "provides": [],
+      "services": [
+        "bothy-ops"
+      ],
+      "files": [],
+      "mkdirs": [
+        "bothy-ops/audit",
+        "bothy-ops/state/inventory",
+        "bothy-ops/state/tokens",
+        "bothy-ops/state/updates",
+        "bothy-ops/state/updates/spool"
+      ]
+    },
+    {
+      "name": "settings",
+      "description": "The settings and secrets store (SQLite, encrypted with the master key bothy install generated). Not routed until this box has a login.",
+      "mem_mib": 96,
+      "requires": [],
+      "provides": [],
+      "services": [
+        "bothy-settings"
+      ],
+      "files": [],
+      "mkdirs": [
+        "bothy-settings/state"
+      ]
+    },
+    {
+      "name": "socket-proxy",
+      "description": "The two Docker socket proxies bothy-ops acts through - read (list, inspect) and write (start, stop, restart only); reachable from bothy-ops alone.",
+      "mem_mib": 64,
+      "requires": [],
+      "provides": [],
+      "services": [
+        "socket-read",
+        "socket-write"
+      ],
+      "files": [],
+      "mkdirs": []
+    },
+    {
+      "name": "web",
+      "description": "The portal page and /version.json.",
+      "mem_mib": 64,
+      "core": true,
+      "requires": [
+        "edge"
+      ],
+      "provides": [
+        "portal"
+      ],
+      "services": [
+        "bothy-web"
+      ],
+      "files": [],
+      "mkdirs": [
+        "bothy-web/data"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "name": "alloy",
+      "module": "logs",
+      "image_key": "alloy",
+      "image_var": "BOTHY_IMAGE_ALLOY",
+      "own": false,
+      "mem_mib": 256
+    },
+    {
+      "name": "bothy-files",
+      "module": "files",
+      "image_key": "bothy-files",
+      "image_var": "BOTHY_IMAGE_BOTHY_FILES",
+      "own": true,
+      "mem_mib": 256
+    },
+    {
+      "name": "bothy-ops",
+      "module": "ops",
+      "image_key": "bothy-ops",
+      "image_var": "BOTHY_IMAGE_BOTHY_OPS",
+      "own": true,
+      "mem_mib": 96
+    },
+    {
+      "name": "bothy-settings",
+      "module": "settings",
+      "image_key": "bothy-settings",
+      "image_var": "BOTHY_IMAGE_BOTHY_SETTINGS",
+      "own": true,
+      "mem_mib": 96
+    },
+    {
+      "name": "bothy-web",
+      "module": "web",
+      "image_key": "bothy-web",
+      "image_var": "BOTHY_IMAGE_BOTHY_WEB",
+      "own": true,
+      "mem_mib": 64
+    },
+    {
+      "name": "cadvisor",
+      "module": "metrics",
+      "image_key": "cadvisor",
+      "image_var": "BOTHY_IMAGE_CADVISOR",
+      "own": false,
+      "mem_mib": 128
+    },
+    {
+      "name": "loki",
+      "module": "logs",
+      "image_key": "loki",
+      "image_var": "BOTHY_IMAGE_LOKI",
+      "own": false,
+      "mem_mib": 384
+    },
+    {
+      "name": "node-exporter",
+      "module": "node-metrics",
+      "image_key": "node-exporter",
+      "image_var": "BOTHY_IMAGE_NODE_EXPORTER",
+      "own": false,
+      "mem_mib": 64
+    },
+    {
+      "name": "socket-read",
+      "module": "socket-proxy",
+      "image_key": "docker-socket-proxy",
+      "image_var": "BOTHY_IMAGE_DOCKER_SOCKET_PROXY",
+      "own": false,
+      "mem_mib": 32
+    },
+    {
+      "name": "socket-write",
+      "module": "socket-proxy",
+      "image_key": "docker-socket-proxy",
+      "image_var": "BOTHY_IMAGE_DOCKER_SOCKET_PROXY",
+      "own": false,
+      "mem_mib": 32
+    },
+    {
+      "name": "traefik",
+      "module": "edge",
+      "image_key": "traefik",
+      "image_var": "BOTHY_IMAGE_TRAEFIK",
+      "own": false,
+      "mem_mib": 128
+    },
+    {
+      "name": "victoriametrics",
+      "module": "metrics",
+      "image_key": "victoria-metrics",
+      "image_var": "BOTHY_IMAGE_VICTORIA_METRICS",
+      "own": false,
+      "mem_mib": 512
+    }
+  ],
+  "publish": [
+    {
+      "service": "traefik",
+      "container": 80,
+      "env": "BOTHY_HTTP_PORT",
+      "default": 80
+    }
+  ],
+  "mkdirs": [
+    "alloy/alloy",
+    "bothy-files/notes",
+    "bothy-files/policy",
+    "bothy-ops/audit",
+    "bothy-ops/state/inventory",
+    "bothy-ops/state/tokens",
+    "bothy-ops/state/updates",
+    "bothy-ops/state/updates/spool",
+    "bothy-settings/state",
+    "bothy-web/data",
+    "loki/config",
+    "traefik/dynamic",
+    "victoriametrics/config"
+  ],
+  "files": [
+    "alloy/alloy/config.alloy",
+    "bothy-files/policy/policy.toml",
+    "loki/config/local-config.yaml",
+    "traefik/dynamic/routes.yml",
+    "victoriametrics/config/prometheus.yml"
+  ],
+  "networks": [
+    "bothy-controlsocknet",
+    "bothy-devnet",
+    "bothy-filesnet",
+    "bothy-opsnet",
+    "bothy-settingsnet"
+  ],
+  "verify": {
+    "version_path": "/version.json",
+    "version_key": "revision",
+    "bytes": [
+      {
+        "path": "/",
+        "service": "bothy-web",
+        "file": "/usr/share/nginx/html/index.html"
+      }
+    ],
+    "http": [
+      {
+        "path": "/-/api/loki/labels",
+        "contains": "\"status\":\"success\""
+      },
+      {
+        "path": "/-/api/prom/query?query=vm_app_version",
+        "contains": "\"status\":\"success\""
+      },
+      {
+        "path": "/-/api/node/metrics",
+        "contains": "node_memory_MemAvailable_bytes"
+      }
+    ]
+  },
+  "volumes": [
+    {
+      "name": "monitoring_alloy_data",
+      "module": "logs",
+      "adopted": true
+    },
+    {
+      "name": "monitoring_loki_data",
+      "module": "logs",
+      "adopted": true
+    },
+    {
+      "name": "monitoring_victoriametrics_data",
+      "module": "metrics",
+      "adopted": true
+    }
+  ],
+  "host_access": [
+    {
+      "module": "logs",
+      "service": "alloy",
+      "binds": [
+        "/var/run/docker.sock"
+      ],
+      "reason": "Alloy discovers containers and reads their logs over the Docker API, as the dev box's collector does. It publishes no port, has no edge route and runs nothing but its config file."
+    },
+    {
+      "module": "metrics",
+      "service": "cadvisor",
+      "binds": [
+        "/",
+        "/dev/disk",
+        "/sys",
+        "/var/lib/docker",
+        "/var/run"
+      ],
+      "privileged": true,
+      "reason": "cAdvisor reads every container's CPU, memory and network from the cgroup tree and the Docker daemon (/var/run holds docker.sock). It publishes no port and has no edge route; only VictoriaMetrics scrapes it."
+    },
+    {
+      "module": "socket-proxy",
+      "service": "socket-read",
+      "binds": [
+        "/var/run/docker.sock"
+      ],
+      "reason": "The read proxy - containers and /system/df only, POST=0. Its only peer is bothy-ops (controlsocknet); the edge cannot reach it."
+    },
+    {
+      "module": "socket-proxy",
+      "service": "socket-write",
+      "binds": [
+        "/var/run/docker.sock"
+      ],
+      "reason": "The write proxy - start, stop and restart of a container, nothing else. Its only peer is bothy-ops (controlsocknet); the edge cannot reach it."
+    }
+  ],
+  "backup": [
+    {
+      "module": "logs",
+      "volume": "monitoring_loki_data"
+    },
+    {
+      "module": "logs",
+      "volume": "monitoring_alloy_data"
+    },
+    {
+      "module": "metrics",
+      "volume": "monitoring_victoriametrics_data"
+    },
+    {
+      "module": "ops",
+      "dir": "bothy-ops/audit"
+    },
+    {
+      "module": "settings",
+      "dir": "bothy-settings/state"
+    }
+  ]
+}

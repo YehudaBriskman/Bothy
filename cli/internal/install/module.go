@@ -185,7 +185,10 @@ type ModuleChange struct {
 	Module string
 	// Yes accepts the extra modules an add pulls in without asking.
 	Yes bool
-	In  io.Reader
+	// ExposeUnauthenticated opts in (and records it) when an add brings an
+	// unauthenticated_read module to a box bound beyond loopback.
+	ExposeUnauthenticated bool
+	In                    io.Reader
 }
 
 // ModuleAdd is `bothy module add NAME`.
@@ -291,6 +294,12 @@ func moduleChange(ctx context.Context, h Host, o Options, op string, c ModuleCha
 	newSt, err := LoadStackSet(o.Mode, to)
 	if err != nil {
 		return err
+	}
+	o.ExposeUnauthenticated = rec.ExposeUnauthenticated || c.ExposeUnauthenticated
+	if op == "add" {
+		if err := checkExposure(newSt, o.Bind, o.ExposeUnauthenticated); err != nil {
+			return err
+		}
 	}
 	p("bothy module %s %s: %s -> %s (Compose runtime, release %s)", op, c.Module, strings.Join(from, ","), strings.Join(to, ","), rec.Version)
 
@@ -651,6 +660,7 @@ func ModuleRollback(ctx context.Context, h Host, o Options, out io.Writer) error
 		return fmt.Errorf("no module change is pending: there is nothing to roll back")
 	}
 	o.Mode, o.Bind, o.Port, o.ConfigDir = rec.Mode, rec.Bind, rec.Port, rec.ConfigDir
+	o.ExposeUnauthenticated = rec.ExposeUnauthenticated
 	prevDir := filepath.Join(o.DataDir, "previous")
 	prevRec, err := readReceipt(filepath.Join(prevDir, "receipt.json"))
 	if err != nil || prevRec == nil {

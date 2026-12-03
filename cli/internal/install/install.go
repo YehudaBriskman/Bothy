@@ -42,9 +42,13 @@ type Options struct {
 	// secrets are taken verbatim instead of generated (`--import-env`, for
 	// `bothy migrate`). Install only; a held secret is never replaced by it.
 	ImportEnv string
-	imported  map[string]string // the declared secrets ImportEnv carries and this machine lacks
-	previous  *Previous
-	pending   *PendingOp // set by the module verbs: recorded in the in-progress receipt
+	// ExposeUnauthenticated is the opt-in (--expose-unauthenticated) to run a
+	// set with unauthenticated_read modules on a non-loopback bind. Recorded in
+	// the receipt, so update and module changes keep the person's choice.
+	ExposeUnauthenticated bool
+	imported              map[string]string // the declared secrets ImportEnv carries and this machine lacks
+	previous              *Previous
+	pending               *PendingOp // set by the module verbs: recorded in the in-progress receipt
 	// HTTPGet is the verify probe; nil means net/http.
 	HTTPGet func(url string) (int, []byte, error)
 }
@@ -88,6 +92,9 @@ type Receipt struct {
 	Previous        *Previous `json:"previous,omitempty"`
 	LastUpdateError string    `json:"last_update_error,omitempty"`
 	UpdatedAt       string    `json:"updated_at"`
+	// ExposeUnauthenticated: the person opted in to unauthenticated read routes
+	// on a non-loopback bind (see Options).
+	ExposeUnauthenticated bool `json:"expose_unauthenticated,omitempty"`
 }
 
 // PendingOp is an unfinished module change.
@@ -166,6 +173,14 @@ func EnvFile(st *Stack, o Options, images map[string]string, held map[string]str
 	var b strings.Builder
 	b.WriteString("# Written by `bothy install`. Rewritten on every run: do not edit.\n")
 	fmt.Fprintf(&b, "BOTHY_BIND=%s\n", o.Bind)
+	// The config dir, for a bind a mode allow-lists (the settings store reads the
+	// master key there), and the installing user, whom services that write under
+	// the install root run as (user: ${PUID}:${PGID}): the installer created those
+	// directories as this user, so the container can write them on any uid.
+	if o.ConfigDir != "" {
+		b.WriteString(envLine("BOTHY_CONFIG_DIR", o.ConfigDir))
+	}
+	fmt.Fprintf(&b, "PUID=%d\nPGID=%d\n", os.Getuid(), os.Getgid())
 	for i, p := range st.Meta.Publish {
 		fmt.Fprintf(&b, "%s=%d\n", p.Env, rowPort(o.Port, i, p))
 	}
@@ -247,6 +262,12 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 	}
 	st, err := LoadStackSet(o.Mode, names)
 	if err != nil {
+		return err
+	}
+	if rec != nil && rec.ExposeUnauthenticated && rec.Bind == o.Bind {
+		o.ExposeUnauthenticated = true // a re-run on the same address keeps the recorded choice
+	}
+	if err := checkExposure(st, o.Bind, o.ExposeUnauthenticated); err != nil {
 		return err
 	}
 	p := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
@@ -493,9 +514,11 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 	// receipt (in-progress marker, written before anything is started)
 	want := &Receipt{Status: "in-progress", Mode: o.Mode, Version: m.Version, Commit: m.Commit, ManifestSHA256: msha,
 		Bind: o.Bind, Port: portOr(o, st.Meta.Publish[0].Default), DataDir: o.DataDir, ConfigDir: o.ConfigDir,
-		Project: st.Meta.Project, Images: images, Previous: o.previous, Modules: moduleNames(st), Pending: o.pending}
+		Project: st.Meta.Project, Images: images, Previous: o.previous, Modules: moduleNames(st), Pending: o.pending,
+		ExposeUnauthenticated: o.ExposeUnauthenticated}
 	recDone := rec != nil && rec.Status == "complete" && rec.Version == m.Version && rec.ManifestSHA256 == msha &&
-		rec.Bind == want.Bind && rec.Port == want.Port && rec.Pending == nil && sameStrings(rec.Modules, want.Modules)
+		rec.Bind == want.Bind && rec.Port == want.Port && rec.Pending == nil && sameStrings(rec.Modules, want.Modules) &&
+		rec.ExposeUnauthenticated == want.ExposeUnauthenticated
 	acts = append(acts, Action{"receipt", fmt.Sprintf("record the install in %s (what was created, which release; uninstall reads it)", o.receiptPath()), recDone,
 		func(context.Context) error {
 			if err := os.MkdirAll(o.DataDir, 0o755); err != nil {

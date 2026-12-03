@@ -761,10 +761,48 @@ line, so releases cut from now on carry `node-exporter` in `third_party`; the re
 do not, so `node-metrics` cannot be added to them and the lab used the fake-release path for it. The first real release
 that carries it is the first chance to run the module proof on a real image (not done).
 
+## 16. The `standard` mode ("Bothy") on Compose (#534, 2026-12-03)
+
+`bothy install --mode standard` installs mini plus `metrics`, `logs`, `ops` and `settings`, and what they require
+(`node-metrics`, `socket-proxy`). Every module is data in `stack/modes.yml`: the repo's own service, unchanged in its
+compose file, with an installed-box override. `--mode` and `bothy install --help` read the modes from the embedded
+`modes.yml` (`install.ModeList`), never a literal.
+
+| Module | Services | MiB | Host access (printed at install) | Route |
+|---|---|---|---|---|
+| `metrics` | victoriametrics, cadvisor | 640 | cadvisor: `/`, `/dev/disk`, `/sys`, `/var/lib/docker`, `/var/run` ro, privileged | `/-/api/prom/query`, `query_range` |
+| `node-metrics` | node-exporter (required by metrics) | 64 | none | `/-/api/node/metrics` |
+| `logs` | loki, alloy | 640 | alloy: `/var/run/docker.sock` ro | `/-/api/loki/query_range`, `labels` |
+| `socket-proxy` | socket-read, socket-write | 64 | each: `/var/run/docker.sock` ro | none; not on any network the edge joins |
+| `ops` | bothy-ops | 96 | none (acts through the proxies) | none until a login exists |
+| `settings` | bothy-settings | 96 | none; reads `${BOTHY_CONFIG_DIR}/secrets` ro (the master key) | none until a login exists |
+
+Limits 2048 MiB + `reserve_mib` 1024 = the 3 GB hard budget of `footprint-and-budgets.md` s3, so the RAM gate is that
+budget. Volumes keep this box's names (`monitoring_victoriametrics_data`, `_loki_data`, `_alloy_data`; decision 5 on
+#530). State lives under the install root (`<root>/stack/bothy-ops/{audit,state/...}`, `<root>/stack/bothy-settings/
+state`), created by the installer as the installing user; `.env` now carries `PUID`/`PGID` and `BOTHY_CONFIG_DIR`.
+
+Vocabulary added: override `networks_remove` and `healthcheck`; module `backup: {volumes, dirs}` listed in
+`stack.json` `backup` (what a host backup reads; the backup unit itself is #537); a `healthcheck: {disable: true}` no
+longer counts as a module's health contract.
+
+**Unauthenticated reads fail closed.** `metrics` and `logs` carry `unauthenticated_read: true`: their routes serve
+data with no login. `install`, `update` and `module add` refuse a set with such a module on a non-loopback `--bind`
+(exit 77, naming the modules) unless `--expose-unauthenticated` is given; the choice is recorded in the receipt
+(`expose_unauthenticated`), so update and later module changes keep it. Mini's modules are unmarked, so a mini box
+on `0.0.0.0` behaves as before.
+
+**Not in standard yet, and why.** `alerts`: the repo's rules are Grafana-managed alerting and standard has no Grafana
+(D5), so there is no evaluator; needs an owner choice (vmalert + Alertmanager, Grafana in standard, or a host-side
+checker). `ops`/`settings` routes: every one is gated by a login on the dev box and an installed box has none, so
+they are not offered unauthenticated. node-exporter keeps `node-metrics`' shape (no host filesystem): it is already
+routed, and a routed service may never hold the host. The portal's container list (`/-/api/docker/*`) is not routed:
+on the dev box it is the read proxy, and a service that holds the socket is never routed here.
+
 ## 14. Files
 
 `stack/modes.yml`; `cli/cmd/stackgen`; `cli/internal/stackgen`; `cli/internal/install/{embed,manifest,preflight,
 install,uninstall,host}.go` and `stack/` (generated); `cli/internal/cli/install_cmd.go`;
 `cli/internal/install/{attest,update}.go`; `cli/internal/stackgen/{edge,override}.go`;
 `cli/internal/install/module.go`, `cli/internal/stackgen/modules.go`, `cli/internal/cli/module_cmd.go`, `lab/install-proof/{run-lab-module,fake-node,module-proof}.sh` (module proof, fake release);
-`stack/installed/bothy-files.policy.toml`; `lab/install-proof/{run-lab,fake-release,proof}.sh` (faked release) and `lab/install-proof/{run-lab-release,proof-release}.sh` (real release, takes the tag).
+`stack/installed/bothy-files.policy.toml`, `stack/installed/{victoriametrics/prometheus.yml,alloy/config.alloy}` (standard); `lab/install-proof/{run-lab,fake-release,proof}.sh` (faked release) and `lab/install-proof/{run-lab-release,proof-release}.sh` (real release, takes the tag).

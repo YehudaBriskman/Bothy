@@ -17,22 +17,28 @@ import (
 // installBase is where a release's metadata lives next to its binary.
 const installBase = "https://github.com/BothyBox/bothy/releases/download"
 
-const installHelp = `bothy install - install BothyBox on this machine from the release this binary belongs to
+const installHelpText = `bothy install - install BothyBox on this machine from the release this binary belongs to
 
-  bothy install [--mode mini] [--bind 127.0.0.1] [--port 80] [--dry-run]
+  bothy install [--mode MODE] [--bind 127.0.0.1] [--port 80] [--dry-run]
                 [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
-                [--allow-downgrade] [--import-env FILE]
+                [--allow-downgrade] [--import-env FILE] [--expose-unauthenticated]
   bothy update [--check] [--to vX.Y.Z] [--this-release] [--dry-run] [--allow-downgrade]
                [--require-attestation] [--wait-timeout SECONDS] [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
   bothy uninstall [--purge] [--dry-run] [--root DIR] [--config-dir DIR]
 
 No git checkout, no build, no sudo. It needs Docker (Engine 25+, the compose
 plugin) and a user who can use it. Everything it would do is printed first;
---dry-run prints it and stops. --mode mini is Bivvy (the only mode in this build).
+--dry-run prints it and stops.
 
+  --mode     which set of modules to install (default mini). This build has:
+{{MODES}}
   --bind     address the portal listens on (default 127.0.0.1: this machine only).
              Use 0.0.0.0 to reach it from other machines; the first login is then
              plain HTTP, so only do that on a network you trust.
+  --expose-unauthenticated   allow a non-loopback --bind when the modules
+             include read routes with no login (logs, metrics: marked
+             unauthenticated_read in stack/modes.yml). Without it such a bind is
+             refused. Recorded: update and module changes keep the choice.
   --manifest, --checksums   a path or https URL (default: this version's GitHub release)
   --import-env FILE   take the secrets the modules declare from FILE (KEY=value
              lines, e.g. a checkout box's .env) verbatim instead of generating
@@ -72,6 +78,18 @@ never regenerates them; they are never printed or put in receipt.json.
 uninstall removes the containers, network and generated files and keeps secrets
 and data. --purge also deletes them, after you type a confirmation phrase.
 `
+
+// installHelp is the help text with the modes this binary carries, read from
+// its embedded stack/modes.yml (never a literal list: a mode is data).
+var installHelp = strings.Replace(installHelpText, "{{MODES}}", modeLines(), 1)
+
+func modeLines() string {
+	var b strings.Builder
+	for _, m := range install.ModeList() {
+		fmt.Fprintf(&b, "             %-9s %s - %s\n", m.Name, m.Title, m.Summary)
+	}
+	return b.String()
+}
 
 func cmdInstall(args []string, flags map[string]string, g globals, io IO) error {
 	if len(args) > 0 {
@@ -221,7 +239,7 @@ func installOptions(flags map[string]string, io IO) (install.Options, error) {
 	}
 	o := install.Options{Mode: "mini", Bind: "127.0.0.1", DataDir: data, ConfigDir: conf,
 		BinaryVersion: io.Version, DryRun: flags["dry-run"] == "true", AllowDowngrade: flags["allow-downgrade"] == "true",
-		RequireAttestation: flags["require-attestation"] == "true"}
+		RequireAttestation: flags["require-attestation"] == "true", ExposeUnauthenticated: flags["expose-unauthenticated"] == "true"}
 	if v := flags["mode"]; v != "" {
 		o.Mode = v
 	}

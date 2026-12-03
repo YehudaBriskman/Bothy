@@ -26,6 +26,13 @@ type Override struct {
 	DropKeys      []string     `yaml:"drop_keys"`     // whole compose keys (extra_hosts, ...)
 	LabelsRemove  []string     `yaml:"labels_remove"` // by key prefix
 	LabelsSet     []string     `yaml:"labels_set"`    // key=value; replaces the key, or adds it
+	// NetworksRemove detaches the service from repo networks it must not join on
+	// an installed box (a socket proxy the edge must not be able to reach).
+	NetworksRemove []string `yaml:"networks_remove"`
+	// Healthcheck sets the service's compose healthcheck (replacing any). For a
+	// service whose IMAGE carries the check: the generator reads only compose,
+	// and a module's health contract must be visible in the stack it ships.
+	Healthcheck map[string]any `yaml:"healthcheck"`
 }
 
 type ReplaceRow struct {
@@ -269,6 +276,21 @@ func applyOverride(in map[string]any, ov Override) (map[string]any, error) {
 		}
 		delete(def, k)
 	}
+	if len(ov.NetworksRemove) > 0 {
+		var err error
+		if def["networks"], err = removeNetworks(def["networks"], ov.NetworksRemove); err != nil {
+			return nil, err
+		}
+	}
+	if ov.Healthcheck != nil {
+		if _, ok := ov.Healthcheck["test"]; !ok {
+			return nil, fmt.Errorf("healthcheck needs a test")
+		}
+		if d, _ := ov.Healthcheck["disable"].(bool); d {
+			return nil, fmt.Errorf("healthcheck: an override may set a check, never disable one")
+		}
+		def["healthcheck"] = ov.Healthcheck
+	}
 	// labels
 	if len(ov.LabelsRemove)+len(ov.LabelsSet) > 0 {
 		ls := labelList(def["labels"])
@@ -300,4 +322,43 @@ func applyOverride(in map[string]any, ov Override) (map[string]any, error) {
 		def["labels"] = toAny(ls)
 	}
 	return def, nil
+}
+
+// removeNetworks drops names from a service's networks (list or map form).
+// Every name must be there: a stale override is an error, not a no-op.
+func removeNetworks(v any, names []string) (any, error) {
+	drop := map[string]bool{}
+	for _, n := range names {
+		drop[n] = true
+	}
+	hit := map[string]bool{}
+	var out any
+	switch t := v.(type) {
+	case []any:
+		var nl []any
+		for _, x := range t {
+			if s, _ := x.(string); drop[s] {
+				hit[s] = true
+				continue
+			}
+			nl = append(nl, x)
+		}
+		out = nl
+	case map[string]any:
+		nm := map[string]any{}
+		for k, x := range t {
+			if drop[k] {
+				hit[k] = true
+				continue
+			}
+			nm[k] = x
+		}
+		out = nm
+	}
+	for _, n := range names {
+		if !hit[n] {
+			return nil, fmt.Errorf("networks_remove %q matches no network of the service", n)
+		}
+	}
+	return out, nil
 }

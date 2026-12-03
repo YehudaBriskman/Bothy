@@ -1,10 +1,13 @@
 package stackgen
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 const repoRoot = "../../.."
@@ -43,22 +46,7 @@ func TestInstalledEdgeIsSocketlessAndHostless(t *testing.T) {
 		s := string(b)
 		switch {
 		case strings.HasSuffix(p, "compose.yml.tmpl"):
-			for _, bad := range []string{"docker.sock", "providers.docker", "api.dashboard", "api.insecure", "host-gateway", "8100", "network_mode", "privileged", "Host("} {
-				if strings.Contains(s, bad) {
-					t.Errorf("%s contains %q", p, bad)
-				}
-			}
-			if !strings.Contains(s, "--providers.file.directory=/etc/traefik/dynamic") || !strings.Contains(s, "--api=true") {
-				t.Errorf("%s lacks the file provider or the API", p)
-			}
-			// the only published port is the one modes.yml lists
-			if strings.Count(s, "ports:") != 1 || strings.Count(s, "${BOTHY_HTTP_PORT:-80}:80") != 1 {
-				t.Errorf("%s publishes something other than the portal port:\n%s", p, s)
-			}
-			// the internal entrypoint is loopback inside the container
-			if !strings.Contains(s, "--entrypoints.metrics.address=127.0.0.1:8899") || strings.Contains(s, "address=:8899") {
-				t.Errorf("%s: metrics entrypoint is not loopback", p)
-			}
+			checkInstalledCompose(t, p, s, out[strings.TrimSuffix(p, "compose.yml.tmpl")+"stack.json"])
 		case strings.HasSuffix(p, "routes.yml"):
 			if hostRuleRe.MatchString(noComments(s)) {
 				t.Errorf("%s has a Host rule", p)
@@ -67,6 +55,71 @@ func TestInstalledEdgeIsSocketlessAndHostless(t *testing.T) {
 				t.Errorf("%s routes the API or a prefix", p)
 			}
 		}
+	}
+}
+
+// checkInstalledCompose holds one mode's generated compose to the installed
+// rules, service by service. The Docker socket and `privileged` appear ONLY on a
+// service the mode's stack.json lists under host_access (decision 2 of #530:
+// socket proxies, cAdvisor, Alloy), never on the edge, and such a service
+// publishes nothing. Nothing anywhere gets host network/pid or a Host rule.
+func checkInstalledCompose(t *testing.T, p, s string, metaJSON []byte) {
+	t.Helper()
+	var meta Meta
+	if err := json.Unmarshal(metaJSON, &meta); err != nil {
+		t.Fatalf("%s: stack.json: %v", p, err)
+	}
+	granted := map[string]HostAccessRow{}
+	for _, h := range meta.HostAccess {
+		granted[h.Service] = h
+	}
+	var doc struct {
+		Services map[string]map[string]any `yaml:"services"`
+	}
+	if err := yaml.Unmarshal([]byte(s), &doc); err != nil {
+		t.Fatalf("%s: %v", p, err)
+	}
+	for _, bad := range []string{"providers.docker", "api.dashboard", "api.insecure", "host-gateway", "network_mode", "Host("} {
+		if strings.Contains(s, bad) {
+			t.Errorf("%s contains %q", p, bad)
+		}
+	}
+	for name, def := range doc.Services {
+		b, _ := json.Marshal(def)
+		body := string(b)
+		ha, ok := granted[name]
+		if strings.Contains(body, "docker.sock") && !(ok && containsStr(ha.Binds, "/var/run/docker.sock")) {
+			t.Errorf("%s: %s reaches the Docker socket without a host_access row", p, name)
+		}
+		if strings.Contains(body, "docker.sock") && !strings.Contains(body, "docker.sock:/var/run/docker.sock:ro") {
+			t.Errorf("%s: %s mounts the socket other than read-only", p, name)
+		}
+		if def["privileged"] == true && !(ok && ha.Privileged) {
+			t.Errorf("%s: %s is privileged without a host_access row that says so", p, name)
+		}
+		if ok && def["ports"] != nil {
+			t.Errorf("%s: %s holds the host and publishes a port", p, name)
+		}
+	}
+	edge := doc.Services["traefik"]
+	if _, ok := granted["traefik"]; ok || edge == nil {
+		t.Fatalf("%s: the edge is missing or has host access", p)
+	}
+	eb, _ := json.Marshal(edge)
+	es := string(eb)
+	if strings.Contains(es, "docker.sock") || strings.Contains(es, "8100") || strings.Contains(es, "privileged") {
+		t.Errorf("%s: the edge has the socket, the sandbox entrypoint or privilege: %s", p, es)
+	}
+	if !strings.Contains(es, "--providers.file.directory=/etc/traefik/dynamic") || !strings.Contains(es, "--api=true") {
+		t.Errorf("%s lacks the file provider or the API", p)
+	}
+	// the only published port is the one modes.yml lists
+	if strings.Count(s, "ports:") != 1 || strings.Count(s, "${BOTHY_HTTP_PORT:-80}:80") != 1 {
+		t.Errorf("%s publishes something other than the portal port:\n%s", p, s)
+	}
+	// the internal entrypoint is loopback inside the container
+	if !strings.Contains(es, "--entrypoints.metrics.address=127.0.0.1:8899") || strings.Contains(es, "address=:8899") {
+		t.Errorf("%s: metrics entrypoint is not loopback", p)
 	}
 }
 

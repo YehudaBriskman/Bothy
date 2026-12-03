@@ -128,6 +128,28 @@ type Module struct {
 	Overrides map[string]Override `yaml:"overrides"`
 	// Secrets the module's services read from the stack's .env (secrets.go).
 	Secrets []SecretRow `yaml:"secrets"`
+	// Backup names the module's data a host backup must read: some of its
+	// declared volumes, and directories its services bind-mount under the stack
+	// dir (as stack.json lists them in mkdirs). Data, not how to copy it: the
+	// host half (a timer and a script) is installed by the binary separately.
+	Backup BackupSpec `yaml:"backup"`
+	// UnauthenticatedRead marks a module whose edge routes serve data (logs,
+	// metrics) to anyone who reaches the port: this install has no login. The
+	// installer refuses such a set on a non-loopback bind unless the person opts
+	// in (--expose-unauthenticated), so the default fails closed.
+	UnauthenticatedRead bool `yaml:"unauthenticated_read"`
+}
+
+type BackupSpec struct {
+	Volumes []string `yaml:"volumes"` // keys of the module's volumes
+	Dirs    []string `yaml:"dirs"`    // stack-dir paths, each one of the module's mkdirs
+}
+
+// BackupRow is one thing a host backup reads, in stack.json.
+type BackupRow struct {
+	Module string `json:"module"`
+	Volume string `json:"volume,omitempty"` // the Docker volume name
+	Dir    string `json:"dir,omitempty"`    // under the stack dir
 }
 
 // Health: what must be true, read as BYTES (not a status code), after an apply.
@@ -222,6 +244,8 @@ type Meta struct {
 	// the stack.json it had before they existed.
 	Volumes    []VolumeMeta    `json:"volumes,omitempty"`
 	HostAccess []HostAccessRow `json:"host_access,omitempty"`
+	// Backup is what a host backup reads (omitted when nothing is declared).
+	Backup []BackupRow `json:"backup,omitempty"`
 }
 
 // ModuleMeta is one member of the generated set.
@@ -238,6 +262,8 @@ type ModuleMeta struct {
 	Publish     []PublishRow `json:"publish,omitempty"`
 	// Secrets names the secrets it declares (kept on remove, like data).
 	Secrets []string `json:"secrets,omitempty"`
+	// UnauthenticatedRead: its routes serve data with no login (see Module).
+	UnauthenticatedRead bool `json:"unauthenticated_read,omitempty"`
 }
 
 type Service struct {
@@ -627,8 +653,8 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		}
 		def["image"] = "${" + ivar + ":?not set: run bothy install}"
 		def["pull_policy"] = "never" // the installer pulls by digest first; compose never decides what to fetch
-		if _, ok := def["healthcheck"]; ok {
-			healthy[d.module] = true
+		if hc, ok := def["healthcheck"].(map[string]any); ok && hc["disable"] != true {
+			healthy[d.module] = true // a disabled check is no contract
 		}
 
 		// ports
@@ -867,7 +893,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		if !healthy[mn] && len(mod.Health.Bytes) == 0 && len(mod.Health.HTTP) == 0 {
 			return nil, fmt.Errorf("module %s has no health contract: give one of its services a healthcheck, or declare health.http / health.bytes", mn)
 		}
-		mm := ModuleMeta{Name: mn, Description: mod.Description, MemMiB: mod.MemoryMiB, Core: mod.Core,
+		mm := ModuleMeta{Name: mn, Description: mod.Description, MemMiB: mod.MemoryMiB, Core: mod.Core, UnauthenticatedRead: mod.UnauthenticatedRead,
 			Requires: nz(mod.Requires), Provides: nz(mod.Provides), Services: nz(mod.Services)}
 		sort.Strings(modFiles[mn])
 		mm.Files = nz(modFiles[mn])
@@ -877,6 +903,23 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		}
 		mm.Publish = mod.Publish
 		meta.Modules = append(meta.Modules, mm)
+		for _, v := range mod.Backup.Volumes {
+			spec, ok := mod.Volumes[v]
+			if !ok {
+				return nil, fmt.Errorf("module %s: backup names volume %q, which it does not declare", mn, v)
+			}
+			name := "bothy-" + v
+			if spec.ExternalName != "" {
+				name = spec.ExternalName
+			}
+			meta.Backup = append(meta.Backup, BackupRow{Module: mn, Volume: name})
+		}
+		for _, d := range mod.Backup.Dirs {
+			if !modMkdirs[mn][d] {
+				return nil, fmt.Errorf("module %s: backup names dir %q, which none of its services mounts (have: %s)", mn, d, strings.Join(sortedKeys(modMkdirs[mn]), ", "))
+			}
+			meta.Backup = append(meta.Backup, BackupRow{Module: mn, Dir: d})
+		}
 		meta.Verify.Bytes = append(meta.Verify.Bytes, mod.Health.Bytes...)
 		meta.Verify.HTTP = append(meta.Verify.HTTP, mod.Health.HTTP...)
 	}
