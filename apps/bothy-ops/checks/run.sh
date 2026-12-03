@@ -100,6 +100,11 @@
 #                        release tag, and every refusal (dirty, diverged, not
 #                        green, not on main, the boundary in the diff, …); the
 #                        installed/staged updater copies.
+#   test_release.py      AN INSTALLED BOX (#538): the release, not git main -
+#                        discovery, the release plan and every refusal, `bothy
+#                        update` succeeded / rolled back / aborted / interrupted,
+#                        the watch for a dead executor, the night's backup gate,
+#                        and no process anywhere is git.
 #   e2e_updater.py       needs docker: the executor END TO END on a throwaway
 #                        compose project and registry - success, a rollback on a
 #                        body canary, a pre-flight refusal, two at once, the
@@ -271,6 +276,9 @@ check "$PY" checks/wiring_auto.py
 
 section "own code: BothyBox's plan for itself - a green release tag, and every refusal"
 check "$PY" checks/test_owncode.py
+
+section "an installed box: the release through bothy update, never git (#538)"
+check "$PY" checks/test_release.py
 
 section "own code: the `unreleased` fact - commits past the newest tag, and what blocks the release"
 check "$PY" checks/test_unreleased.py

@@ -188,6 +188,14 @@ def plan(component: str, target: str | None = None, *, cfg: Config | None = None
         raise PlanRefused(f"class {comp.cls} is not handled by the updater yet (it handles stateless, "
                           f"timeseries, app-db, own-code, cluster and the Postgres major) - update it by hand: "
                           f"merge its pin, then `{comp.apply}`")
+    if cfg.installed:
+        # An installed box (#538, updater/release.py): no checkout, so no pin to
+        # read. Bothy itself moves release -> release through `bothy update`, and
+        # every other component moves WITH the release, never on its own.
+        from . import release
+        if comp.cls == "own-code":
+            return release.plan(comp, cfg, available if available is not None else load_available(cfg), target)
+        raise release.follows_release(comp.id)
     if comp.cls == "own-code":
         # BothyBox itself: HEAD -> the newest green release tag (build step 6). Not
         # a compose pin at all, so before the pin rules below.
@@ -382,6 +390,15 @@ def write_all(cfg: Config | None = None, catalog: updates.Catalog | None = None,
     for fn in os.listdir(cfg.plans):
         if fn.endswith(".json") and fn[:-5] not in catalog.components:
             os.unlink(os.path.join(cfg.plans, fn))
+    if cfg.installed:
+        # No groups and no config rows on an installed box: a recipe and a compose
+        # value are the checkout's, and the release owns both here. Any left from
+        # an earlier layout go, so bothy-ops never offers one.
+        for d in (cfg.groups, cfg.configs):
+            for fn in (os.listdir(d) if os.path.isdir(d) else []):
+                if fn.endswith(".json"):
+                    os.unlink(os.path.join(d, fn))
+        return out
     # The group plans, beside these and written by the same run: "apply everything
     # `just up-monitoring` pins, at once". Imported here rather than at the top
     # because groups.py imports the executor, which imports this module.

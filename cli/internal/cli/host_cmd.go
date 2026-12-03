@@ -30,7 +30,8 @@ against the release's checksums.txt) to <root>/host/<version>, points
   core          bothy-backup.timer (03:00) and bothy-collector.timer (30 s): user
                 units, enabled with systemctl --user. No root.
   updater       the box updater, update discovery and the admin inventory (user
-                units; opt-in: on an installed box they need #538).
+                units; opt-in). On an installed box the updater offers the next
+                release in Settings > Updates and runs ` + "`bothy update`" + ` for it.
   cluster       bothy-minikube.service: start the minikube profile --cluster-profile
                 with the machine (system unit).
   windows-host  bothy-wsl-fix-mtu.service: WSL's eth0 MTU fix (system unit).
@@ -124,6 +125,11 @@ func hostOptions(o install.Options, flags map[string]string, io IO) (install.Hos
 		keep = []string{"/usr/local/bin", "/usr/bin", "/bin"}
 	}
 	ho.Path = strings.Join(keep, ":")
+	if exe, err := os.Executable(); err == nil {
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			ho.Binary = real
+		}
+	}
 	ho.Python = "/usr/bin/python3"
 	if _, err := os.Stat(ho.Python); err != nil {
 		if p, err := exec.LookPath("python3"); err == nil {

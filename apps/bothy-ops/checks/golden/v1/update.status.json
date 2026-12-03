@@ -620,6 +620,7 @@
           "version": "2.0.1"
         }
       },
+      "layout": "checkout",
       "policy": {
         "discoverEveryHours": 6,
         "maxAutoPerNight": 1,
@@ -629,6 +630,7 @@
         "windowEnd": "05:00",
         "windowStart": "03:30"
       },
+      "release": null,
       "summary": {
         "behind": 1,
         "components": 5,

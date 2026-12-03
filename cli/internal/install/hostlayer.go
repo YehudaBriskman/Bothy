@@ -39,7 +39,7 @@ var hostUnitFS embed.FS
 // Host unit groups. core is always installed; the others are opt-in (--with).
 const (
 	HostCore        = "core"
-	HostUpdater     = "updater"      // the box updater, discovery and inventory: needs #538 on an installed box
+	HostUpdater     = "updater"      // the box updater, discovery and inventory: the release, through `bothy update` (#538)
 	HostCluster     = "cluster"      // start a minikube profile with the machine
 	HostWindowsHost = "windows-host" // WSL's eth0 MTU fix
 )
@@ -74,9 +74,13 @@ var hostUnits = []hostUnitSpec{
 // HostParams is everything a template may use. Every path is absolute.
 type HostParams struct {
 	Root, Code, EnvFile, StateRoot string
-	User, Group, Home, Path        string
-	Python                         string
-	ClusterProfile                 string
+	// UpdatesState is where the box's bothy-ops reads update state and writes
+	// its spool: <stack>/bothy-ops/state/updates, as the generated compose file
+	// mounts it (not $STATE_ROOT/bothy/updates, the checkout's place).
+	UpdatesState            string
+	User, Group, Home, Path string
+	Python                  string
+	ClusterProfile          string
 }
 
 // RenderedUnit is one unit file as written.
@@ -100,7 +104,7 @@ var (
 
 func checkHostParams(p HostParams, groups map[string]bool) error {
 	for _, kv := range [][2]string{{"install root", p.Root}, {"host code", p.Code}, {"environment file", p.EnvFile},
-		{"STATE_ROOT", p.StateRoot}, {"HOME", p.Home}, {"python", p.Python}} {
+		{"STATE_ROOT", p.StateRoot}, {"update state", p.UpdatesState}, {"HOME", p.Home}, {"python", p.Python}} {
 		if !unitPathRe.MatchString(kv[1]) {
 			return fmt.Errorf("%s %q cannot go into a unit file: it must be an absolute path without spaces, quotes, %%, $ or newlines", kv[0], kv[1])
 		}
@@ -170,6 +174,7 @@ type HostOptions struct {
 	User, Group    string
 	Home, Path     string
 	Python         string
+	Binary         string // this bothy binary (host.env BOTHY_BIN): what the updater runs `bothy update` with
 }
 
 // hostState is <root>/host/host.json: what `host install` chose, so status,
@@ -183,7 +188,13 @@ type hostState struct {
 
 func (ho HostOptions) params() HostParams {
 	return HostParams{Root: ho.DataDir, Code: filepath.Join(ho.hostDir(), "current"), EnvFile: filepath.Join(ho.hostDir(), "host.env"),
-		StateRoot: ho.StateRoot, User: ho.User, Group: ho.Group, Home: ho.Home, Path: ho.Path, Python: ho.Python, ClusterProfile: ho.ClusterProfile}
+		StateRoot: ho.StateRoot, UpdatesState: ho.updatesState(), User: ho.User, Group: ho.Group, Home: ho.Home, Path: ho.Path, Python: ho.Python, ClusterProfile: ho.ClusterProfile}
+}
+
+// updatesState is the update state directory the generated compose file
+// mounts into bothy-ops (stack/full/compose.yml.tmpl: ./bothy-ops/state/updates).
+func (ho HostOptions) updatesState() string {
+	return filepath.Join(ho.stackDir(), "bothy-ops", "state", "updates")
 }
 
 func (ho HostOptions) unitPath(u RenderedUnit) string {
@@ -213,6 +224,14 @@ func hostEnv(ho HostOptions) []byte {
 		{"BOTHY_OPS_AUDIT", filepath.Join(stack, "bothy-ops", "audit")},
 		{"BOTHY_WEB_DATA", filepath.Join(stack, "bothy-web", "data")},
 		{"BOTHY_COLLECTOR_SECRETS", filepath.Join(ho.secretsDir(), "collector")},
+		// The updater (#538): where bothy-ops reads update state and the
+		// inventory, as the generated compose file mounts them.
+		{"BOTHY_UPDATES_STATE", ho.updatesState()},
+		{"INVENTORY_OUT", filepath.Join(ho.stackDir(), "bothy-ops", "state", "inventory", "inventory.json")},
+	}
+	if ho.Binary != "" && unitPathRe.MatchString(ho.Binary) {
+		// the binary `bothy update` runs as, when the updater asks it to
+		rows = append(rows, [2]string{"BOTHY_BIN", ho.Binary})
 	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "# Written by `bothy host install` for %s - edits are overwritten.\n", ho.DataDir)
@@ -333,7 +352,7 @@ func HostInstall(ctx context.Context, h Host, ho HostOptions, out io.Writer) err
 	prev, _ := readHostState(ho)
 	var drop []RenderedUnit
 	if prev != nil {
-		old, _ := RenderHostUnits(HostParams{Root: "/x", Code: "/x", EnvFile: "/x", StateRoot: "/x", User: "x", Group: "x", Home: "/x", Path: "/x", Python: "/x", ClusterProfile: "x"}, optGroups(prev.Groups))
+		old, _ := RenderHostUnits(HostParams{Root: "/x", Code: "/x", EnvFile: "/x", StateRoot: "/x", UpdatesState: "/x", User: "x", Group: "x", Home: "/x", Path: "/x", Python: "/x", ClusterProfile: "x"}, optGroups(prev.Groups))
 		keep := map[string]bool{}
 		for _, u := range units {
 			keep[u.Name] = true
@@ -621,7 +640,7 @@ func HostRemove(ctx context.Context, h Host, ho HostOptions, out io.Writer) erro
 	if s != nil && s.UserUnitDir != "" {
 		ho.UserUnitDir = s.UserUnitDir
 	}
-	all, err := RenderHostUnits(HostParams{Root: "/x", Code: "/x", EnvFile: "/x", StateRoot: "/x", User: "x", Group: "x", Home: "/x", Path: "/x", Python: "/x", ClusterProfile: "x"}, groups)
+	all, err := RenderHostUnits(HostParams{Root: "/x", Code: "/x", EnvFile: "/x", StateRoot: "/x", UpdatesState: "/x", User: "x", Group: "x", Home: "/x", Path: "/x", Python: "/x", ClusterProfile: "x"}, groups)
 	if err != nil {
 		return err
 	}

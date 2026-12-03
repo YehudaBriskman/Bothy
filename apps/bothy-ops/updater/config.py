@@ -12,11 +12,18 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
-from . import CODE, INSTALLED, REPO
+from . import CODE, INSTALLED, REPO, layout as _layout
 
 
 def _state_root() -> str:
     return os.environ.get("STATE_ROOT") or os.path.expanduser("~/.local/state")
+
+
+def _updates_state() -> str:
+    # An installed box's bothy-ops mounts <stack>/bothy-ops/state/updates (the
+    # generated compose file), so its host.env names that directory; a checkout
+    # box sets nothing and keeps $STATE_ROOT/bothy/updates.
+    return os.environ.get("BOTHY_UPDATES_STATE") or os.path.join(_state_root(), "bothy", "updates")
 
 
 def _backup_root() -> str:
@@ -36,7 +43,7 @@ OWN_SERVICES = ("bothy-files", "bothy-ops", "bothy-web")
 class Config:
     repo: str = REPO
     catalog: str = ""                   # default: <repo>/apps/bothy-ops/updates.toml
-    state: str = ""                     # default: $STATE_ROOT/bothy/updates
+    state: str = ""                     # default: $BOTHY_UPDATES_STATE, else $STATE_ROOT/bothy/updates
     backups: str = ""                   # default: $BACKUP_ROOT
     textfile: str | None = ""           # default: $STATE_ROOT/bothy/textfile; None = no metrics
     # Borrowed with `docker run --rm` for the canaries, exactly as
@@ -98,6 +105,24 @@ class Config:
     # fail, "hang" makes verify sleep past the rollback timer.
     own_force_verify: str | None = None
 
+    # ── the installed layout (updater/release.py, #538) ─────────────────────────
+    # "checkout" or "installed"; default: BOTHY_LAYOUT (updater/layout.py).
+    layout: str = ""
+    # <root> of `bothy install` (receipt.json, previous/, host/); default BOTHY_INSTALL_ROOT.
+    install_root: str = ""
+    # The `bothy` binary that runs `bothy update`; default BOTHY_BIN, else `bothy` on PATH.
+    bothy_bin: str = ""
+    # One `bothy update`, download to verify. The rollback timer is armed for this
+    # plus own_rollback_after, and re-armed while the update is still running.
+    release_timeout: int = 3600
+    # Tests only - no environment variable. release_runner(argv, log_path, timeout,
+    # unit) -> exit code replaces `systemd-run --user --wait`; release_check(cfg)
+    # -> dict replaces `bothy --json update --check`; release_arm False writes the
+    # armed file but starts no systemd timer.
+    release_runner: object = None
+    release_check: object = None
+    release_arm: bool = True
+
     # ── cluster add-ons (class cluster; build step 8) ───────────────────────────
     # The OPERATOR's kubeconfig (None: kubectl's own default, ~/.kube/config) and
     # always an explicit context - never bothy-ops' namespaced token (SECURITY.md
@@ -130,7 +155,10 @@ class Config:
     def __post_init__(self) -> None:
         self.repo = os.path.realpath(self.repo)
         self.catalog = self.catalog or os.path.join(self.repo, "apps", "bothy-ops", "updates.toml")
-        self.state = self.state or os.path.join(_state_root(), "bothy", "updates")
+        self.state = self.state or _updates_state()
+        self.layout = self.layout or _layout.current()
+        self.install_root = self.install_root or os.environ.get("BOTHY_INSTALL_ROOT", "")
+        self.bothy_bin = self.bothy_bin or os.environ.get("BOTHY_BIN", "")
         self.backups = self.backups or _backup_root()
         self.lib = self.lib or _lib_root()
         self.own_containers = {s: self.own_containers.get(s, s) for s in OWN_SERVICES}
@@ -190,6 +218,14 @@ class Config:
     @property
     def snapshots(self) -> str:
         return os.path.join(self.backups, "pre-update")
+
+    @property
+    def installed(self) -> bool:
+        return self.layout == _layout.INSTALLED
+
+    @property
+    def receipt_file(self) -> str:
+        return os.path.join(self.install_root, "receipt.json") if self.install_root else ""
 
     @property
     def own_dir(self) -> str:

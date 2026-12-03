@@ -48,6 +48,10 @@ CONFIG_STEPS = ("validate", "preflight", "snapshot", "edit", "apply", "verify", 
 # A value Settings holds, applied (envapply.py): a config job without the `edit` -
 # nothing in the tree changes - and, like it, no `restore`.
 ENV_STEPS = ("validate", "preflight", "snapshot", "apply", "verify", "rollback", "record")
+# A release on an installed box (release.py, #538): `bothy update` does the
+# snapshot, the apply, the byte check and its own rollback; the updater arms a
+# watch around it and reads the receipt afterwards.
+RELEASE_STEPS = ("validate", "preflight", "arm", "apply", "verify", "rollback", "record")
 RESULTS = ("succeeded", "rolled_back", "aborted", "failed", "refused")
 HISTORY_KEEP = 500
 

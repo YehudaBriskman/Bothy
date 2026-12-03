@@ -90,7 +90,7 @@ import {
   requestUpdate, saveEnvSetting, setConfigValue, unpauseAuto,
   type AskRecord, type AutorunRecord,
   type Channel, type ConfigRow, type GroupPlan, type GroupRow, type HistoryEntry,
-  type Level, type OwnPlan, type Plan, type StoreRef, type UpdateRow,
+  type Level, type OwnPlan, type Plan, type ReleasePlan, type StoreRef, type UpdateRow,
   type UpdatesStatus, type UpdaterInfo,
 } from '../../lib/updates';
 import { envValueProblem, settingsWriteRefusal, storeSourceLabel, type EnvWrite } from '../../lib/settings-env';
@@ -1365,6 +1365,7 @@ function PlanRefusal({ error }: { error: unknown }) {
 
 function PlanFacts({ plan, age }: { plan: Plan; age: number | null }) {
   if (plan.own) return <OwnFacts plan={plan} own={plan.own} age={age} />;
+  if (plan.release) return <ReleaseFacts plan={plan} rel={plan.release} age={age} />;
   return (
     <div className="upd-plan-facts">
       <div className="upd-diff" aria-label="pin change">
@@ -1494,6 +1495,51 @@ function OwnFacts({ plan, own, age }: { plan: Plan; own: OwnPlan; age: number | 
         <dt>Plan</dt>
         <dd><span className="mono">{plan.id}</span> · written <When iso={plan.createdAt} />
           {age != null && age > 12 * 3600 && <span className="set-warn"> · over 12 h old - `just updates-discover` refreshes it</span>}</dd>
+      </dl>
+    </div>
+  );
+}
+
+// An installed box (issue 538): no checkout and no pin - the release the receipt names
+// moves to the newest one through `bothy update`, which rolls itself back.
+function ReleaseFacts({ plan, rel, age }: { plan: Plan; rel: ReleasePlan; age: number | null }) {
+  const mins = rel.watchAfter ? Math.round(rel.watchAfter / 60) : 10;
+  return (
+    <div className="upd-plan-facts">
+      <div className="upd-diff" aria-label="release change">
+        <div className="upd-diff-side">
+          <span className="upd-diff-k">running</span>
+          <span className="mono upd-tag">{rel.from ?? plan.from.version}</span>
+        </div>
+        <Icon icon={ArrowRight} size="md" className="upd-diff-arrow" />
+        <div className="upd-diff-side">
+          <span className="upd-diff-k">newest release</span>
+          <span className="mono upd-tag">{rel.tag ?? plan.to.tag}</span>
+        </div>
+        <LevelBadge level={plan.level} />
+      </div>
+      <dl className="upd-dl">
+        <dt>Release</dt>
+        <dd>{plan.changelog
+          ? <a className="link upd-cl" href={plan.changelog} target="_blank" rel="noreferrer noopener">{rel.tag} release notes<Icon icon={ArrowUpRight} size="xs" /></a>
+          : <span className="dim">none linked</span>}</dd>
+        <dt>Runs</dt>
+        <dd><span className="mono">bothy update --to {rel.tag}</span>
+          <span className="set-cell-sub">on the host, for {rel.mode ?? 'this box'} at <span className="mono">{rel.root}</span>; every other component moves with the release</span></dd>
+        {rel.lastUpdateError && <><dt>Last failure</dt><dd className="set-warn"><Icon icon={AlertTriangle} size="xs" />{rel.lastUpdateError}</dd></>}
+        <dt>Downtime</dt>
+        <dd>{plan.downtime}</dd>
+        <dt>Snapshot</dt>
+        <dd>{plan.snapshot.what}</dd>
+        <dt>Pre-flight</dt>
+        <dd><ul className="upd-list">{plan.preflight.map((x) => <li key={x}><Ticks text={x} /></li>)}</ul></dd>
+        <dt>Verify</dt>
+        <dd><ul className="upd-list">{plan.verify.map((x) => <li key={x}><Ticks text={x} /></li>)}</ul></dd>
+        <dt>Rollback</dt>
+        <dd><Ticks text={plan.rollback} /> <span className="set-cell-sub">Watch: {mins} min.</span></dd>
+        <dt>Plan</dt>
+        <dd><span className="mono">{plan.id}</span> · written <When iso={plan.createdAt} />
+          {age != null && age > 12 * 3600 && <span className="set-warn"> · over 12 h old - discovery refreshes it</span>}</dd>
       </dl>
     </div>
   );

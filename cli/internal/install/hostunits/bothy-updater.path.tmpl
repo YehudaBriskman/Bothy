@@ -2,9 +2,10 @@
 Description=BothyBox updater - watch the spool for update requests from Settings > Updates
 
 [Path]
-# bothy-ops writes <job>.json here (a dot-named temp file first, then a rename);
-# while any request is present the service is started, and a run drains the queue.
-PathExistsGlob={{.StateRoot}}/bothy/updates/spool/*.json
+# bothy-ops writes <job>.json here, a dot-named temp file first, then a rename
+# (the generated compose file mounts this directory into it as /spool); while
+# any request is present the service is started, and a run drains the queue.
+PathExistsGlob={{.UpdatesState}}/spool/*.json
 Unit=bothy-updater.service
 TriggerLimitIntervalSec=60
 TriggerLimitBurst=20

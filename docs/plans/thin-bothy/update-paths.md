@@ -61,6 +61,32 @@ and the executor runs git there. The helper exists for the CLI and for any futur
   reasoning (updates.md, "Shape") applies in full. If a button is ever wanted it is the existing spool/host-executor
   pattern calling `bothy update` as a **new request kind**, with the four-kinds checklist (`spool.OTHER_KINDS`, the
   drain loop, `checks/wiring_updates.py`) and its own review. Not now.
+* **Built in #538 (2026-12): the installed box's updater.** `bothy host install --with updater` runs the host
+  executor from `<root>/host/current` with `BOTHY_LAYOUT=installed` (host.env), and the button exists after all,
+  through the host executor exactly as the paragraph above requires. What was decided, and why:
+  * **No new request kind.** The Update click is the existing own-code request (`{component: "bothy", planId}`) on
+    the existing route. Which flow runs is chosen by the HOST's layout, never by the request: on an installed host
+    the plan for `bothy` is a release plan (`kind: "release"`, `updater/release.py`), on a checkout it is the
+    green-tag plan. A new spool shape would have added a fifth kind to the checklist for a power the request route
+    already has (one component, a plan the host wrote), which is the same argument that kept groups on the route.
+  * **The source.** Discovery runs `bothy --json update --check` (section 5) and reads the receipt; nothing asks
+    git or a registry. available.json gets `layout: "installed"` and a `release` block; plans/bothy.json is
+    "receipt release -> newest stable release"; every other component's plan is refused as "follows the Bothy
+    release" (no per-component pin edits), and no group or config row is written.
+  * **The apply.** `bothy update --to <tag> --root=<root>` in its own transient user unit (`systemd-run --user
+    --wait`), so a dead or restarted executor does not take the update down with it. bothy update verifies, swaps
+    the binary (keeping `bothy.prev`), applies, verifies by bytes and rolls itself back; the executor then reads the
+    receipt: succeeded, rolled_back (its `last_update_error`, the tag blocked like a checkout's rolled-back tag),
+    aborted (unchanged), or failed (left in-progress: `bothy install` resumes it).
+  * **The timer.** A watch is armed before the update (budget + 10 min) and re-arms itself every 10 minutes while
+    the update unit still runs. It never rolls back on its own (bothy update owns that); it records the outcome for
+    an executor that died.
+  * **No git.** `hostio.run` refuses a git argv when `BOTHY_LAYOUT=installed`; `checks/test_release.py` counts every
+    process a whole installed-box cycle starts, and `scripts/checks/host-asset.sh` runs discovery from the unpacked
+    asset with a `git` on PATH that would leave a mark.
+  * **The night job** keeps every gate; its backup gate reads `bothy-backup.service` (a user unit) and a fresh state
+    archive. It applies nothing on an installed box today: third-party components follow the release, the release
+    manifest marks no class `auto` yet, and Bothy itself is `notify`.
 
 ## 4. What the web path must never do on the live box
 
@@ -115,8 +141,8 @@ release list is read):
 
 ## 6. Open items (not decided here)
 
-* A mode with bothy-ops plus the `kind` row (section 3): needs the discovery timer to run in that mode, or the
-  CLI signal to be cached by something host-side. Decide when such a mode exists.
+* ~~A mode with bothy-ops plus the `kind` row (section 3)~~: built in #538 (section 3, last bullet); the discovery
+  timer runs from `bothy host install --with updater`.
 * `ambiguous` has no consumer yet; `bothy update` does not call `DetectKind` (a receipt alone already gates it,
   and changing the verb would change live behaviour). If it ever does, `ambiguous` should refuse.
 * Unproven: the real GitHub API (only one release exists), and the helper on Windows.

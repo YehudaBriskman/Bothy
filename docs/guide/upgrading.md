@@ -61,6 +61,17 @@ switched: the program doing an update never replaces itself mid-run. Settings >
 Updates and `just update-status` say a switch is pending; `just install-updater`
 makes it.
 
+## A box made by `bothy install` (no checkout)
+
+Everything above is the checkout box. A box made by the `bothy` binary has no
+checkout: what it runs is the release its receipt names, and the unit of change is
+the release. `bothy update` moves it (and rolls itself back on any failure). With
+`bothy host install --with updater`, Settings > Updates does the same from the
+page: the Bothy row offers the newest release, and Update runs `bothy update --to
+<tag>` on the host. The other rows say they follow the Bothy release; they have no
+Update button of their own. A release that was rolled back is not offered again
+until a newer one exists. Nothing on that box runs git.
+
 ## What `bothy upgrade` does without the updater
 
 Four steps, and it stops at the first that fails:

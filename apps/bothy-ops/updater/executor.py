@@ -319,6 +319,18 @@ def run_one(cfg: Config, name: str) -> str:
         rec.step("validate", "ok", f"plan {fresh['id']}: {fresh['from']['image']} on {fresh['from']['volume']} -> "
                                    f"{fresh['to']['image']} on {fresh['to']['volume']}; typed and noted: {note}")
         return pgmajor.PgMajorExecution(cfg, rec, comp, fresh, note or "").go()
+    if comp.cls == "own-code" and cfg.installed:
+        # An installed box (#538): the release, through `bothy update`. Chosen by
+        # the HOST's layout, never by the request - the plan it recomputed above
+        # is a release plan only because this host is installed.
+        from . import release
+        if fresh.get("kind") != release.KIND:
+            rec.step("validate", "failed", "an installed box deploys only a release plan")
+            return rec.finish("refused", "an installed box deploys only a release plan")["state"]
+        rec.reshape(record.RELEASE_STEPS)
+        rec.step("validate", "ok", f"plan {fresh['id']}: release {fresh['from']['version']} -> "
+                                   f"{fresh['to']['version']}, re-derived here from the receipt and discovery")
+        return release.ReleaseExecution(cfg, rec, comp, fresh).go()
     if comp.cls == "own-code":
         from . import owncode  # BothyBox itself (step 6): build, arm, switch - not the image pipeline
         rec.reshape(record.OWN_STEPS)

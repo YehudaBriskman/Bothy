@@ -1043,6 +1043,18 @@ def main(argv: list[str]) -> int:
                     help="do not pre-compute the updater's plans (plans/<component>.json)")
     a = ap.parse_args(argv)
 
+    if os.environ.get("BOTHY_LAYOUT") == "installed":
+        # An installed box (#538, updater/release.py): no checkout, no compose file
+        # and no pin to read - what is newer is the RELEASE, from `bothy update
+        # --check`. Every component follows it; nothing here runs git.
+        from updater import release
+        from updater.config import Config
+        if a.only:
+            print("--only: an installed box discovers the release, not components", file=sys.stderr)
+            return 2
+        return release.discover_main(Config(state=a.state_dir or ""), write_plans=not a.no_plans,
+                                     quiet=a.quiet)
+
     try:
         catalog = updates.load(os.path.join(REPO, "apps", "bothy-ops", "updates.toml"))
     except (updates.CatalogError, OSError, ValueError) as e:
@@ -1052,7 +1064,7 @@ def main(argv: list[str]) -> int:
     if only and only - set(catalog.components):
         print(f"unknown component(s): {', '.join(sorted(only - set(catalog.components)))}", file=sys.stderr)
         return 2
-    state_dir = a.state_dir or os.path.join(state_root(), "bothy", "updates")
+    state_dir = a.state_dir or os.environ.get("BOTHY_UPDATES_STATE") or os.path.join(state_root(), "bothy", "updates")
     textfile_dir = None if a.no_textfile else (a.textfile_dir or os.path.join(state_root(), "bothy", "textfile"))
     cache_path = a.cache or os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
                                          "bothy", "updates.json")

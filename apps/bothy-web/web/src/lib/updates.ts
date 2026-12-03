@@ -344,7 +344,40 @@ export interface UpdatesStatus {
   /** One per `apply` recipe with two or more components to apply at once. Absent
    *  from an older service, so the block that draws them draws nothing then. */
   groups?: GroupRow[];
+  /** Issue 538: "installed" on a box made by `bothy install` (the release is the unit
+   *  of change), "checkout" on a git checkout. Absent from an older service. */
+  layout?: 'checkout' | 'installed';
+  /** An installed box's release signal (discovery's `bothy update --check`). */
+  release?: ReleaseInfo | null;
   components: UpdateRow[];
+}
+
+/** What discovery found about the release on an installed box (issue 538). */
+export interface ReleaseInfo {
+  checkedAt: string | null;
+  current: string | null;
+  binary: string | null;
+  latest: string | null;
+  tag: string | null;
+  updateAvailable: boolean;
+  error: string | null;
+  errorKind: 'rate-limited' | 'offline' | 'other' | 'receipt' | null;
+  status: string | null;
+  mode: string | null;
+  lastUpdateError: string | null;
+  previous: string | null;
+}
+
+/** An installed box's release plan: `bothy update` from one release to the next. */
+export interface ReleasePlan {
+  from: string | null;
+  to: string | null;
+  tag: string | null;
+  mode: string | null;
+  root: string | null;
+  lastUpdateError: string | null;
+  previous: string | null;
+  watchAfter: number | null;
 }
 
 export interface UpdaterInfo {
@@ -393,13 +426,15 @@ export interface Plan {
   /** BothyBox itself (class own-code, step 6): a green release tag instead of a pin. */
   own?: OwnPlan;
   /** Step 8: a cluster add-on, or the Postgres major (a guided, manual procedure). Null for the rest. */
-  kind?: 'cluster' | 'postgres-major' | null;
+  kind?: 'cluster' | 'postgres-major' | 'release' | null;
   /** The request must carry a maintenance note (the Postgres major) - as well as the typed name. */
   requiresNote?: boolean;
   /** The procedure, step by step (the Postgres major). */
   procedure?: string[];
   cluster?: ClusterPlan;
   pgMajor?: PgMajorPlan;
+  /** Issue 538: an installed box's release - `bothy update`, not a pin. */
+  release?: ReleasePlan;
 }
 
 /** A cluster add-on (step 8): where, as whom, and which part of k8s-monitoring.sh runs. */
