@@ -1,0 +1,16 @@
+[Unit]
+Description=BothyBox automatic updates - request at most one `auto` patch, then wait for its result
+Documentation=file://{{.Code}}/apps/bothy-ops/updater/auto.py
+# Ordered after the backup: the job requires tonight's backup to have succeeded.
+After=bothy-backup.service
+
+[Service]
+Type=oneshot
+EnvironmentFile={{.EnvFile}}
+Environment=PATH={{.Path}}
+WorkingDirectory={{.Code}}/apps/bothy-ops
+ExecStart={{.Python}} -m updater auto
+UMask=0077
+NoNewPrivileges=yes
+Nice=5
+TimeoutStartSec=90min

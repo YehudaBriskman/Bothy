@@ -300,6 +300,19 @@ jobs:
         if: always()
         run: bash scripts/checks/backup-restore.sh
 
+      # #537: the host layer. The release asset bothy-host_<version>.tar.gz builds
+      # byte-identically twice, holds exactly host/asset.list and imports with
+      # nothing from a checkout; and backup.sh run FROM that asset on an installed
+      # layout backs up only what the modules declare, restores byte-for-byte, and
+      # a checkout's moved audit dir is archived instead of FAILing.
+      - name: The host asset is reproducible and self-sufficient
+        if: always()
+        run: bash scripts/checks/host-asset.sh
+
+      - name: backup.sh on an installed layout, run from the host asset
+        if: always()
+        run: bash scripts/checks/backup-installed.sh
+
       # Docker joins a container to its networks only when it is created, so a
       # network new to edge/compose.yml never reached the running Traefik and
       # Settings > Locks answered 502 for a day (#547). `just doctor` now names a

@@ -40,6 +40,11 @@ BK_PG_DEPENDENTS=${BK_PG_DEPENDENTS-keycloak}
 
 bk_running() { docker ps --format '{{.Names}}' | grep -qx -- "$1"; }
 bk_exists()  { docker ps -a --format '{{.Names}}' | grep -qx -- "$1"; }
+# The container that mounts a volume (an installed box names its containers by
+# project, so the backup finds them by the volumes the modules declare, #537).
+bk_volume_container() {  # <volume>
+  docker ps -a --filter "volume=$1" --format '{{.Names}}' 2>/dev/null | head -1
+}
 
 # bk_http <container> <METHOD> <url> - an HTTP request made from INSIDE
 # <container>'s network namespace, so it needs no published port (a throwaway

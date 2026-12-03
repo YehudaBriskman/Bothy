@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh BothyBox's declared-project state every 30s
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Unit=bothy-collector.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,25 @@
+[Unit]
+Description=minikube profile {{.ClusterProfile}} for {{.User}}, started with the machine
+After=docker.service network-online.target bothy-wsl-fix-mtu.service
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User={{.User}}
+Group={{.Group}}
+Environment=HOME={{.Home}}
+Environment=PATH={{.Path}}
+# `-p {{.ClusterProfile}}` is load-bearing: without it `minikube start` builds a
+# NEW, EMPTY default cluster and switches the kube context away from it.
+# Compose services on the profile's docker network can take the node's fixed IP
+# first at boot; pre frees it, post reconnects them.
+ExecStartPre={{.Code}}/scripts/minikube-node-ip.sh pre
+ExecStart=/usr/bin/env minikube start -p {{.ClusterProfile}}
+ExecStartPost={{.Code}}/scripts/minikube-node-ip.sh post
+ExecStop=/usr/bin/env minikube stop -p {{.ClusterProfile}}
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

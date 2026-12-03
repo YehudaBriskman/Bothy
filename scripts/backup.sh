@@ -16,6 +16,16 @@
 # Runs both from `just backup` and from stacks-backup.timer. systemd does not
 # load ~/stacks/.env the way just does (set dotenv-load), so source it here.
 #
+# TWO LAYOUTS (#537). The checkout (default): the containers above by name, .env
+# at the repo root, audit dirs under apps/. INSTALLED (BOTHY_LAYOUT=installed,
+# set by the EnvironmentFile `bothy host install` writes): this script runs from
+# <root>/host/current, and what it saves is what the modules DECLARE -
+# $BOTHY_BACKUP_TSV lists each declared volume and stack directory. A declared
+# victoriametrics/loki/postgres/grafana volume gets that store's own method, on
+# the container that mounts it; alloy's and any other volume a read-only tar;
+# declared directories go into the state archive as stack/<dir>. Nothing that is
+# not declared FAILs for being absent. .env is $BOTHY_ENV_FILE.
+#
 # Deliberately NOT `set -e`. The old script aborted the moment one service
 # failed, which is why a single bad postgres dump left redis, grafana and
 # portainer un-backed-up for six days without anything looking wrong.
@@ -31,6 +41,8 @@ BK="${1:-$BACKUP_ROOT}"
 ts=$(date +%Y%m%d-%H%M%S)
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 [ -f "$root/.env" ] && { set -a; . "$root/.env"; set +a; }
+layout=${BOTHY_LAYOUT:-checkout}
+env_file=${BOTHY_ENV_FILE:-$root/.env}
 
 # EVERY artifact here is a credential store, so none of them may be world- or
 # group-readable. The postgres dump is the sharp one: pg_dumpall includes the
@@ -59,6 +71,44 @@ keep_if_real() {  # <file> <min-bytes> <label>
 }
 
 KINDS="postgres grafana env victoriametrics loki alloy state notes"
+
+# What the container steps cover. The checkout: everything, by container name.
+# Installed: only what $BOTHY_BACKUP_TSV declares (see the top of this file).
+want_pg=1; want_grafana=1; want_vm=1; want_loki=1; want_alloy=1
+alloy_volume=""; gen_vols=(); stack_dirs=()
+if [ "$layout" = installed ]; then
+  want_pg=0; want_grafana=0; want_vm=0; want_loki=0; want_alloy=0
+  if [ ! -f "${BOTHY_BACKUP_TSV:-}" ]; then
+    fail "installed layout, but the declared backup set ${BOTHY_BACKUP_TSV:-(BOTHY_BACKUP_TSV unset)} is missing - run \`bothy host install\`"
+  else
+    while IFS="$(printf '\t')" read -r _mod _kind _name; do
+      case "$_mod" in ''|'#'*) continue ;; esac
+      case "$_name" in *[!A-Za-z0-9_./-]*|''|/*|*..*) fail "backup.tsv: refusing the name '$_name'"; continue ;; esac
+      case "$_kind" in
+        volume)
+          _c=$(bk_volume_container "$_name")
+          case "$_name" in
+            *victoriametrics_data) want_vm=1; [ -n "$_c" ] && BK_VM=$_c ;;
+            *loki_data) want_loki=1; [ -n "$_c" ] && BK_LOKI=$_c ;;
+            *postgres_data) want_pg=1; [ -n "$_c" ] && BK_PG=$_c ;;
+            *grafana_data) want_grafana=1; [ -n "$_c" ] && BK_GRAFANA=$_c ;;
+            *alloy_data) want_alloy=1; alloy_volume=$_name ;;
+            *) gen_vols+=("$_name") ;;
+          esac ;;
+        dir) stack_dirs+=("$_name") ;;
+        *) fail "backup.tsv: unknown kind '$_kind' for $_name" ;;
+      esac
+    done < "$BOTHY_BACKUP_TSV"
+  fi
+  # the sets this box has: the size report and rotation name nothing else
+  KINDS="env state notes"
+  [ "$want_pg" = 1 ] && KINDS="postgres $KINDS"
+  [ "$want_grafana" = 1 ] && KINDS="$KINDS grafana"
+  [ "$want_vm" = 1 ] && KINDS="$KINDS victoriametrics"
+  [ "$want_loki" = 1 ] && KINDS="$KINDS loki"
+  [ "$want_alloy" = 1 ] && KINDS="$KINDS alloy"
+  [ ${#gen_vols[@]} -gt 0 ] && KINDS="$KINDS volumes"
+fi
 for d in $KINDS; do mkdir -p "$BK/$d"; done
 # The directories too, and on every run: `mkdir -p` leaves an existing directory
 # alone, so the umask above would never reach ones already created 0755.
@@ -74,7 +124,7 @@ trap on_exit EXIT
 # The timer is Persistent=true, so a schedule missed while the box was off
 # fires at the next boot - exactly when postgres is still initialising. Without
 # this wait the dump comes back empty and the backup silently reports success.
-if running "$BK_PG"; then
+if [ "$want_pg" = 1 ] && running "$BK_PG"; then
   ready=0
   for _ in $(seq 1 30); do
     if docker exec "$BK_PG" pg_isready -q -U "${POSTGRES_USER:-dev}" 2>/dev/null; then ready=1; break; fi
@@ -95,7 +145,7 @@ if running "$BK_PG"; then
   else
     fail "postgres not ready after 60s - skipped"
   fi
-else
+elif [ "$want_pg" = 1 ]; then
   fail "postgres not running - skipped"
 fi
 
@@ -129,7 +179,7 @@ fi
 #
 # The copy is integrity-checked BEFORE it is kept. One that fails the check is
 # discarded, like an empty one.
-if running "$BK_GRAFANA"; then
+if [ "$want_grafana" = 1 ] && running "$BK_GRAFANA"; then
   out="$BK/grafana/grafana-$ts.db"
   if docker run --rm --volumes-from "$BK_GRAFANA:ro" "$BK_HELPER_IMAGE" python3 -c '
 import shutil, sqlite3, sys
@@ -162,7 +212,7 @@ with open("/tmp/grafana.db", "rb") as f:
     rm -f "$out"
   fi
   rm -f "$out.log"
-else
+elif [ "$want_grafana" = 1 ]; then
   fail "grafana not running - skipped"
 fi
 
@@ -183,11 +233,11 @@ fi
 
 # .env is gitignored and exists nowhere else on earth. Losing it loses every
 # credential on the box, so it belongs in the backup more than anything here.
-if [ -f "$root/.env" ]; then
-  install -m 600 "$root/.env" "$BK/env/env-$ts"
+if [ -f "$env_file" ]; then
+  install -m 600 "$env_file" "$BK/env/env-$ts"
   keep_if_real "$BK/env/env-$ts" 1 env
 else
-  fail ".env not found at $root/.env"
+  fail ".env not found at $env_file"
 fi
 
 # VICTORIAMETRICS - its own snapshot API, then a tar of the snapshot.
@@ -207,7 +257,7 @@ fi
 #
 # The snapshot is deleted afterwards, whatever happened. One left behind pins
 # every part it links and quietly doubles the volume over the following days.
-if running "$BK_VM"; then
+if [ "$want_vm" = 1 ] && running "$BK_VM"; then
   out="$BK/victoriametrics/vm-$ts.tar"
   # Room for it? The newest previous copy is the best estimate there is; 1 GiB
   # before there is one. Twice that, so the disk is never filled to the brim.
@@ -229,7 +279,7 @@ if running "$BK_VM"; then
       *) fail "$vm_msg"; rm -f "$out" ;;
     esac
   fi
-else
+elif [ "$want_vm" = 1 ]; then
   fail "victoriametrics not running - skipped"
 fi
 
@@ -248,7 +298,7 @@ fi
 # Nothing is lost across the gap - Alloy's loki.write retries with backoff and
 # does not drop a batch Loki refused - and nothing alerts on Loki (it is not a
 # scrape target). /ready then takes ~15s, which is Loki's own ring delay.
-if running "$BK_LOKI"; then
+if [ "$want_loki" = 1 ] && running "$BK_LOKI"; then
   out="$BK/loki/loki-$ts.tar.gz"
   restart_on_exit="$restart_on_exit $BK_LOKI"
   # bk_snapshot_loki (scripts/lib/backup-lib.sh) - shared with the updater's
@@ -262,7 +312,7 @@ if running "$BK_LOKI"; then
     3) keep_if_real "$out" 1000 loki; fail "loki restarted but /ready did not answer within 90s" ;;
     *) fail "loki would not stop - skipped"; rm -f "$out" ;;
   esac
-else
+elif [ "$want_loki" = 1 ]; then
   fail "loki not running - skipped"
 fi
 
@@ -270,13 +320,30 @@ fi
 # live tar is fine: Alloy rewrites the file whole. Restoring it is optional
 # (docs/guide/backups.md); without it, the first start after a rebuild re-reads
 # what json-file still holds and Loki drops the duplicates.
-if running "$BK_ALLOY"; then
+if [ -n "$alloy_volume" ]; then
+  # installed: the declared volume itself, read-only - the same archive layout
+  out="$BK/alloy/alloy-$ts.tar.gz"
+  docker run --rm -v "$alloy_volume:/v:ro" "$BK_HELPER_IMAGE" tar -czf - -C /v . > "$out" 2>/dev/null
+  keep_if_real "$out" 100 "alloy positions"
+elif [ "$want_alloy" = 1 ] && running "$BK_ALLOY"; then
   out="$BK/alloy/alloy-$ts.tar.gz"
   docker run --rm --volumes-from "$BK_ALLOY:ro" "$BK_HELPER_IMAGE" tar -czf - -C /var/lib/alloy/data . > "$out" 2>/dev/null
   keep_if_real "$out" 100 "alloy positions"
-else
+elif [ "$want_alloy" = 1 ]; then
   fail "alloy not running - skipped"
 fi
+
+# OTHER DECLARED VOLUMES (installed layout only) - a read-only tar of each, as
+# volumes/<volume>-<ts>.tar.gz. A module that needs more than a tar (a database)
+# gets its own method above, by its volume's name.
+for v in ${gen_vols[@]+"${gen_vols[@]}"}; do
+  out="$BK/volumes/$v-$ts.tar.gz"
+  if docker run --rm -v "$v:/v:ro" "$BK_HELPER_IMAGE" tar -czf - -C /v . > "$out" 2>/dev/null; then
+    keep_if_real "$out" 20 "volume $v"
+  else
+    fail "volume $v: tar failed - skipped"; rm -f "$out"
+  fi
+done
 
 # STATE - the audit logs, the two trash directories and the token store. Host directories, so a
 # plain tar. The audit logs are the only record of who changed what through
@@ -286,12 +353,28 @@ fi
 state_args=()
 # The audit dirs are BOTHY_OPS_AUDIT / BOTHY_FILES_AUDIT (scripts/lib/paths.tsv).
 # Inside the checkout - the default - they are archived as before, relative to
-# it. Moved elsewhere they are NOT archived yet, and that is said every night
-# rather than discovered at a restore: backing up the install root is #537.
-repo_parts=(); for d in "$BOTHY_OPS_AUDIT" "$BOTHY_FILES_AUDIT"; do
+# it. MOVED elsewhere (#537) they are archived under their DEFAULT name
+# (apps/bothy-ops/audit/...), so the archive reads the same wherever the box
+# keeps them and restore.sh puts them back at the variable's place. Installed:
+# a dir inside a declared stack directory is already in the archive as stack/...
+repo_parts=(); moved_args=(); moved_xf=()
+for v in BOTHY_OPS_AUDIT BOTHY_FILES_AUDIT; do
+  eval "d=\${$v}"
   case "$d" in
     "$root"/*) p="${d#"$root"/}"; [ -d "$root/$p" ] && repo_parts+=("$p") ;;
-    *) fail "state: $d is outside the checkout and is not backed up (#537)" ;;
+    *)
+      [ -d "$d" ] || continue
+      covered=0
+      for sd in ${stack_dirs[@]+"${stack_dirs[@]}"}; do
+        case "$d/" in "${BOTHY_STACK_DIR:-/nonexistent}/$sd"/*) covered=1 ;; esac
+      done
+      [ "$covered" = 1 ] && continue
+      def=$(awk -F'\t' -v k="$v" '$1 == k { print $2 }' "$root/scripts/lib/paths.tsv")
+      case "$d" in *[!A-Za-z0-9_./-]*) fail "state: $v=$d has characters this script will not put in a tar --transform - not backed up"; continue ;; esac
+      [ -n "$def" ] || { fail "state: $v has no row in scripts/lib/paths.tsv - not backed up"; continue; }
+      moved_args+=("${d#/}")
+      moved_xf+=(--transform "s|^$(printf '%s' "${d#/}" | sed 's/[.]/\\./g')|$def|")
+      ;;
   esac
 done
 # bothy/tokens is the bearer-token store (tokens.json, tokens.lock, audit.log;
@@ -301,9 +384,18 @@ state_parts=(); for p in bothy/trash bothy/config-trash bothy/tokens; do
   [ -d "$STATE_ROOT/$p" ] && state_parts+=("$p"); done
 [ ${#repo_parts[@]} -gt 0 ] && state_args+=(-C "$root" "${repo_parts[@]}")
 [ ${#state_parts[@]} -gt 0 ] && state_args+=(-C "$STATE_ROOT" "${state_parts[@]}")
+[ ${#moved_args[@]} -gt 0 ] && state_args+=(-C / "${moved_args[@]}")
+if [ ${#stack_dirs[@]} -gt 0 ]; then
+  if [ "$(basename "${BOTHY_STACK_DIR:-x}")" != stack ] || [ ! -d "$BOTHY_STACK_DIR" ]; then
+    fail "state: BOTHY_STACK_DIR (${BOTHY_STACK_DIR:-unset}) is not an install's stack/ directory - its declared dirs are not backed up"
+  else
+    sd_parts=(); for sd in "${stack_dirs[@]}"; do [ -d "$BOTHY_STACK_DIR/$sd" ] && sd_parts+=("stack/$sd"); done
+    [ ${#sd_parts[@]} -gt 0 ] && state_args+=(-C "$(dirname "$BOTHY_STACK_DIR")" "${sd_parts[@]}")
+  fi
+fi
 if [ ${#state_args[@]} -gt 0 ]; then
   out="$BK/state/state-$ts.tar.gz"
-  tar -czf "$out" "${state_args[@]}" 2>/dev/null
+  tar -czf "$out" ${moved_xf[@]+"${moved_xf[@]}"} "${state_args[@]}" 2>/dev/null
   keep_if_real "$out" 100 "state (audit + trash + tokens)"
 else
   log "state: no audit or trash directories yet - nothing to save"
@@ -367,6 +459,9 @@ rotate_set() {  # <root>
   rotate "$1" notes           'notes-*[0-9].tar.gz'     "$BK_KEEP"
   rotate "$1" victoriametrics 'vm-*.tar'                "$BK_KEEP_BIG"
   rotate "$1" loki            'loki-*.tar.gz'           "$BK_KEEP_BIG"
+  for v in ${gen_vols[@]+"${gen_vols[@]}"}; do
+    rotate "$1" volumes "$v-[0-9]*.tar.gz" "$BK_KEEP"
+  done
 }
 rotate_set "$BK"
 

@@ -3310,7 +3310,7 @@ mutant "restore keeps the archive's token file modes" \
 # Restore trusting member names writes wherever the archive says.
 mutant "restore accepts members outside apps/ and bothy/" \
   scripts/restore.sh \
-  '      *) die "$src has a member outside apps/ and bothy/: $m - not a state-*.tar.gz" ;;' \
+  '      *) die "$src has a member outside apps/, bothy/ and stack/: $m - not a state-*.tar.gz" ;;' \
   '      *) ;;' \
   -- "${BKR_CHECK[@]}"
 
@@ -3334,6 +3334,57 @@ mutant "a mirror inside a git work tree is allowed" \
   '  if bk_in_git "$m"; then echo in-git; return 1; fi' \
   '  :' \
   -- "${BKR_CHECK[@]}"
+
+echo
+echo "── the host layer (#537) ───────────────────────────────────────────"
+# scripts/checks/host-asset.sh and backup-installed.sh, and release-order.sh's
+# host rows. Each row removes one thing they claim to prove.
+HA_CHECK=(bash scripts/checks/host-asset.sh)
+BKI_CHECK=(bash scripts/checks/backup-installed.sh)
+
+# The wall clock in the archive: two builds of one commit stop matching.
+mutant "the host asset's timestamps follow the build, not the commit" \
+  scripts/build-host.sh \
+  'EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct "$COMMIT")}' \
+  'EPOCH=$(date +%s)' \
+  -- "${HA_CHECK[@]}"
+
+# A listed path left out of the asset: the units would run nothing.
+mutant "the host asset drops a listed path" \
+  host/asset.list \
+  'apps/bothy-ops/livepaths.py' \
+  '' \
+  -- "${HA_CHECK[@]}"
+
+# On an installed box an undeclared store must not FAIL every night (the
+# redis/portainer lesson in backup.sh, a third time).
+mutant "an installed box FAILs for stores its modules do not declare" \
+  scripts/backup.sh \
+  '  want_pg=0; want_grafana=0; want_vm=0; want_loki=0; want_alloy=0' \
+  '  :' \
+  -- "${BKI_CHECK[@]}"
+
+# The #537 FAIL itself: a moved audit dir not backed up.
+mutant "a moved audit dir is skipped" \
+  scripts/backup.sh \
+  '      moved_args+=("${d#/}")' \
+  '      continue' \
+  -- "${BKI_CHECK[@]}"
+
+# A moved audit dir restored into the checkout instead of where it lives now.
+mutant "restore ignores where a moved audit dir lives" \
+  scripts/restore.sh \
+  '    [ -n "$d" ] && [ -n "$def" ] && [ "$d" != "$root/$def" ] && moved+=("$def=$d")' \
+  '    :' \
+  -- "${BKI_CHECK[@]}"
+
+# The host asset built but never attested: `bothy host install` would verify a
+# checksums.txt line whose file nobody vouched for.
+mutant "release.yml stops attesting the host asset" \
+  .github/workflows/release.yml \
+  '            ${{ runner.temp }}/dist/bothy-host_*' \
+  '' \
+  -- bash scripts/checks/release-order.sh
 
 echo
 echo "── edge networks (#547) ────────────────────────────────────────────"

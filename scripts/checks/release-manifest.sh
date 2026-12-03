@@ -100,7 +100,7 @@ want = {
     "schema": 1, "version": "1.11.1", "commit": SHA,
     "images": {"bothy-ops": {"ref": f"ghcr.io/o/bothy-ops@sha256:{B}", "platforms": ["linux/amd64", "linux/arm64"]},
                "bothy-web": {"ref": f"ghcr.io/o/bothy-web@sha256:{A}", "platforms": ["linux/amd64", "linux/arm64"]}},
-    "assets": {"cli": "checksums.txt"},
+    "assets": {"cli": "checksums.txt", "host": "bothy-host_1.11.1.tar.gz"},
 }
 for k, v in want.items():
     if m.get(k) != v: fail(f"generator: {k} = {m.get(k)!r}, want {v!r}")

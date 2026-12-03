@@ -353,29 +353,64 @@ restore_loki() {
 # token store is then forced back to 0700 / 0600 whatever the archive said - it
 # holds the digests that authorise the API, and an archive made under an older or
 # looser umask must not widen them. Verified member by member against the archive.
+#
+# Two more member kinds since #537, both written by backup.sh:
+#   stack/...  an INSTALLED box's declared stack directories; they go under
+#              BK_STACK_TARGET, default the parent of $BOTHY_STACK_DIR (the
+#              install root). An archive with them is refused where neither is set.
+#   apps/<a moved audit dir's default path>/...  go to where the variable
+#              (BOTHY_OPS_AUDIT / BOTHY_FILES_AUDIT) points now, not under apps/.
 restore_state() {
   local apps_t=${BK_APPS_TARGET:-$root} state_t=${BK_STATE_TARGET:-$STATE_ROOT}
-  local members m pre t list ts
+  local stack_t=${BK_STACK_TARGET:-}
+  [ -z "$stack_t" ] && [ -n "${BOTHY_STACK_DIR:-}" ] && stack_t=$(dirname "$BOTHY_STACK_DIR")
+  local members m pre t list ts v d def
+  # moved audit dirs: "<default>=<real dir>" for each variable not at its default
+  local moved=()
+  for v in BOTHY_OPS_AUDIT BOTHY_FILES_AUDIT; do
+    eval "d=\${$v:-}"
+    def=$(awk -F'\t' -v k="$v" '$1 == k { print $2 }' "$root/scripts/lib/paths.tsv")
+    [ -n "$d" ] && [ -n "$def" ] && [ "$d" != "$root/$def" ] && moved+=("$def=$d")
+  done
   members=$(tar -tzf "$src" 2>/dev/null) || die "$src is not a readable tar.gz"
   [ -n "$members" ] || die "$src is empty"
   while IFS= read -r m; do
     case "$m" in
       /*|..|../*|*/..|*/../*) die "$src has an unsafe member: $m" ;;
       apps/*|bothy/*) ;;
-      *) die "$src has a member outside apps/ and bothy/: $m - not a state-*.tar.gz" ;;
+      stack/*) [ -n "$stack_t" ] || die "$src holds an installed box's stack/ directories ($m) - set BOTHY_STACK_DIR (or BK_STACK_TARGET) to say where they go" ;;
+      *) die "$src has a member outside apps/, bothy/ and stack/: $m - not a state-*.tar.gz" ;;
     esac
   done <<<"$members"
+  # where a member lands
+  dest_of() {
+    local mm=$1 pr
+    case "$mm" in
+      stack/*) printf '%s/%s' "$stack_t" "$mm"; return ;;
+      bothy/*) printf '%s/%s' "$state_t" "$mm"; return ;;
+    esac
+    for pr in ${moved[@]+"${moved[@]}"}; do
+      case "$mm" in "${pr%%=*}"/*) printf '%s/%s' "${pr#*=}" "${mm#"${pr%%=*}"/}"; return ;; esac
+    done
+    printf '%s/%s' "$apps_t" "$mm"
+  }
   say "file:     $src ($(du -h "$src" | cut -f1), $(printf '%s\n' "$members" | grep -vc '/$') files)"
   say "writes:   apps/...  under $apps_t"
   say "          bothy/... under $state_t"
+  for m in ${moved[@]+"${moved[@]}"}; do
+    printf '%s\n' "$members" | grep -c "^${m%%=*}/" >/dev/null && say "          ${m%%=*}/... under ${m#*=} (moved)"
+  done
+  printf '%s\n' "$members" | grep -c '^stack/' >/dev/null && say "          stack/... under $stack_t"
   say "files already there with the same name are REPLACED; nothing else is deleted"
   confirm "Restore these audit logs, trash directories and token store?"
 
   ts=$(date +%Y%m%d-%H%M%S)
-  for pair in "apps:$apps_t" "bothy:$state_t"; do
+  local pairs=("apps:$apps_t" "bothy:$state_t")
+  [ -n "$stack_t" ] && pairs+=("stack:$stack_t")
+  for pair in "${pairs[@]}"; do
     pre=${pair%%:*}; t=${pair#*:}
     list=$(printf '%s\n' "$members" | grep "^$pre/" | while IFS= read -r m; do
-      [ -f "$t/$m" ] && printf '%s\n' "$m"; done)
+      [ "$(dest_of "$m")" = "$t/$m" ] && [ -f "$t/$m" ] && printf '%s\n' "$m"; done)
     if [ -n "$list" ]; then
       mkdir -p "$BACKUP_ROOT/state" && chmod 700 "$BACKUP_ROOT/state"
       printf '%s\n' "$list" | tar -czf "$BACKUP_ROOT/state/pre-restore-$ts-$pre.tar.gz" -C "$t" -T - \
@@ -383,9 +418,33 @@ restore_state() {
     fi
   done
 
+  # a moved dir's current files are saved too, by absolute path
+  for m in ${moved[@]+"${moved[@]}"}; do
+    d=${m#*=}
+    list=$(printf '%s\n' "$members" | grep "^${m%%=*}/" | while IFS= read -r mm; do
+      t=$(dest_of "$mm"); [ -f "$t" ] && printf '%s\n' "${t#/}"; done)
+    if [ -n "$list" ]; then
+      mkdir -p "$BACKUP_ROOT/state" && chmod 700 "$BACKUP_ROOT/state"
+      printf '%s\n' "$list" | tar -czf "$BACKUP_ROOT/state/pre-restore-$ts-moved-$(basename "$(dirname "$d")").tar.gz" -C / -T - \
+        && say "saved the current files of $d as $BACKUP_ROOT/state/pre-restore-$ts-moved-$(basename "$(dirname "$d")").tar.gz"
+    fi
+  done
+
   mkdir -p "$apps_t" "$state_t"
-  tar -xzpf "$src" -C "$apps_t" --wildcards 'apps/*' 2>/dev/null || true
+  local excl=()
+  for m in ${moved[@]+"${moved[@]}"}; do excl+=(--exclude="${m%%=*}"); done
+  tar -xzpf "$src" -C "$apps_t" ${excl[@]+"${excl[@]}"} --wildcards 'apps/*' 2>/dev/null || true
   tar -xzpf "$src" -C "$state_t" --wildcards 'bothy/*' 2>/dev/null || true
+  for m in ${moved[@]+"${moved[@]}"}; do
+    printf '%s\n' "$members" | grep -c "^${m%%=*}/" >/dev/null || continue
+    mkdir -p "${m#*=}"
+    tar -xzpf "$src" -C "${m#*=}" --strip-components="$(printf '%s' "${m%%=*}" | awk -F/ '{print NF}')" \
+      --wildcards "${m%%=*}/*" 2>/dev/null || true
+  done
+  if [ -n "$stack_t" ] && printf '%s\n' "$members" | grep -c '^stack/' >/dev/null; then
+    mkdir -p "$stack_t"
+    tar -xzpf "$src" -C "$stack_t" --wildcards 'stack/*' 2>/dev/null || true
+  fi
   if printf '%s\n' "$members" | grep -q '^bothy/tokens/'; then
     chmod 700 "$state_t/bothy/tokens"
     find "$state_t/bothy/tokens" -type d -exec chmod 700 {} +
@@ -396,9 +455,9 @@ restore_state() {
   local n=0 t2
   while IFS= read -r m; do
     case "$m" in */) continue ;; esac
-    case "$m" in apps/*) t2=$apps_t ;; *) t2=$state_t ;; esac
-    if tar -xzOf "$src" "$m" 2>/dev/null | cmp -s - "$t2/$m"; then n=$((n + 1))
-    else bad "$t2/$m does not match the archive"; fi
+    t2=$(dest_of "$m")
+    if tar -xzOf "$src" "$m" 2>/dev/null | cmp -s - "$t2"; then n=$((n + 1))
+    else bad "$t2 does not match the archive"; fi
   done <<<"$members"
   if printf '%s\n' "$members" | grep -q '^bothy/tokens/'; then
     [ "$(stat -c %a "$state_t/bothy/tokens" 2>/dev/null || stat -f %Lp "$state_t/bothy/tokens")" = 700 ] \
