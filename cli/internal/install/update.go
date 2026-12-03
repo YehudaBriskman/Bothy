@@ -125,8 +125,33 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 		changed++
 		p("  %-24s %s -> %s", v, digestOf(old), digestOf(images[v]))
 	}
+	// The host layer (#537): when this box runs one, its code moves with the
+	// stack - staged and verified before anything changes, switched as the first
+	// step, switched back by any rollback.
+	hostTo := strings.TrimPrefix(m.Version, "v")
+	hostFrom := o.hostLink("current")
+	hostNeeds := o.HostInstalled() && hostFrom != hostTo
+	if o.HostInstalled() {
+		if hostNeeds {
+			p("  host     %s -> %s (%s)", hostFrom, hostTo, HostAssetName(m.Version))
+			if _, err := ChecksumFor(cb, HostAssetName(m.Version)); err != nil {
+				return fmt.Errorf("this box runs a host layer, but release %s lists no host asset: %w", m.Version, err)
+			}
+		} else {
+			p("  host     unchanged (%s)", hostFrom)
+		}
+	}
 	o.previous = &Previous{Version: rec.Version, Commit: rec.Commit, ManifestSHA256: rec.ManifestSHA256, Images: rec.Images}
 	acts := buildPlan(h, o, st, m, msha, rec, images)
+	hostSwitched, hostPrev := false, ""
+	if o.HostInstalled() {
+		acts = append([]Action{{"host", fmt.Sprintf("switch %s to %s (previous kept for rollback)", filepath.Join(o.hostDir(), "current"), hostTo), !hostNeeds,
+			func(context.Context) error {
+				prev, err := switchHost(o, hostTo)
+				hostSwitched, hostPrev = err == nil, prev
+				return err
+			}}}, acts...)
+	}
 	pending := 0
 	p("\nplan (%s; needs root: nothing; sudo is never run):", map[bool]string{true: "dry run", false: "apply"}[o.DryRun || check])
 	for _, a := range acts {
@@ -150,6 +175,14 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 		return nil
 	}
 
+	// 0. the new host code, verified and unpacked beside the running one: a
+	// failure here changes nothing.
+	if hostNeeds {
+		p("\n-> stage the host layer %s", hostTo)
+		if err := stageHost(o, m.Version, "", cb, p); err != nil {
+			return fmt.Errorf("%w (nothing was changed)", err)
+		}
+	}
 	// 1. the rollback point, before anything on disk moves.
 	prevDir := filepath.Join(o.DataDir, "previous")
 	p("\n-> keep the current release for rollback in %s", prevDir)
@@ -160,6 +193,13 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 	fail := func(step string, cause error) error {
 		recordFailure(o, cause)
 		p("\nupdate FAILED at %s: %v", step, cause)
+		if hostSwitched {
+			if herr := rollbackHost(o, hostPrev); herr != nil {
+				p("host layer: could not switch %s back to %s: %v", filepath.Join(o.hostDir(), "current"), hostPrev, herr)
+			} else {
+				p("host layer: current -> %s again", orNone(hostPrev))
+			}
+		}
 		p("rolling back to %s (%s), the release in the receipt, using its digests", rec.Version, short(rec.Commit))
 		if rerr := rollback(ctx, h, o, st, rec, prevDir, cause, out); rerr != nil {
 			p("\nROLLBACK FAILED: %v", rerr)
@@ -189,6 +229,16 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 	}
 	if err := verify(ctx, h, o, st, m, out); err != nil {
 		return fail("verify", err)
+	}
+	if o.HostInstalled() {
+		// the new release's modules may declare a different backup set
+		bt := filepath.Join(o.hostDir(), "backup.tsv")
+		if !sameFile(bt, backupTSV(st)) {
+			if err := atomicWrite(bt, backupTSV(st), 0o644); err != nil {
+				return fail("host", err)
+			}
+			p("   host layer: %s rewritten for release %s", bt, m.Version)
+		}
 	}
 	r2, _ := readReceipt(o.receiptPath())
 	if r2 != nil {

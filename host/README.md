@@ -26,6 +26,34 @@ instead of vanishing. After editing a real file, copy it back here.
 | `systemd/minikube.service` | `/etc/systemd/system/` | Started minikube with the distro. **Stopped and disabled 2026-08-12** - the unit is installed but not enabled, and the cluster itself was deleted. See below. |
 | `windows/DevBox-WSL-Keepalive.xml` | Windows Task Scheduler | **The most important file here.** See below. |
 
+## An installed box: `bothy host` (#537)
+
+The `systemd/` files above are this CHECKOUT box's units: they point into the
+checkout and stay valid until the cutover (#542). An installed box (the `bothy`
+binary, no checkout) gets its units from `bothy host install` instead:
+
+- The code they run is the release asset `bothy-host_<version>.tar.gz` (exactly
+  [`asset.list`](asset.list), built by `scripts/build-host.sh`, listed in the
+  release's `checksums.txt` and attested), unpacked to `<root>/host/<version>/`.
+  `<root>/host/current` points at it; `bothy update` switches it with the stack,
+  keeps `previous`, and switches back on a rollback.
+- The units are templates inside the binary (`cli/internal/install/hostunits/`),
+  rendered with the install root, the state root and the user. Core
+  (`bothy-backup`, `bothy-collector`) are USER units, enabled with
+  `systemctl --user` - no root. Opt-in groups (`--with`): `updater` (needs
+  #538 on an installed box), `cluster` (`bothy-minikube.service`,
+  `--cluster-profile NAME`), `windows-host` (`bothy-wsl-fix-mtu.service`).
+- bothy never runs sudo. For the two system units it writes the file under
+  `<root>/host/units/` and prints `sudo install ... /etc/systemd/system/` and
+  `sudo systemctl enable --now`. A copy, not `systemctl link`: a linked file
+  stays where the user can edit what root runs.
+- `bothy host status` shows each unit (missing, stale, enabled, active) and
+  exits non-zero when something needs `bothy host install`; `bothy host remove`
+  takes the units away and keeps the code and every backup.
+- `scripts/backup.sh` reads `<root>/host/host.env` (`BOTHY_LAYOUT=installed`)
+  and backs up what the modules declare (`<root>/host/backup.tsv`, from
+  stack.json `backup`).
+
 ## dnsmasq stays, even though the names are gone
 
 The name layer was **deleted** on 2026-08-12 - not parked, not dormant.

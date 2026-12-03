@@ -1,0 +1,18 @@
+[Unit]
+Description=BothyBox updater - apply update requests from the spool
+Documentation=file://{{.Code}}/apps/bothy-ops/updater/__init__.py
+# Started by bothy-updater.path, never by a timer.
+
+[Service]
+Type=oneshot
+EnvironmentFile={{.EnvFile}}
+Environment=PATH={{.Path}}
+# The INSTALLED host code, never a checkout: `bothy update` switches
+# {{.Root}}/host/current atomically, and systemd resolves the link when a run
+# starts, so a switch takes effect at the next job, never inside one.
+WorkingDirectory={{.Code}}/apps/bothy-ops
+ExecStart={{.Python}} -m updater run
+UMask=0077
+NoNewPrivileges=yes
+Nice=5
+TimeoutStartSec=60min

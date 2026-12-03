@@ -1,0 +1,13 @@
+[Unit]
+Description=BothyBox automatic updates - at most one `auto` patch a night, 03:30, after the 03:00 backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# NOT persistent, on purpose: a night the box slept through is SKIPPED, never
+# caught up at the next boot while someone is working.
+Persistent=false
+AccuracySec=1min
+Unit=bothy-updater-auto.service
+
+[Install]
+WantedBy=timers.target

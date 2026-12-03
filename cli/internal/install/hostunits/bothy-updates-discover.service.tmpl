@@ -1,0 +1,11 @@
+[Unit]
+Description=BothyBox update discovery - what is newer than what this box runs (READ-ONLY)
+Documentation=file://{{.Code}}/apps/bothy-ops/discover_updates.py
+
+[Service]
+Type=oneshot
+EnvironmentFile={{.EnvFile}}
+Environment=PATH={{.Path}}
+ExecStart={{.Python}} {{.Code}}/apps/bothy-ops/discover_updates.py --quiet
+Nice=10
+TimeoutStartSec=10min

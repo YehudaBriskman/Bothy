@@ -1,0 +1,13 @@
+[Unit]
+Description=BothyBox collector - resolve project.dev.yml declarations against host state
+Documentation=file://{{.Code}}/apps/bothy-collector/collect.py
+
+[Service]
+Type=oneshot
+# On the host, which is the point: it TCP-probes ports the dev harnesses bind
+# and reads the docker socket, neither of which the portal container can do.
+EnvironmentFile={{.EnvFile}}
+Environment=PATH={{.Path}}
+ExecStart={{.Python}} {{.Code}}/apps/bothy-collector/collect.py
+TimeoutStartSec=60
+Nice=10

@@ -13,7 +13,9 @@
                Any other image not pinned `name[:tag]@sha256:<64hex>` is an
                ERROR (exit 1): a release must not describe an image it cannot
                name by digest.
-* assets       {"cli": "checksums.txt"}, the name of the CLI checksums asset.
+* assets       {"cli": "checksums.txt", "host": "bothy-host_<version>.tar.gz"}: the
+               CLI checksums asset, and the host-layer asset (#537; built by
+               scripts/build-host.sh, its sha256 a line of that checksums.txt).
 
 Pure local: stdlib only, no network, no docker.
 """
@@ -104,7 +106,7 @@ def build(version, commit, own, root, platforms):
         "commit": commit,
         "images": {k: images[k] for k in sorted(images)},
         "third_party": third_party(root),
-        "assets": {"cli": "checksums.txt"},
+        "assets": {"cli": "checksums.txt", "host": f"bothy-host_{version}.tar.gz"},
     }
 
 

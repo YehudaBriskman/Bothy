@@ -1,0 +1,10 @@
+[Unit]
+Description=BothyBox admin inventory - credential and backup METADATA for Settings (never a value)
+Documentation=file://{{.Code}}/apps/bothy-ops/inventory.py
+
+[Service]
+Type=oneshot
+EnvironmentFile={{.EnvFile}}
+Environment=PATH={{.Path}}
+ExecStart={{.Python}} {{.Code}}/apps/bothy-ops/inventory.py
+Nice=10

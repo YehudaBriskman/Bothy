@@ -210,6 +210,16 @@ jobs:
       - name: Build every target
         run: bash scripts/build-cli.sh --out "$RUNNER_TEMP/dist"
 
+      # The host layer (#537, decision 4 of #530): the code the host units run,
+      # bothy-host_<version>.tar.gz, from the tagged commit. build-host.sh adds
+      # its line to the checksums.txt just written, so the one attestation below
+      # covers it and `bothy host install` / `bothy update` verify it by that line.
+      # scripts/checks/host-asset.sh proves the build is reproducible.
+      - name: Build the host-layer asset
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: bash scripts/build-host.sh --out "$RUNNER_TEMP/dist" --commit "$SHA"
+
       # The archives are only worth attesting if they are the right ones: this one
       # runs on the runner and must say the released version and sha.
       - name: The linux/amd64 binary runs and reports this release
@@ -230,6 +240,7 @@ jobs:
         with:
           subject-path: |
             ${{ runner.temp }}/dist/bothy_*
+            ${{ runner.temp }}/dist/bothy-host_*
             ${{ runner.temp }}/dist/checksums.txt
 
       - name: Attach to the release
@@ -238,7 +249,7 @@ jobs:
           V: ${{ needs.tag.outputs.version }}
         run: |
           set -euo pipefail
-          gh release upload "v$V" "$RUNNER_TEMP"/dist/bothy_* "$RUNNER_TEMP/dist/checksums.txt" --clobber
+          gh release upload "v$V" "$RUNNER_TEMP"/dist/bothy_* "$RUNNER_TEMP"/dist/bothy-host_* "$RUNNER_TEMP/dist/checksums.txt" --clobber
           # No hash for BOTHY_PIN_CHECKSUMS_SHA256 here on purpose: this
           # checksums.txt has no release-manifest.json line yet; the
           # release-manifest job changes it and prints the pinnable hash.
@@ -251,6 +262,7 @@ jobs:
           set -euo pipefail
           gh attestation verify "$RUNNER_TEMP/dist/checksums.txt" -R "$GITHUB_REPOSITORY"
           gh attestation verify "$RUNNER_TEMP/dist/bothy_${V}_linux_amd64.tar.gz" -R "$GITHUB_REPOSITORY"
+          gh attestation verify "$RUNNER_TEMP/dist/bothy-host_${V}.tar.gz" -R "$GITHUB_REPOSITORY"
 
   # ── D34: BothyBox's own images, published by digest ───────────────────────────
   #
@@ -486,6 +498,9 @@ jobs:
           # re-run, our own line): anything else is not a file to build on.
           n=$(grep -c "  bothy_${V}_" final/checksums.txt || true)
           [ "$n" -eq 6 ] || { echo "::error::checksums.txt on v$V lists $n bothy_${V}_ archives, expected 6 - did the cli job finish?"; exit 1; }
+          # and the host layer the manifest names under assets.host (#537)
+          h=$(grep -c "  bothy-host_${V}.tar.gz$" final/checksums.txt || true)
+          [ "$h" -eq 1 ] || { echo "::error::checksums.txt on v$V lists bothy-host_${V}.tar.gz $h times, expected once - did the cli job finish?"; exit 1; }
           bash scripts/append-manifest-checksum.sh final/checksums.txt release-manifest.json
           cat final/checksums.txt
 
@@ -512,10 +527,14 @@ jobs:
           # What the release serves is what was attested, and the manifest's
           # line in it is the manifest's real hash: the check `bothy install` makes.
           mkdir served
-          gh release download "v$V" -p checksums.txt -p release-manifest.json -D served --clobber
+          gh release download "v$V" -p checksums.txt -p release-manifest.json -p "bothy-host_${V}.tar.gz" -D served --clobber
           cmp final/checksums.txt served/checksums.txt
           cmp release-manifest.json served/release-manifest.json
           (cd served && grep "  release-manifest.json$" checksums.txt | sha256sum -c -)
+          # the host asset the manifest names is the one checksums.txt lists
+          [ "$(jq -r .assets.host served/release-manifest.json)" = "bothy-host_${V}.tar.gz" ]
+          (cd served && grep "  bothy-host_${V}.tar.gz$" checksums.txt | sha256sum -c -)
+          gh attestation verify "served/bothy-host_${V}.tar.gz" -R "$GITHUB_REPOSITORY"
           gh attestation verify served/checksums.txt -R "$GITHUB_REPOSITORY"
           gh attestation verify served/release-manifest.json -R "$GITHUB_REPOSITORY"
 

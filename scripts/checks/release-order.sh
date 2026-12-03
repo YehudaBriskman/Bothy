@@ -13,7 +13,10 @@
 #      scripts/append-manifest-checksum.sh, THEN upload it (--clobber), THEN
 #      attest it AND the manifest, THEN verify, and only then print the pin;
 #   3. the cli job prints no pin (its checksums.txt is an intermediate), and
-#      the tag job's notice points at the release-manifest job.
+#      the tag job's notice points at the release-manifest job;
+#   4. the host-layer asset (#537) is built into the cli job's checksums.txt
+#      before the attestation, attested and uploaded, and the manifest job
+#      requires its line and verifies the served asset.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 python3 -I - <<'PY'
@@ -75,6 +78,30 @@ if "GITHUB_STEP_SUMMARY" in cli or "sha256sum \"$RUNNER_TEMP/dist/checksums.txt\
 else: ok("the cli job prints no pin")
 if "release-manifest job prints" not in tag: fail("the tag job's notice must send the human to the release-manifest job's hash")
 else: ok("the tag job's notice names the release-manifest job")
+
+# 4. the host layer (#537): the cli job builds bothy-host_<v>.tar.gz into the
+# checksums.txt it attests - built after the archives, before the attestation,
+# attested and uploaded with them - and the manifest job refuses a final
+# checksums.txt without its line and checks the served asset by it.
+csteps = re.split(r"^      - (?=name:|uses:)", cli, flags=re.M)[1:]
+def cidx(pred):
+    for i, s in enumerate(csteps):
+        if pred(s): return i
+    return None
+c_cli = cidx(lambda s: "run: bash scripts/build-cli.sh" in s)
+c_host = cidx(lambda s: "run: bash scripts/build-host.sh --out" in s and "dist" in s)
+c_att = cidx(lambda s: "attest-build-provenance" in s)
+c_up = cidx(lambda s: "gh release upload" in s)
+if None in (c_cli, c_host, c_att, c_up): fail("the cli job must build the host asset (scripts/build-host.sh into dist), attest and upload")
+elif not (c_cli < c_host < c_att < c_up): fail(f"cli job order: want build-cli < build-host < attest < upload (found {c_cli}, {c_host}, {c_att}, {c_up})")
+elif "bothy-host_*" not in csteps[c_att] or "bothy-host_*" not in csteps[c_up]: fail("the cli job must attest AND upload bothy-host_*")
+else: ok("cli job: archives < host asset (into checksums.txt) < attest (both) < upload (both)")
+fin = steps[pos[1]] if pos and pos[1] is not None else ""
+if 'bothy-host_${V}.tar.gz' not in fin: fail("the final-checksums step must require the bothy-host line")
+else: ok("release-manifest refuses a final checksums.txt without the host asset's line")
+srv = steps[pos[4]] if pos and len(pos) > 4 and pos[4] is not None else ""
+if "assets.host" not in srv or 'bothy-host_${V}.tar.gz" -R' not in srv: fail("the verify step must check the served host asset against the manifest, checksums.txt and its attestation")
+else: ok("the served host asset is checked against assets.host, checksums.txt and its attestation")
 
 # nothing else may rewrite checksums.txt after the manifest job's upload
 if "attest-build-provenance" in cli and "checksums.txt" not in cli: fail("cli no longer attests checksums.txt")

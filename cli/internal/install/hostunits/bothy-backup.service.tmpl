@@ -1,0 +1,17 @@
+[Unit]
+Description=BothyBox backup - the declared volumes and directories of the installed box, .env, the state dirs
+Documentation=file://{{.Code}}/scripts/backup.sh
+# What it saves on an installed box: every volume and directory the modules
+# declare under `backup` ({{.Root}}/host/backup.tsv, written from the receipt's
+# module set), the stack's .env, and the token store / trash under STATE_ROOT.
+
+[Service]
+Type=oneshot
+EnvironmentFile={{.EnvFile}}
+Environment=PATH={{.Path}}
+# The time-series tar is hundreds of MB: idle I/O and a lower CPU priority keep
+# a 03:00 run from being felt; a oneshot has no start timeout by default.
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+ExecStart=/bin/bash {{.Code}}/scripts/backup.sh

@@ -1,0 +1,15 @@
+[Unit]
+Description=Restore eth0 MTU to 1500 (WSL inherits 1280 from the Windows Tailscale adapter)
+Documentation=https://github.com/BothyBox/bothy/blob/main/host/README.md
+After=network.target
+Before=tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# A ROOT-OWNED copy (the printed `sudo install` puts it there): a unit running
+# as root never executes a file its user could edit.
+ExecStart=/usr/local/sbin/wsl-fix-mtu
+
+[Install]
+WantedBy=multi-user.target

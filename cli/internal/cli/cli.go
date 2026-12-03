@@ -121,6 +121,10 @@ func run(args []string, io IO) error {
 				fmt.Fprint(io.Out, tokenHelp)
 				return nil
 			}
+			if words[0] == "host" {
+				fmt.Fprint(io.Out, hostHelp)
+				return nil
+			}
 			return help(io.Out)
 		default:
 			rest[k] = v
@@ -139,6 +143,8 @@ func run(args []string, io IO) error {
 		return cmdInstall(words[1:], rest, g, io)
 	case "uninstall":
 		return cmdUninstall(words[1:], rest, g, io)
+	case "host":
+		return cmdHost(words[1:], rest, g, io)
 	case "update":
 		// Bare `bothy update` updates an INSTALLED box (install_cmd.go). The box
 		// updater's own verbs (`update status|plan|history`, the catalog) keep
@@ -279,6 +285,7 @@ func help(w io.Writer) error {
 	fmt.Fprintln(w, "  update [--check] [--to vX] [--this-release]    Move the binary and the box to the latest release; a failure rolls back")
 	fmt.Fprintln(w, "  module list|add|remove|rollback                Change the modules of an INSTALLED box on this machine (see module --help)")
 	fmt.Fprintln(w, "  mode set MODE [--yes] [--dry-run]              Move an INSTALLED box to another mode: a module diff, rolled back on failure")
+	fmt.Fprintln(w, "  host install|status|remove                     The backup and collector units of an INSTALLED box (see host --help)")
 	fmt.Fprintln(w, "  token create|list|revoke                       Mint bearer tokens on THIS machine (host-only; see token --help)")
 	fmt.Fprintln(w, "  mcp                                            Serve the read-only tools over stdio (MCP)")
 	fmt.Fprintln(w, "\nExit codes: 0 ok, 10 box unreachable, 64 bad usage or request, 66 not found,")

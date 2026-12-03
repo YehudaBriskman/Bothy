@@ -1,0 +1,46 @@
+# What the host-layer release asset bothy-host_<version>.tar.gz carries (#537,
+# decision 4 of #530): the host-side code the units `bothy host install` writes
+# EXECUTE, and nothing else. One repo path per line (a directory means all of it,
+# as committed); blank lines and lines starting with # are ignored.
+#
+# Read by scripts/build-host.sh (which archives these paths at a commit, never
+# the working tree) and by scripts/checks/host-asset.sh (which proves every path
+# a unit template runs is in here, the Python imports resolve inside the asset,
+# and two builds give the same bytes). cli/internal/install/hostunits/*.tmpl are
+# the units; they are embedded in the binary, not shipped here.
+#
+# The installed copy is <root>/host/<version>/, and the units run
+# <root>/host/current/<path>.
+
+# core: bothy-backup.{service,timer} - the nightly backup, and what restores it
+scripts/backup.sh
+scripts/restore.sh
+scripts/lib/backup-lib.sh
+scripts/lib/env.sh
+scripts/lib/env-merge.sh
+scripts/lib/paths.tsv
+
+# core: bothy-collector.{service,timer} - the portal's declared-project state
+apps/bothy-collector/collect.py
+apps/bothy-collector/placement.yml
+apps/bothy-collector/reads.toml
+
+# updater (opt-in until #538): bothy-updater.{path,service},
+# bothy-updater-auto.{service,timer}, bothy-updates-discover.{service,timer},
+# bothy-inventory.{service,timer}. The updater's own copy list is
+# apps/bothy-ops/updater/install.py UPDATER_PATHS; every entry of it is here.
+apps/bothy-ops/updater
+apps/bothy-ops/updates.py
+apps/bothy-ops/discover_updates.py
+apps/bothy-ops/inventory.py
+apps/bothy-ops/livepaths.py
+apps/bothy-common/bothy_common
+apps/bothy-settings/hostclient.py
+apps/bothy-settings/bothy_settings/envkeys.py
+
+# cluster (opt-in): bothy-minikube.service frees and restores the node's IP
+scripts/minikube-node-ip.sh
+
+# windows-host (opt-in): bothy-wsl-fix-mtu.service runs a ROOT-OWNED copy of
+# this, installed to /usr/local/sbin by the command `bothy host install` prints
+host/wsl/sbin/wsl-fix-mtu
