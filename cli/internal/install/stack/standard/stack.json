@@ -64,7 +64,8 @@
       "mkdirs": [
         "alloy/alloy",
         "loki/config"
-      ]
+      ],
+      "unauthenticated_read": true
     },
     {
       "name": "metrics",
@@ -84,7 +85,8 @@
       ],
       "mkdirs": [
         "victoriametrics/config"
-      ]
+      ],
+      "unauthenticated_read": true
     },
     {
       "name": "node-metrics",

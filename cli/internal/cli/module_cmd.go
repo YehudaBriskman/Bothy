@@ -22,7 +22,7 @@ const moduleHelp = `bothy module - change the modules of an installed box (Docke
 
   bothy module list [--json] [--local] [--root DIR]
   bothy module add NAME [--yes] [--dry-run] [--wait-timeout SECONDS] [--root DIR] [--config-dir DIR]
-                        [--manifest SRC] [--checksums SRC] [--require-attestation]
+                        [--manifest SRC] [--checksums SRC] [--require-attestation] [--expose-unauthenticated]
   bothy module remove NAME [--dry-run] [--root DIR] [--config-dir DIR]
   bothy module rollback [--dry-run] [--root DIR] [--config-dir DIR]
 
@@ -36,6 +36,9 @@ installed module needs; it keeps the module's data directories and image.
 A module change never changes the release (that is "bothy update"). Re-running the
 same command after an interruption resumes it; "module rollback" abandons it and
 returns to the previous generation. --dry-run prints the plan and changes nothing.
+An add that brings read routes with no login (logs, metrics) to a box bound beyond
+loopback is refused unless --expose-unauthenticated is given (or the box was
+installed with it).
 `
 
 // localModuleVerb reports whether `bothy module ...` is one of the host-only verbs.
@@ -98,7 +101,7 @@ func cmdModule(args []string, flags map[string]string, g globals, io IO) error {
 	if len(args) != 1 {
 		return usagef("module %s takes exactly one module name; try `bothy module list`", verb)
 	}
-	c := install.ModuleChange{Module: args[0], Yes: flags["yes"] == "true", In: io.In}
+	c := install.ModuleChange{Module: args[0], Yes: flags["yes"] == "true", In: io.In, ExposeUnauthenticated: flags["expose-unauthenticated"] == "true"}
 	if verb == "add" {
 		return install.ModuleAdd(ctx, install.SysHost{}, o, c, io.Out)
 	}

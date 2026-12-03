@@ -786,6 +786,12 @@ Vocabulary added: override `networks_remove` and `healthcheck`; module `backup: 
 `stack.json` `backup` (what a host backup reads; the backup unit itself is #537); a `healthcheck: {disable: true}` no
 longer counts as a module's health contract.
 
+**Unauthenticated reads fail closed.** `metrics` and `logs` carry `unauthenticated_read: true`: their routes serve
+data with no login. `install`, `update` and `module add` refuse a set with such a module on a non-loopback `--bind`
+(exit 77, naming the modules) unless `--expose-unauthenticated` is given; the choice is recorded in the receipt
+(`expose_unauthenticated`), so update and later module changes keep it. Mini's modules are unmarked, so a mini box
+on `0.0.0.0` behaves as before.
+
 **Not in standard yet, and why.** `alerts`: the repo's rules are Grafana-managed alerting and standard has no Grafana
 (D5), so there is no evaluator; needs an owner choice (vmalert + Alertmanager, Grafana in standard, or a host-side
 checker). `ops`/`settings` routes: every one is gated by a login on the dev box and an installed box has none, so

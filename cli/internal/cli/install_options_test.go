@@ -76,3 +76,21 @@ func TestInstallModesComeFromTheCatalogue(t *testing.T) {
 		t.Errorf("help still hard-wires the mode list")
 	}
 }
+
+func TestExposeUnauthenticatedFlag(t *testing.T) {
+	io := IO{Getenv: func(k string) string { return map[string]string{"HOME": "/home/u"}[k] }, Version: "2026.11.0"}
+	_, flags, err := splitArgs([]string{"--expose-unauthenticated", "--bind", "0.0.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := installOptions(flags, io)
+	if err != nil || !o.ExposeUnauthenticated || o.Bind != "0.0.0.0" {
+		t.Fatalf("%+v %v", o, err)
+	}
+	if o, _ := installOptions(map[string]string{}, io); o.ExposeUnauthenticated {
+		t.Error("the opt-in must default to off")
+	}
+	if !strings.Contains(installHelp, "--expose-unauthenticated") {
+		t.Error("help lacks --expose-unauthenticated")
+	}
+}

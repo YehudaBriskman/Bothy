@@ -133,6 +133,11 @@ type Module struct {
 	// dir (as stack.json lists them in mkdirs). Data, not how to copy it: the
 	// host half (a timer and a script) is installed by the binary separately.
 	Backup BackupSpec `yaml:"backup"`
+	// UnauthenticatedRead marks a module whose edge routes serve data (logs,
+	// metrics) to anyone who reaches the port: this install has no login. The
+	// installer refuses such a set on a non-loopback bind unless the person opts
+	// in (--expose-unauthenticated), so the default fails closed.
+	UnauthenticatedRead bool `yaml:"unauthenticated_read"`
 }
 
 type BackupSpec struct {
@@ -257,6 +262,8 @@ type ModuleMeta struct {
 	Publish     []PublishRow `json:"publish,omitempty"`
 	// Secrets names the secrets it declares (kept on remove, like data).
 	Secrets []string `json:"secrets,omitempty"`
+	// UnauthenticatedRead: its routes serve data with no login (see Module).
+	UnauthenticatedRead bool `json:"unauthenticated_read,omitempty"`
 }
 
 type Service struct {
@@ -886,7 +893,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		if !healthy[mn] && len(mod.Health.Bytes) == 0 && len(mod.Health.HTTP) == 0 {
 			return nil, fmt.Errorf("module %s has no health contract: give one of its services a healthcheck, or declare health.http / health.bytes", mn)
 		}
-		mm := ModuleMeta{Name: mn, Description: mod.Description, MemMiB: mod.MemoryMiB, Core: mod.Core,
+		mm := ModuleMeta{Name: mn, Description: mod.Description, MemMiB: mod.MemoryMiB, Core: mod.Core, UnauthenticatedRead: mod.UnauthenticatedRead,
 			Requires: nz(mod.Requires), Provides: nz(mod.Provides), Services: nz(mod.Services)}
 		sort.Strings(modFiles[mn])
 		mm.Files = nz(modFiles[mn])

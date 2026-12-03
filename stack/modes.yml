@@ -30,6 +30,11 @@
 #                       labels_remove, labels_set, networks_remove (repo networks
 #                       the service must not join), healthcheck (set the compose
 #                       check, e.g. the one the image carries; never `disable`)
+#   unauthenticated_read  true when its edge routes serve data (logs, metrics) to
+#                       anyone who reaches the port (no login yet). The installer
+#                       refuses such a set on a non-loopback --bind unless the
+#                       person passes --expose-unauthenticated (install, update,
+#                       module add), so the default fails closed
 #   backup              {volumes: [keys of its volumes], dirs: [stack-dir paths it
 #                       bind-mounts]}: the data a host backup reads, listed in
 #                       stack.json `backup`. What, not how: the host half (a
@@ -265,6 +270,7 @@ modules:
     memory_mib: 640          # victoriametrics 512 + cadvisor 128 (compose limits)
     requires: [edge, node-metrics]
     modes: [standard]
+    unauthenticated_read: true
     files:
       - {from: stack/installed/victoriametrics/prometheus.yml, to: victoriametrics/config/prometheus.yml}
     volumes:
@@ -319,6 +325,7 @@ modules:
     memory_mib: 640          # loki 384 + alloy 256 (compose limits)
     requires: [edge]
     modes: [standard]
+    unauthenticated_read: true
     files:
       - {from: monitoring/loki-config.yml, to: loki/config/local-config.yaml}
       - {from: stack/installed/alloy/config.alloy, to: alloy/alloy/config.alloy}
