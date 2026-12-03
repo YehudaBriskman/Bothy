@@ -230,6 +230,23 @@ export function envProvenance(configmap: string, deployments: readonly Deploymen
 
 /** Whether a ConfigMap value matches the key's catalog pattern, the way the
  *  service checks it: the WHOLE value (Python fullmatch), never a prefix. */
+/** valueAllowed, for a row: a key editable by an unlocked lock category is
+ *  checked against the rule the SERVICE sent on the row (the generic one-token
+ *  pattern), since the catalog has no rule for it. Every other key, as before. */
+export function entryAllows(
+  catalog: Pick<KubeCatalog, 'configmapKeys'>,
+  e: { key: string; pattern?: string; policy?: string },
+  value: string,
+): boolean {
+  if (!e.policy) return valueAllowed(catalog, e.key, value);
+  if (!e.pattern || /[\r\n]/.test(value)) return false;
+  try {
+    return new RegExp(`^(?:${e.pattern})$`).test(value);
+  } catch {
+    return false;
+  }
+}
+
 export function valueAllowed(catalog: Pick<KubeCatalog, 'configmapKeys'>, key: string, value: string): boolean {
   const rule = catalog.configmapKeys[key];
   if (!rule) return false;

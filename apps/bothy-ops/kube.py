@@ -64,6 +64,7 @@ import tomllib
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, quote, urlparse
 
+import cmlocks
 import guard
 from bothy_common.audit import AuditLog
 
@@ -248,9 +249,21 @@ def _pods_of(ns: str, dep_name: str) -> list[dict]:
 
 class Ctx:
     def __init__(self, action: guard.Action, ns: str, target: str,
-                 params: dict[str, object], http_handler, who: str) -> None:
+                 params: dict[str, object], http_handler, who: str,
+                 unlocked: frozenset[str] = frozenset()) -> None:
         self.action, self.ns, self.target, self.params = action, ns, target, params
         self.http, self.who = http_handler, who
+        # The ConfigMap categories unlocked in Settings > Locks, read ONCE per
+        # request (cmlocks.py) so the check and the handler see one answer.
+        self.unlocked = unlocked
+
+
+def _reads_locks(aid: str) -> bool:
+    """Only the ConfigMap read and the key-changing actions ask the store."""
+    a = CATALOG.get(aid) if isinstance(CATALOG, dict) else None
+    if a is None:
+        return False
+    return a.id == "configmap" or any(p.type == "configmap-key" for p in a.params.values())
 
 
 def h_rollout_restart(c: Ctx) -> dict:
@@ -965,8 +978,16 @@ def h_configmap(c: Ctx) -> dict:
     rows = []
     for k, v in sorted((cm.get("data") or {}).items()):
         row: dict[str, object] = {"key": k, "value": v, "editable": k in keys}
+        pk = policy.policy_key(k, c.unlocked)
         if k in keys:
             row["pattern"], row["meaning"] = keys[k].source, keys[k].meaning
+        elif pk is not None and _fits(pk, v):
+            # Editable because an admin unlocked its CATEGORY (cmlocks.py). The
+            # category still rides along, so the row can say why it is open.
+            reason = policy.reason_for(k)
+            assert reason is not None
+            row.update(editable=True, pattern=pk.source, meaning=pk.meaning,
+                       policy=reason.name, reasonLabel=reason.label)
         else:
             # The reason is resolved HERE, against the live key names, so the UI
             # never carries a second list of which keys are addresses and which
@@ -976,9 +997,17 @@ def h_configmap(c: Ctx) -> dict:
                 row["reason"] = reason.name
                 row["reasonLabel"] = reason.label
                 row["reasonWhy"] = reason.meaning
+                if pk is not None:
+                    # Unlocked, but the live value is not one token: replacing
+                    # it with one would lose what it holds. It stays as it is.
+                    row["policyRefused"] = True
         rows.append(row)
     return {"configmap": c.target, "resourceVersion": _m(cm).get("resourceVersion", ""),
             "exists": True, "data": rows}
+
+
+def _fits(rule: guard.ConfigKey, value: object) -> bool:
+    return isinstance(value, str) and len(value) <= guard.CONFIG_VALUE_MAX and rule.pattern.fullmatch(value) is not None
 
 
 def _patch_key(c: Ctx) -> tuple[dict, dict]:
@@ -988,6 +1017,11 @@ def _patch_key(c: Ctx) -> tuple[dict, dict]:
     if key not in data:
         raise guard.Refused(f"{c.target} has no key {key!r} to change - bothy-ops edits keys, "
                             "it does not add them", status=404)
+    policy = CATALOG.policy if isinstance(CATALOG, guard.Catalog) else guard.Policy()
+    pk = policy.policy_key(key, c.unlocked)
+    if pk is not None and not _fits(pk, data[key]):
+        raise guard.Refused(f"{key} holds a value that is not one token, so an unlocked category "
+                            "cannot replace it here - it changes in the manifests", status=403)
     # resourceVersion in a merge patch is a precondition: a ConfigMap changed
     # since the read above is a 409 instead of a lost update.
     patch = {"metadata": {"resourceVersion": _m(cm).get("resourceVersion", "")}, "data": {key: value}}
@@ -1230,9 +1264,10 @@ def handle(h, method: str, aid: str) -> None:
         # flattened by the log. Replaced by the checked values below.
         asked = next((req[f] for f in guard.TARGETS.values() if f and f in req), req.get("namespace", "-"))
         where = f"{str(req.get('namespace', '-'))[:64]}/{str(asked)[:64]}"
-        action, ns, target, params = guard.check_request(CATALOG, aid, method, req)
+        unlocked = cmlocks.unlocked() if _reads_locks(aid) else frozenset()
+        action, ns, target, params = guard.check_request(CATALOG, aid, method, req, unlocked)
         where, params_for_log = f"{ns}/{target}", params
-        result = HANDLERS[action.id](Ctx(action, ns, target, params, h, who))
+        result = HANDLERS[action.id](Ctx(action, ns, target, params, h, who, unlocked))
         if result is None:
             return  # a stream; it wrote its own response and its own audit line
         took = int((time.monotonic() - t0) * 1000)

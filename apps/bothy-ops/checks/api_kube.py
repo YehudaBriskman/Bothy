@@ -901,6 +901,67 @@ for key, value in (("CPSAT_TIME_LIMIT", "570"), ("CPSAT_TIME_LIMIT", "1"),
 CM["data"].update({"CPSAT_TIME_LIMIT": "540", "CPSAT_LEX_MERGE": "1",
                    "ENABLED_ALGORITHMS": "heuristic,milp,cpsat"})
 
+print()
+print("── configmap: the lock policy (Settings > Locks, slice 3d) ──────")
+import cmlocks  # noqa: E402
+ok(cmlocks.unlocked() == frozenset(), "no store socket (BOTHY_LOCKS_SOCKET points at nothing) -> nothing unlocked")
+ok(cmlocks.from_values({"lock_configmap_security": {"locked": False}, "lock_configmap_address": {"locked": True},
+                        "lock_configmap_identity": {}, "lock_configmap_paired": {"locked": "false"},
+                        "lock_env_rest": {"locked": False}, "x": 1}) == frozenset({"security"}),
+   "only an explicit {locked: false} on a lock_configmap_ key unlocks; env switches are not ours")
+ok(cmlocks.from_values(None) == frozenset() and cmlocks.from_values([]) == frozenset(), "a garbled answer unlocks nothing")
+_real_unlocked, _asked = cmlocks.unlocked, []
+
+
+def _set_unlocked(*cats):
+    def f():
+        _asked.append(1)
+        return frozenset(cats)
+    kube.cmlocks.unlocked = f
+
+
+_set_unlocked("security", "manifests", "paired")
+st, _, b = call("GET", f"/kube/configmap?{NS}&configmap=thales")
+rows = {r["key"]: r for r in js(b).get("data", [])}
+ok(st == 200 and rows["DEMO_LOGINS"].get("editable") is True and rows["DEMO_LOGINS"].get("policy") == "security"
+   and rows["DEMO_LOGINS"].get("pattern") == guard.POLICY_PATTERN and rows["DEMO_LOGINS"].get("reasonLabel"),
+   "a key of an unlocked category is editable, says which category, and carries the generic rule")
+ok(rows["DATABASE_HOST"].get("editable") is True and rows["DATABASE_HOST"].get("policy") == "manifests",
+   "the catch-all category unlocks like any other")
+ok(rows["APP_BASE_URL"].get("editable") is False and rows["APP_BASE_URL"].get("reason") == "address"
+   and "policy" not in rows["APP_BASE_URL"], "a key of a locked category is unchanged")
+ok(rows["OTLP_ENDPOINT"].get("editable") is False and rows["OTLP_ENDPOINT"].get("policyRefused") is True,
+   "unlocked, but an empty live value is not one token: it stays as it is, and says so")
+ok(rows["LOG_LEVEL"].get("pattern") == "debug|info|warn|error" and "policy" not in rows["LOG_LEVEL"],
+   "an allowlisted key keeps its own rule")
+st, _, b = call("POST", "/kube/patch-key", {**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "false"})
+ok(st == 200 and CM["data"]["DEMO_LOGINS"] == "false", f"patch-key on an unlocked key -> {st}")
+for body, want, label in (
+    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "a b"}, 400, "a value with a space"),
+    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "$(id)"}, 400, "a shell expansion"),
+    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "x" * 65}, 400, "65 characters"),
+    ({**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "123456789012"}, 400, "a bare 12-digit number"),
+    ({**PK, "key": "APP_BASE_URL", "confirm": "APP_BASE_URL", "value": "http://evil"}, 403, "a key whose category is locked"),
+    ({**PK, "key": "LOG_LEVEL", "value": "trace"}, 400, "an allowlisted key's own rule still holds"),
+):
+    st, _, b = untouched(f"patch-key {label}", lambda: call("POST", "/kube/patch-key", body))
+    ok(st == want, f"unlocked: patch-key {label} -> {st} (want {want})")
+# Refused only after READING the live value, so the apiserver is asked - but never written to.
+_before = len(SEEN)
+st, _, b = call("POST", "/kube/patch-key", {**PK, "key": "OTLP_ENDPOINT", "confirm": "OTLP_ENDPOINT", "value": "http://x"})
+ok(st == 403 and not any(x[0] == "PATCH" for x in SEEN[_before:]) and CM["data"]["OTLP_ENDPOINT"] == "",
+   f"unlocked: a live value that is not one token is refused, and nothing was written ({st})")
+_set_unlocked()
+st, _, b = untouched("patch-key after relock", lambda: call(
+    "POST", "/kube/patch-key", {**PK, "key": "DEMO_LOGINS", "confirm": "DEMO_LOGINS", "value": "true"}))
+ok(st == 403, f"relocked: the same change is refused at the next request ({st})")
+_asked.clear()
+call("GET", f"/kube/services?{NS}")
+call("GET", f"/kube/deployments?{NS}")
+ok(_asked == [], "views that change no key never ask the store")
+kube.cmlocks.unlocked = _real_unlocked
+CM["data"]["DEMO_LOGINS"] = "true"
+
 del CM["data"]["JOB_MAX_WORKERS"]
 SEEN.clear()
 st, _, b = call("POST", "/kube/patch-key", {**PK, "key": "JOB_MAX_WORKERS", "confirm": "JOB_MAX_WORKERS", "value": "2"})

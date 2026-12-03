@@ -23,6 +23,18 @@ import type {
 const OUTCOME_KEY = 'bothy-dev-kube-outcome';
 const CATALOG = catalogJson as unknown as KubeCatalog;
 
+/** The categories the dev page plays as unlocked in Settings > Locks (slice 3d),
+ *  and the service's generic rule for them (guard.POLICY_PATTERN). */
+const DEV_UNLOCKED = new Set(['security']);
+const DEV_POLICY = '(?![0-9]{12})[A-Za-z0-9._:/@,+=%-]{1,64}';
+const DEV_POLICY_RE = new RegExp(`^(?:${DEV_POLICY})$`);
+function devPolicyRule(key: string): { pattern: string } | undefined {
+  if (CATALOG.configmapKeys[key]) return undefined;
+  const r = CATALOG.configmapReasons.find(
+    (c) => !c.keys.length || c.keys.some((k) => new RegExp(`^(?:${k})$`).test(key)));
+  return r && DEV_UNLOCKED.has(r.name) ? { pattern: DEV_POLICY } : undefined;
+}
+
 const read = (k: string): string | null => {
   try { return localStorage.getItem(k); } catch { return null; }
 };
@@ -333,9 +345,16 @@ export async function kubeMock(id: KubeActionId, body: Record<string, unknown>):
         // service would not.
         const r = CATALOG.configmapReasons.find(
           (c) => !c.keys.length || c.keys.some((k) => new RegExp(`^(?:${k})$`).test(key)));
+        // DEV_UNLOCKED stands in for Settings > Locks: its keys come back the
+        // way the service sends a key of an unlocked category (kube.h_configmap).
+        if (r && DEV_UNLOCKED.has(r.name) && DEV_POLICY_RE.test(s.config[key])) {
+          return { key, value: s.config[key], editable: true, pattern: DEV_POLICY, policy: r.name, reasonLabel: r.label,
+                   meaning: `${r.label}: unlocked in Settings > Locks. One token, up to 64 characters.` };
+        }
         return {
           key, value: s.config[key], editable: false,
           ...(r ? { reason: r.name, reasonLabel: r.label, reasonWhy: r.meaning } : {}),
+          ...(r && DEV_UNLOCKED.has(r.name) ? { policyRefused: true } : {}),
         };
       });
       return { ...base, configmap: target, resourceVersion: String(s.rv), exists: true, data };
@@ -343,7 +362,8 @@ export async function kubeMock(id: KubeActionId, body: Record<string, unknown>):
     case 'patch-key':
     case 'patch-key-and-restart': {
       const key = String(body.key ?? '');
-      const rule = CATALOG.configmapKeys[key] ?? refuse(400, `key '${key}' is not one bothy-ops may change - it may change ${Object.keys(CATALOG.configmapKeys).join(', ')}`);
+      const unlockedRule = devPolicyRule(key);
+      const rule = CATALOG.configmapKeys[key] ?? unlockedRule ?? refuse(403, `key '${key}' is not one bothy-ops may change - it may change ${Object.keys(CATALOG.configmapKeys).join(', ')}`);
       const value = String(body.value ?? '');
       if (!new RegExp(`^(?:${rule.pattern})$`).test(value)) refuse(400, `value for ${key} must match ${rule.pattern}`);
       confirmed(key);

@@ -308,6 +308,9 @@ up-apps *services: network
     # yours BEFORE compose runs - Docker would create them as root, and the store
     # refuses a key it does not own. bothy-settings-init creates the key once.
     mkdir -p -m 700 "$state/bothy/settings" "${XDG_CONFIG_HOME:-$HOME/.config}/bothy/key"
+    # ...and its socket directory, which compose.cluster.yml mounts read-only into
+    # bothy-ops for the ConfigMap lock policy. Yours and 700, as the store requires.
+    mkdir -p -m 700 "$state/bothy/settings/run"
     files=({{BOTHY}})
     # The Users & roles page: only once `just admin-client` has written a secret.
     if [ -f apps/bothy-ops/secrets/keycloak-admin-client-secret ]; then

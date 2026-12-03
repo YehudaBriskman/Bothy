@@ -264,6 +264,13 @@ export interface ConfigEntry {
    *  its short label, and the one sentence that category states. Resolved by the
    *  SERVICE against the catalog, so nothing here keeps a second list. */
   reason?: string; reasonLabel?: string; reasonWhy?: string;
+  /** Editable ONLY because an admin unlocked this [configmap_reasons] category
+   *  in Settings > Locks: the category's name. `pattern` is then the generic
+   *  one-token rule, not a rule written for this key. */
+  policy?: string;
+  /** The category is unlocked, but the live value is not one token, so the
+   *  service will not let a one-token value replace it. Not editable. */
+  policyRefused?: boolean;
 }
 export interface ConfigMapResult extends KubeBase {
   configmap: string; resourceVersion: string; data: ConfigEntry[];

@@ -290,6 +290,15 @@ IMAGE_RE = re.compile(
 IMAGE_MAX = 255
 CONFIG_VALUE_MAX = 256
 
+# The rule for a key that is editable because an admin unlocked its CATEGORY in
+# Settings > Locks (cmlocks.py), rather than because it is in [configmap_keys].
+# Generic by necessity - nobody has read this key's code - so it is the same
+# narrow shape the compose-value policy uses (updates.POLICY_PATTERN): one token,
+# at most 64 characters, no space, quote, `#`, `$` or newline, and not a bare
+# twelve-digit number. A key's own [configmap_keys] rule always wins over this.
+POLICY_PATTERN = r"(?![0-9]{12})[A-Za-z0-9._:/@,+=%-]{1,64}"
+_POLICY_RE = re.compile(POLICY_PATTERN)
+
 
 class CatalogError(Exception):
     """The catalog is malformed. Raised at startup; the service does not start."""
@@ -366,6 +375,22 @@ class Policy:
     job_templates: tuple[str, ...] = ()
     configmap_keys: dict[str, ConfigKey] = field(default_factory=dict)
     configmap_reasons: tuple[ConfigReason, ...] = ()
+
+    def policy_key(self, key: str, unlocked: frozenset[str] | set[str]) -> ConfigKey | None:
+        """The rule for `key` if it is editable ONLY because its category is
+        unlocked; None for an allowlisted key (its own rule applies) and for a
+        key whose category is locked."""
+        if key in self.configmap_keys or not unlocked:
+            return None
+        reason = self.reason_for(key)
+        if reason is None or reason.name not in unlocked:
+            return None
+        return ConfigKey(key, POLICY_PATTERN, _POLICY_RE,
+                         f"{reason.label}: unlocked in Settings > Locks. One token, up to 64 characters.")
+
+    def rule_for(self, key: str, unlocked: frozenset[str] | set[str] = frozenset()) -> ConfigKey | None:
+        """The rule a new value for `key` is checked against, or None: not editable."""
+        return self.configmap_keys.get(key) or self.policy_key(key, unlocked)
 
     def reason_for(self, key: str) -> ConfigReason | None:
         """The FIRST declared reason whose keys match - declaration order is
@@ -802,7 +827,8 @@ def check_target(action: Action, req: dict, policy: Policy) -> tuple[str, str]:
     return ns, name
 
 
-def check_params(action: Action, req: dict, policy: Policy | None = None) -> dict[str, object]:
+def check_params(action: Action, req: dict, policy: Policy | None = None,
+                 unlocked: frozenset[str] = frozenset()) -> dict[str, object]:
     """Coerced parameters, defaults applied. Unknown keys are refused, not ignored.
 
     `req` is a JSON body (real types) or a query string flattened to one string
@@ -851,14 +877,16 @@ def check_params(action: Action, req: dict, policy: Policy | None = None) -> dic
         elif p.type == "image":
             out[p.name] = valid_image(raw, policy.image_registries, p.name)
         elif p.type == "configmap-key":
-            if not isinstance(raw, str) or raw not in policy.configmap_keys:
+            if not isinstance(raw, str) or policy.rule_for(raw, unlocked) is None:
                 shown = raw[:64] if isinstance(raw, str) else type(raw).__name__
                 raise Refused(f"key {shown!r} is not one bothy-ops may change - it changes "
-                              + ", ".join(policy.configmap_keys) + " only", status=403)
+                              + ", ".join(policy.configmap_keys)
+                              + " and the keys of a category unlocked in Settings > Locks only", status=403)
             out[p.name] = raw
         elif p.type == "configmap-value":
             key = next(out[q.name] for q in action.params.values() if q.type == "configmap-key")
-            rule = policy.configmap_keys[key]  # type: ignore[index]
+            rule = policy.rule_for(key, unlocked)  # type: ignore[arg-type]
+            assert rule is not None  # the configmap-key branch above refused otherwise
             if not isinstance(raw, str) or len(raw) > CONFIG_VALUE_MAX or not rule.pattern.fullmatch(raw):
                 raise Refused(f"{key} must match {rule.source}", status=400)
             out[p.name] = raw
@@ -918,13 +946,13 @@ def check_confirm(action: Action, req: dict, target: str, params: dict[str, obje
 
 
 def check_request(catalog: dict[str, Action], aid: str, method: str,
-                  req: dict) -> tuple[Action, str, str, dict[str, object]]:
+                  req: dict, unlocked: frozenset[str] = frozenset()) -> tuple[Action, str, str, dict[str, object]]:
     """Everything, in order. Returns (action, namespace, target, params)."""
     policy = getattr(catalog, "policy", None) or Policy()
     action = check_action(catalog, aid)
     if method != action.method:
         raise Refused(f"{aid[:64]} is {action.method}, not {method}", status=405)
     ns, target = check_target(action, req, policy)
-    params = check_params(action, req, policy)
+    params = check_params(action, req, policy, unlocked)
     check_confirm(action, req, target, params)
     return action, ns, target, params
