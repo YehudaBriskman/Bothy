@@ -130,7 +130,7 @@ spool = [v for v in longv if v.get("target") == "/spool"]
 ok(len(spool) == 1 and spool[0].get("read_only") is False and spool[0].get("bind", {}).get("create_host_path") is False
    and spool[0]["source"] == "${STATE_ROOT:-${HOME}/.local/state}/bothy/updates/spool",
    "the spool is read-write, never auto-created, inside the updates state dir")
-ok(len(rw) == 2 and "./audit:/audit:rw" in rw and spool[0] in rw,
+ok(len(rw) == 2 and "${BOTHY_OPS_AUDIT:-./audit}:/audit:rw" in rw and spool[0] in rw,
    f"the ONLY read-write mounts are the audit dir and the spool: {rw}")
 envs = svc.get("environment", {})
 ok(envs.get("UPDATES_SPOOL") == "/spool" and envs.get("UPDATES_DIR") == "/updates",

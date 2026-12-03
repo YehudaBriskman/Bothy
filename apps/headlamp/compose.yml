@@ -88,7 +88,7 @@ services:
     cap_drop: [ALL]
     volumes:
       - type: bind
-        source: ./secrets
+        source: ${BOTHY_HEADLAMP_SECRETS:-./secrets}
         target: /secrets
         read_only: true
         bind:

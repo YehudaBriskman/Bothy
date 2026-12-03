@@ -27,8 +27,10 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The live-state paths (scripts/lib/paths.tsv) and the merged environment.
+. "$root/scripts/lib/env.sh"
 ctx="${KUBE_CONTEXT:-thales-scc}"
-dir="$root/monitoring/kube-auth"
+dir="$BOTHY_MONITORING_SECRETS/kube-auth"
 out="$dir/token"
 
 token=""

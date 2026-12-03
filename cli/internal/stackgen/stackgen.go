@@ -602,6 +602,11 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				if !ok {
 					return nil, fmt.Errorf("service %s: only short-form volumes are supported", s)
 				}
+				// A checkout live-state path is written ${BOTHY_X:-./rel} (scripts/lib/
+				// paths.tsv, #531). The installed layout is the installer's to decide,
+				// so its default is taken as the source and the variable dropped:
+				// the generated stack is what it was before the variable existed.
+				vs = stripLiveVar(vs)
 				parts := strings.SplitN(vs, ":", 3)
 				if len(parts) < 2 {
 					return nil, fmt.Errorf("service %s: volume %q has no target", s, vs)
@@ -951,4 +956,15 @@ func netNames(v any) []string {
 		sort.Strings(out)
 	}
 	return out
+}
+
+// liveVarRe matches a leading ${BOTHY_NAME:-default} mount source.
+var liveVarRe = regexp.MustCompile(`^\$\{BOTHY_[A-Z0-9_]+:-([^}$]*)\}`)
+
+// stripLiveVar replaces a leading ${BOTHY_X:-default} with its default.
+func stripLiveVar(vs string) string {
+	if m := liveVarRe.FindStringSubmatchIndex(vs); m != nil {
+		return vs[m[2]:m[3]] + vs[m[1]:]
+	}
+	return vs
 }

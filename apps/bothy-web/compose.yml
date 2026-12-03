@@ -32,7 +32,7 @@ services:
       # rather than baked into the image because it changes every minute and the
       # image does not. Read-only: the portal renders it, never writes it, and an
       # absent file simply means no declared projects.
-      - ./data:/usr/share/nginx/html/data:ro
+      - ${BOTHY_WEB_DATA:-./data}:/usr/share/nginx/html/data:ro
     labels:
       - traefik.enable=true
       - traefik.http.services.bothy-web.loadbalancer.server.port=8080

@@ -88,7 +88,8 @@ svc = yaml.safe_load(read("apps/bothy-ops/compose.yml"))["services"]["bothy-ops"
 vols = svc["volumes"]
 short = [v for v in vols if isinstance(v, str)]
 longv = [v for v in vols if isinstance(v, dict)]
-ok("../bothy-files/audit:/audit-files:ro" in short, "bothy-files' audit dir is mounted read-only")
+ok("${BOTHY_FILES_AUDIT:-../bothy-files/audit}:/audit-files:ro" in short,
+   "bothy-files' audit dir (BOTHY_FILES_AUDIT, scripts/lib/paths.tsv) is mounted read-only")
 inv = [v for v in longv if v.get("target") == "/inventory"]
 ok(len(inv) == 1 and inv[0].get("read_only") is True and inv[0].get("bind", {}).get("create_host_path") is False
    and inv[0]["source"].endswith("/bothy/inventory"), "the inventory is read-only and never auto-created")
@@ -107,7 +108,8 @@ ok(str(osvc["environment"].get("KEYCLOAK_URL", "")).startswith("http://${BOX_IP"
    "Keycloak is reached at the single spelling http://BOX_IP:8090")
 sec = osvc["volumes"]
 ok(len(sec) == 1 and sec[0].get("target") == "/secrets" and sec[0].get("read_only") is True
-   and sec[0].get("source") == "../bothy-ops/secrets" and sec[0].get("bind", {}).get("create_host_path") is False,
+   and sec[0].get("source") == "${BOTHY_OPS_SECRETS:-../bothy-ops/secrets}"
+   and sec[0].get("bind", {}).get("create_host_path") is False,
    "the secret mount is read-only, never created, and the same one compose.cluster.yml uses")
 
 print()
@@ -122,7 +124,7 @@ print()
 print("── JUST and host units ──────────────────────────────────────────")
 just = read("justfile")
 upapps = just.split("\nup-apps", 1)[1].split("\n\n", 1)[0]
-ok("apps/bothy-ops/secrets/keycloak-admin-client-secret" in upapps and "compose.admin.yml" in upapps,
+ok("$BOTHY_OPS_SECRETS/keycloak-admin-client-secret" in upapps and "compose.admin.yml" in upapps,
    "up-apps adds compose.admin.yml only when the client secret exists")
 ok("bothy/inventory" in upapps and "inventory.py" in upapps, "up-apps creates the inventory dir and refreshes it")
 ok(re.search(r"^admin-client \*args:", just, re.M) and re.search(r"^admin-inventory:", just, re.M),

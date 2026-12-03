@@ -95,6 +95,10 @@ jobs:
         if: always()
         run: ./scripts/checks/portability.sh
 
+      - name: Every live-state path is one variable (#531)
+        if: always()
+        run: ./scripts/checks/live-paths.sh
+
       - name: Portal - truth tables, themes, wikilinks, stray colour
         if: always()
         run: bash apps/bothy-web/checks/run.sh --offline

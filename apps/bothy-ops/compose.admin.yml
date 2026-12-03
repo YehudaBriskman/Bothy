@@ -28,7 +28,7 @@ services:
       KEYCLOAK_SECRET_FILE: /secrets/keycloak-admin-client-secret
     volumes:
       - type: bind
-        source: ../bothy-ops/secrets
+        source: ${BOTHY_OPS_SECRETS:-../bothy-ops/secrets}
         target: /secrets
         read_only: true
         bind:

@@ -28,11 +28,14 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The live-state paths (scripts/lib/paths.tsv) and the merged environment.
+. "$root/scripts/lib/env.sh"
 node="${OCI_NODE:?set OCI_NODE in .env to the OCI node tailnet IP (just loads .env)}"
 ssh_target="${OCI_SSH:-ubuntu@$node}"
-out="$root/monitoring/oci-auth.env"
+out="$BOTHY_MONITORING_SECRETS/oci-auth.env"
 
-tmp="$(mktemp "$root/monitoring/.oci-auth.XXXXXX")"
+mkdir -p "$BOTHY_MONITORING_SECRETS"
+tmp="$(mktemp "$BOTHY_MONITORING_SECRETS/.oci-auth.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
 chmod 600 "$tmp"
 
