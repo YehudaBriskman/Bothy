@@ -82,6 +82,31 @@ func uninstall(ctx context.Context, h Host, o UninstallOptions, out io.Writer) e
 		}
 		return nil
 	}})
+	// A kept network (a mode's keep_name, e.g. devnet) is external to the
+	// project, so `compose down` leaves it. It is removed only when this install
+	// created it (the receipt says so) and no container is attached any more: on
+	// a box that adopted it, other projects use it.
+	for _, n := range st.Meta.KeptNetworks {
+		n := n
+		if !contains(rec.Created, createdNetwork(n)) {
+			p("  (keeping the network %s: this install adopted it, it did not create it)", n)
+			continue
+		}
+		steps = append(steps, step{"docker network rm " + n + " if no container uses it any more (this install created it)", func() error {
+			b, err := h.Run(ctx, "docker", "network", "inspect", "--format", "{{len .Containers}}", n)
+			if err != nil {
+				return nil // already gone
+			}
+			if strings.TrimSpace(string(b)) != "0" {
+				p("   kept the network %s: %s container(s) of other projects still use it", n, strings.TrimSpace(string(b)))
+				return nil
+			}
+			if out, err := h.Run(ctx, "docker", "network", "rm", n); err != nil {
+				return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+			}
+			return nil
+		}})
+	}
 	gen := append([]string{"compose.yml", ".env"}, st.Meta.Files...)
 	steps = append(steps, step{fmt.Sprintf("delete the generated files %s in %s", strings.Join(gen, ", "), stackDir), func() error {
 		for _, n := range gen {
@@ -111,6 +136,30 @@ func uninstall(ctx context.Context, h Host, o UninstallOptions, out io.Writer) e
 			_ = os.Remove(rec.ConfigDir) // only if now empty
 			return nil
 		}})
+		// Named volumes: only the ones this install named itself (bothy-<name>).
+		// An adopted volume (external_name: the dev stack's, say) may hold data
+		// that predates this install, so purge never deletes it; it says so.
+		var mine, adopted []string
+		for _, v := range st.Meta.Volumes {
+			if v.Adopted {
+				adopted = append(adopted, v.Name)
+			} else {
+				mine = append(mine, v.Name)
+			}
+		}
+		if len(mine) > 0 {
+			steps = append(steps, step{"PURGE: docker volume rm " + strings.Join(mine, " ") + " (the volumes this install named)", func() error {
+				for _, v := range mine {
+					if out, err := h.Run(ctx, "docker", "volume", "rm", v); err != nil && !strings.Contains(string(out), "no such volume") {
+						return fmt.Errorf("docker volume rm %s: %v: %s", v, err, strings.TrimSpace(string(out)))
+					}
+				}
+				return nil
+			}})
+		}
+		if len(adopted) > 0 {
+			steps = append(steps, step{"PURGE keeps the adopted volume(s) " + strings.Join(adopted, ", ") + ": they may hold data from before this install (`docker volume rm` them yourself if not)", func() error { return nil }})
+		}
 		steps = append(steps, step{"PURGE: docker image rm for the pulled images", func() error {
 			refs := map[string]bool{}
 			for _, ref := range rec.Images {

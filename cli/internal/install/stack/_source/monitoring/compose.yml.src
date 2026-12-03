@@ -56,6 +56,59 @@ services:
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
+  grafana:
+    container_name: grafana
+    depends_on:
+      loki:
+        condition: service_started
+      victoriametrics:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    env_file:
+      - path: ${BOTHY_MONITORING_SECRETS:-.}/oci-auth.env
+        required: false
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-${GRAFANA_ADMIN_EMAIL:-admin@localhost}}
+      DEV_LOGIN_PASSWORD: ${DEV_LOGIN_PASSWORD:?set DEV_LOGIN_PASSWORD in .env}
+      DEV_LOGIN_USER: ${DEV_LOGIN_USER:?set DEV_LOGIN_USER in .env}
+      GF_SECURITY_ADMIN_EMAIL: ${GRAFANA_ADMIN_EMAIL:-admin@localhost}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SMTP_ENABLED: ${GF_SMTP_ENABLED:-false}
+      GF_SMTP_FROM_ADDRESS: ${GF_SMTP_FROM_ADDRESS:-}
+      GF_SMTP_FROM_NAME: ${GF_SMTP_FROM_NAME:-Grafana}
+      GF_SMTP_HOST: ${GF_SMTP_HOST:-}
+      GF_SMTP_PASSWORD: ${GF_SMTP_PASSWORD:-}
+      GF_SMTP_STARTTLS_POLICY: ${GF_SMTP_STARTTLS_POLICY:-OpportunisticStartTLS}
+      GF_SMTP_USER: ${GF_SMTP_USER:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/box-health.json
+    healthcheck:
+      interval: 30s
+      retries: 3
+      start_period: 30s
+      test:
+        - CMD
+        - wget
+        - -qO
+        - /dev/null
+        - -T
+        - "3"
+        - http://127.0.0.1:3000/api/health
+      timeout: 5s
+    image: grafana
+    networks:
+      - devnet
+    ports:
+      - 3000:3000
+    restart: unless-stopped
+    volumes:
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
   loki:
     command: -config.file=/etc/loki/local-config.yaml
     container_name: loki

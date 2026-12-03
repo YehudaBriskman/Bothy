@@ -54,7 +54,7 @@ func TestInstallOptionsImportEnv(t *testing.T) {
 // its title, never a literal "the only mode in this build".
 func TestInstallModesComeFromTheCatalogue(t *testing.T) {
 	io := IO{Getenv: func(k string) string { return map[string]string{"HOME": "/home/u"}[k] }, Version: "2026.11.0"}
-	for _, m := range []string{"", "mini", "standard"} {
+	for _, m := range []string{"", "mini", "standard", "full", "custom"} {
 		o, err := installOptions(map[string]string{"mode": m}, io)
 		want := m
 		if m == "" {
@@ -64,15 +64,16 @@ func TestInstallModesComeFromTheCatalogue(t *testing.T) {
 			t.Errorf("--mode %q: %+v %v", m, o.Mode, err)
 		}
 	}
-	if _, err := installOptions(map[string]string{"mode": "huge"}, io); err == nil || !strings.Contains(err.Error(), "have: mini, standard") {
+	if _, err := installOptions(map[string]string{"mode": "huge"}, io); err == nil || !strings.Contains(err.Error(), "have: custom, full, mini, standard") {
 		t.Errorf("--mode huge: %v", err)
 	}
-	for _, want := range []string{"mini      Bivvy - ", "standard  Bothy - ", "metrics", "--mode MODE"} {
+	for _, want := range []string{"mini      Bivvy - ", "standard  Bothy - ", "full      Basecamp - ", "custom    Cairn - ", "metrics", "--mode MODE",
+		"--modules", "--box-ip", "--login-email", "--kube-context"} {
 		if !strings.Contains(installHelp, want) {
 			t.Errorf("help lacks %q:\n%s", want, installHelp)
 		}
 	}
-	if strings.Contains(installHelp, "only mode") || strings.Contains(installHelp, "{{MODES}}") {
+	if strings.Contains(installHelp, "only mode") || strings.Contains(installHelp, "{{MODES}}") || strings.Contains(installHelp, "{{INPUTS}}") {
 		t.Errorf("help still hard-wires the mode list")
 	}
 }

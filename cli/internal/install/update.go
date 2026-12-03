@@ -60,6 +60,9 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 	if err := checkExposure(st, o.Bind, o.ExposeUnauthenticated); err != nil {
 		return err
 	}
+	if o.Inputs, err = resolveInputs(o, st, rec); err != nil {
+		return err
+	}
 	p("bothy update: %s %s -> release for binary %s (Compose runtime)", rec.Mode, rec.Version, o.BinaryVersion)
 
 	mb, err := Fetch(o.ManifestSrc)
@@ -304,6 +307,16 @@ func rollback(ctx context.Context, h Host, o Options, st *Stack, rec *Receipt, p
 		return fmt.Errorf("the previous release does not verify: %w", err)
 	}
 	restored := *rec
+	// A network the failed run created stays this install's: the receipt being
+	// restored predates it, but uninstall must still know it may remove it.
+	if cur, _ := readReceipt(o.receiptPath()); cur != nil {
+		restored.Created = append([]string{}, rec.Created...)
+		for _, c := range cur.Created {
+			if strings.HasPrefix(c, createdNetwork("")) && !contains(restored.Created, c) {
+				restored.Created = append(restored.Created, c)
+			}
+		}
+	}
 	restored.Status = "complete"
 	restored.LastError = ""
 	restored.LastUpdateError = cause.Error()

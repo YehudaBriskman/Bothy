@@ -62,6 +62,27 @@
 #                       print every row with its reason. The Docker socket reaches a
 #                       container only through a row like this (a socket proxy, or
 #                       cadvisor/Alloy, decision 2 of #530)
+#   gate                {when: [module or capability], middlewares: [...]}: when the
+#                       set satisfies `when` (a login is installed), every router of
+#                       the module's services gets these middlewares appended. A
+#                       module whose every router is behind a forwardAuth gate is
+#                       NOT unauthenticated_read in that set (stack.json says
+#                       login_gated), so the bind guard does not count it; its
+#                       health.http rows then prove the gate (401 without a login)
+#   edge_files `when`   an edge_files row may say when: [...]: the file joins the edge
+#                       only when the set satisfies it (routes that use a login's gates)
+#   inputs              [{name, flag, kind, required, description}]: a box-specific
+#                       value with NO default (#323), e.g. the address browsers use.
+#                       kind: address | email | kube-context. `bothy install --<flag> V`
+#                       (or NAME in an --import-env file) sets it; it goes to the
+#                       stack's .env and the receipt (not secret). A required one
+#                       that is missing stops the install before anything changes.
+#                       kube-context: the installer writes that context alone to
+#                       <config dir>/kube/kubeconfig (0600); without one, an empty
+#                       kubeconfig (no clusters)
+#   (jobs)              a service with `restart: "no"` in its compose file is a JOB:
+#                       it runs to completion (a database role, a realm seed) and
+#                       counts as healthy when it exited 0
 #   secrets             [{name, kind}] the module's services read from the stack's .env.
 #                       kind: password (24 x [A-Za-z0-9]) | hex32 (64 hex) | cookie
 #                       (url-safe base64 of 32 bytes). `bothy install` generates each
@@ -77,7 +98,10 @@
 #
 # A mode may also say `networks: {devnet: {keep_name: true}}`: a kept network
 # keeps the repo's name instead of becoming `bothy-<name>` (adopting the dev
-# box's network).
+# box's network). A kept network is `external` in the generated compose: the
+# installer creates it when it is missing (and records that it did), and
+# uninstall removes it only if it created it and no other container uses it, so
+# `compose down` never tears down a network the rest of the machine shares.
 #
 # The generator is deliberately strict. It refuses (loudly, at generate time) a
 # selected service that bind-mounts anything not declared below, because the repo
@@ -105,9 +129,10 @@ modes:
     # socket is never allowed here (a lint refuses it anywhere in the generated
     # stack unless a module's host_access row declares it). The one entry: the
     # settings store reads the master key `bothy install` generated in the config
-    # dir (secrets/master.key, 0600 in a 0700 dir). Every mode lists it, because
-    # every module can join every mode.
-    allow_binds: ["${BOTHY_CONFIG_DIR}/secrets"]
+    # dir (secrets/master.key, 0600 in a 0700 dir); the k8s UI reads the
+    # kubeconfig the installer wrote for --kube-context (kube/, 0700). Every mode
+    # lists both, because every module can join every mode.
+    allow_binds: ["${BOTHY_CONFIG_DIR}/secrets", "${BOTHY_CONFIG_DIR}/kube"]
     # Bytes check after `up`: the installer fetches version_path through the edge;
     # it must report the release commit under version_key. (Each module's own rows
     # are under its `health`.)
@@ -130,7 +155,48 @@ modes:
     publish:
       - {service: traefik, container: 80, env: BOTHY_HTTP_PORT, default: 80}
     edge: {service: traefik, dir: traefik/dynamic, file: routes.yml}
-    allow_binds: ["${BOTHY_CONFIG_DIR}/secrets"]
+    allow_binds: ["${BOTHY_CONFIG_DIR}/secrets", "${BOTHY_CONFIG_DIR}/kube"]
+    verify:
+      version_path: /version.json
+      version_key: revision
+
+  # "Basecamp": standard + the login (Keycloak behind oauth2-proxy), Postgres,
+  # Grafana and the Kubernetes UI (docs/plans/thin-bothy/modes-and-modules.md
+  # s2). With a login in the set, the routes standard had to leave out (ops,
+  # settings, updates) are offered behind its role gates, and metrics, logs and
+  # the notes reader move behind `sso-viewer` (their `gate` rows), so a full box
+  # may be bound beyond loopback without --expose-unauthenticated.
+  # NOT here: `traces` (no Tempo is built), `alerts` (#556), and the `cluster`
+  # tier (the repo's compose.cluster.yml overlays: an owner decision, see #535).
+  full:
+    title: Basecamp
+    project: bothy
+    # The default set's limits add up to 5568 MiB, above the 5 GB hard budget of
+    # footprint-and-budgets.md s3 (an open question on #535); the reserve keeps
+    # the gate at limits + 512.
+    reserve_mib: 512
+    publish:
+      - {service: traefik, container: 80, env: BOTHY_HTTP_PORT, default: 80}
+    edge: {service: traefik, dir: traefik/dynamic, file: routes.yml}
+    allow_binds: ["${BOTHY_CONFIG_DIR}/secrets", "${BOTHY_CONFIG_DIR}/kube"]
+    # This box's own network keeps its name, so a dev box that becomes `full`
+    # adopts devnet (decision 5 of #530) instead of growing a second one.
+    networks: {devnet: {keep_name: true}}
+    verify:
+      version_path: /version.json
+      version_key: revision
+
+  # "Cairn": any closed set. Its default is the core modules alone; the person
+  # names the rest: `bothy install --mode custom --modules metrics,logs` (what
+  # the modules require is added, shown, and confirmed first).
+  custom:
+    title: Cairn
+    project: bothy
+    reserve_mib: 1024
+    publish:
+      - {service: traefik, container: 80, env: BOTHY_HTTP_PORT, default: 80}
+    edge: {service: traefik, dir: traefik/dynamic, file: routes.yml}
+    allow_binds: ["${BOTHY_CONFIG_DIR}/secrets", "${BOTHY_CONFIG_DIR}/kube"]
     verify:
       version_path: /version.json
       version_key: revision
@@ -143,7 +209,7 @@ modules:
     services: [traefik]
     memory_mib: 128
     provides: [edge]
-    modes: [mini, standard]
+    modes: [mini, standard, full]
     # The repo's edge is written for the dev box: a docker provider with the
     # socket mounted, a sandbox origin on :8100, a Prometheus on devnet. An
     # installed box gets the FILE provider only (decision Q1): no socket in
@@ -166,7 +232,7 @@ modules:
     memory_mib: 64
     requires: [edge]
     provides: [portal]
-    modes: [mini, standard]
+    modes: [mini, standard, full]
     health:
       bytes:
         - {path: /, service: bothy-web, file: /usr/share/nginx/html/index.html}
@@ -186,9 +252,11 @@ modules:
     memory_mib: 256
     requires: [edge]
     provides: [notes]
-    modes: [mini, standard]
+    modes: [mini, standard, full]
     files:
       - {from: stack/installed/bothy-files.policy.toml, to: bothy-files/policy/policy.toml}
+    # with a login installed, reading the notes needs the viewer role (as on the dev box)
+    gate: {when: [login], middlewares: [sso-viewer, sso-errors]}
     overrides:
       bothy-files:
         # the dev box's four roots, audit dir and two undo nets, by container path
@@ -269,8 +337,9 @@ modules:
     services: [victoriametrics, cadvisor]
     memory_mib: 640          # victoriametrics 512 + cadvisor 128 (compose limits)
     requires: [edge, node-metrics]
-    modes: [standard]
+    modes: [standard, full]
     unauthenticated_read: true
+    gate: {when: [login], middlewares: [sso-viewer, sso-errors]}
     files:
       - {from: stack/installed/victoriametrics/prometheus.yml, to: victoriametrics/config/prometheus.yml}
     volumes:
@@ -292,7 +361,9 @@ modules:
         # it has no login of its own; the image's own entrypoint runs these flags.
         drop_keys: [entrypoint]
         command_remove: ["exec /victoria-metrics-prod"]
-        command_add: [-storageDataPath=/victoria-metrics-data, -retentionPeriod=15d, -promscrape.config=/etc/prometheus/prometheus.yml]
+        # configCheckInterval: re-read the config (and scrape.d/, which other
+        # modules write into) every minute, so a module change needs no restart
+        command_add: [-storageDataPath=/victoria-metrics-data, -retentionPeriod=15d, -promscrape.config=/etc/prometheus/prometheus.yml, -promscrape.configCheckInterval=1m]
         volumes_remove: [/etc/prometheus/prometheus.yml, /etc/prometheus/prom-username.txt, /etc/prometheus/prom-password.txt]
         volumes_add: [./config:/etc/prometheus:ro]     # a directory: an update never strands the old inode
         # The repo's edge/dynamic/bothy-prom.yml, minus the injected credential:
@@ -324,8 +395,9 @@ modules:
     services: [loki, alloy]
     memory_mib: 640          # loki 384 + alloy 256 (compose limits)
     requires: [edge]
-    modes: [standard]
+    modes: [standard, full]
     unauthenticated_read: true
+    gate: {when: [login], middlewares: [sso-viewer, sso-errors]}
     files:
       - {from: monitoring/loki-config.yml, to: loki/config/local-config.yaml}
       - {from: stack/installed/alloy/config.alloy, to: alloy/alloy/config.alloy}
@@ -390,17 +462,22 @@ modules:
         # edge must not even share a network with it.
         networks_remove: [socketnet]
 
-  # Container actions. NO edge route on an installed box yet: every bothy-ops
-  # route is gated by a login (sso-viewer / sso-operator on the dev box), and
-  # standard has no login module, so nothing is offered unauthenticated. The
-  # service, its proxies and its state are in place for the day one exists.
+  # Container actions. Every bothy-ops route is gated by a login (sso-viewer /
+  # sso-operator on the dev box), so a set with no login module (standard) gets
+  # NO route: nothing is offered unauthenticated. With `login` in the set (full)
+  # the repo's own route files join the edge as they are, gates and all.
+  # (bothy-admin.yml is not shipped: it needs the Keycloak admin client of
+  # apps/bothy-ops/compose.admin.yml.)
   ops:
-    description: Container actions (start, stop, restart) and the updater's web half, through the socket proxies. Not routed until this box has a login.
+    description: Container actions (start, stop, restart) and the updater's web half, through the socket proxies. Routed only behind the login (sso-operator / sso-viewer) when one is installed.
     compose: apps/bothy-ops/compose.yml
     services: [bothy-ops]
     memory_mib: 96
     requires: [socket-proxy]
-    modes: [standard]
+    modes: [standard, full]
+    edge_files:
+      - {from: edge/dynamic/bothy-ops.yml, when: [login]}
+      - {from: edge/dynamic/bothy-updates.yml, when: [login]}
     backup:
       dirs: [bothy-ops/audit]
     overrides:
@@ -420,13 +497,15 @@ modules:
         # The proxies by compose service name (container_name is not kept).
         env_set: [DOCKER_READ=http://socket-read:2375, DOCKER_WRITE=http://socket-write:2375]
 
-  # The settings and secrets store. Like ops, NOT routed until there is a login.
+  # The settings and secrets store. Like ops, routed only behind a login.
   settings:
-    description: The settings and secrets store (SQLite, encrypted with the master key bothy install generated). Not routed until this box has a login.
+    description: The settings and secrets store (SQLite, encrypted with the master key bothy install generated). Routed only behind the login (sso-viewer / sso-operator / sso-admin) when one is installed.
     compose: apps/bothy-settings/compose.yml
     services: [bothy-settings]
     memory_mib: 96
-    modes: [standard]
+    modes: [standard, full]
+    edge_files:
+      - {from: edge/dynamic/bothy-settings.yml, when: [login]}
     backup:
       dirs: [bothy-settings/state]
     overrides:
@@ -452,3 +531,170 @@ modules:
           timeout: 3s
           retries: 3
           start_period: 5s
+
+  # ── full ("Basecamp") ───────────────────────────────────────────────────────
+  # Again the repo's own services, unchanged in their compose files. Secret
+  # names are the dev box's .env names (scripts/bootstrap.sh), so `bothy install
+  # --import-env <checkout>/.env` maps them one to one; so are the input names.
+
+  # The box's database: Postgres 17 and its exporter (scraped by the metrics
+  # module through scrape.d/, when both are installed). No published port: only
+  # services of the stack reach it, by name, on devnet.
+  postgres:
+    description: Postgres 17 for the stack's own services (Keycloak's database), with its Prometheus exporter. No published port.
+    compose: data/postgres/compose.yml
+    services: [postgres, postgres-exporter]
+    memory_mib: 1152         # postgres 1024 + postgres-exporter 128 (compose limits)
+    modes: [full]
+    secrets:
+      - {name: POSTGRES_PASSWORD, kind: password}
+    volumes:
+      postgres_data: {external_name: postgres_postgres_data}
+    files:
+      - {from: stack/installed/victoriametrics/scrape.d/postgres.yml, to: victoriametrics/config/scrape.d/postgres.yml}
+    backup:
+      volumes: [postgres_data]
+
+  # The login: Keycloak (users, roles, the sign-in page) behind oauth2-proxy,
+  # which Traefik's forwardAuth gates ask. The realm is the repo's, with the
+  # Headlamp client enabled (its secret is shared with k8s-ui). Two jobs prepare
+  # it: keycloak-db-init (Keycloak's role and database in Postgres) and
+  # keycloak-init (the first login, its roles).
+  #
+  # oauth2-proxy finds Keycloak in two ways: the BROWSER is sent to the public
+  # issuer (http://BOX_IP:8090, which is also the `iss` of every token), and the
+  # proxy itself redeems codes and reads keys over the stack network
+  # (keycloak:8080), with discovery skipped. So the box works on any bind,
+  # including loopback, where a container cannot reach BOX_IP.
+  sso:
+    description: The login - Keycloak (users, roles, sign-in on port 8090) behind oauth2-proxy; the edge's role gates (sso-viewer, sso-editor, sso-operator, sso-admin) ask it.
+    compose: auth/compose.yml
+    services: [keycloak-db-init, keycloak, keycloak-init, oauth2-proxy]
+    memory_mib: 1536         # keycloak-db-init 128 + keycloak 1024 + keycloak-init 256 + oauth2-proxy 128
+    requires: [edge, postgres]
+    provides: [login]
+    modes: [full]
+    publish:
+      - {service: keycloak, container: 8080, env: BOTHY_KEYCLOAK_PORT, default: 8090}
+    inputs:
+      - name: BOX_IP
+        flag: box-ip
+        kind: address
+        required: true
+        description: the address browsers use to reach this box (an IP or a host name). Keycloak's issuer and every sign-in redirect are built from it.
+      - name: DEV_LOGIN_USER
+        flag: login-email
+        kind: email
+        required: true
+        description: the e-mail address of the first login. Keycloak signs in by e-mail; this person gets the viewer, editor, operator and admin roles. Its password is the generated DEV_LOGIN_PASSWORD secret.
+    secrets:
+      - {name: POSTGRES_PASSWORD, kind: password}
+      - {name: KEYCLOAK_DB_PASSWORD, kind: password}
+      - {name: DEV_LOGIN_PASSWORD, kind: password}
+      - {name: KEYCLOAK_OAUTH2_CLIENT_SECRET, kind: hex32}
+      - {name: OAUTH2_COOKIE_SECRET, kind: cookie}
+      - {name: HEADLAMP_OAUTH2_CLIENT_SECRET, kind: hex32}
+    files:
+      - {from: stack/installed/keycloak/realm-devbox.json, to: keycloak/import/realm-devbox.json}
+    edge_files:
+      - {from: stack/installed/traefik/auth.yml}
+      - {from: edge/dynamic/bothy-gates.yml}
+    health:
+      http:
+        - {path: /oauth2/sign_in, contains: Keycloak}
+    overrides:
+      keycloak:
+        # one FILE bind in the repo; a directory here (an update never strands
+        # the old inode, and the generator binds directories)
+        volumes_remove: [/opt/keycloak/data/import/realm-devbox.json]
+        volumes_add: [./import:/opt/keycloak/data/import:ro]
+        env_set:
+          # requests from oauth2-proxy arrive as keycloak:8080; the frontend URL stays BOX_IP:8090
+          - KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true
+          # the portal may be on any --port, not only 80
+          - "DEVBOX_OAUTH2_REDIRECT_URI=http://${BOX_IP:?set it with bothy install --box-ip}:${BOTHY_HTTP_PORT:-80}/oauth2/callback"
+          - "DEVBOX_HEADLAMP_CLIENT_SECRET=${HEADLAMP_OAUTH2_CLIENT_SECRET:?run bothy install}"
+      oauth2-proxy:
+        command_remove: ["--oidc-issuer-url=", "--redirect-url=", "--trusted-proxy-ip="]
+        command_add:
+          - "--oidc-issuer-url=http://${BOX_IP:?set it with bothy install --box-ip}:8090/realms/devbox"
+          - --skip-oidc-discovery=true
+          - "--login-url=http://${BOX_IP:?set it with bothy install --box-ip}:8090/realms/devbox/protocol/openid-connect/auth"
+          - --redeem-url=http://keycloak:8080/realms/devbox/protocol/openid-connect/token
+          - --oidc-jwks-url=http://keycloak:8080/realms/devbox/protocol/openid-connect/certs
+          - "--redirect-url=http://${BOX_IP:?set it with bothy install --box-ip}:${BOTHY_HTTP_PORT:-80}/oauth2/callback"
+          # the edge's address on whatever subnet Docker gave the stack network
+          - --trusted-proxy-ip=172.16.0.0/12
+          - --trusted-proxy-ip=192.168.0.0/16
+          - --trusted-proxy-ip=10.0.0.0/8
+
+  # Grafana with the shipped dashboards, on its own port and its own login
+  # (admin / GRAFANA_PASSWORD), reading VictoriaMetrics and Loki by name.
+  dashboards:
+    description: Grafana on port 3000 (its own login) with the box's dashboards, reading the metrics and logs modules.
+    compose: monitoring/compose.yml
+    services: [grafana]
+    memory_mib: 512
+    requires: [metrics, logs]
+    modes: [full]
+    publish:
+      - {service: grafana, container: 3000, env: BOTHY_GRAFANA_PORT, default: 3000}
+    secrets:
+      - {name: GRAFANA_PASSWORD, kind: password}
+    volumes:
+      grafana_data: {external_name: monitoring_grafana_data}
+    files:
+      - {from: stack/installed/grafana/datasources.yml, to: grafana/provisioning/datasources/datasources.yml}
+      - {from: monitoring/provisioning/dashboards/provider.yml, to: grafana/provisioning/dashboards/provider.yml}
+      - {from: monitoring/dashboards, to: grafana/dashboards}
+    backup:
+      volumes: [grafana_data]
+    overrides:
+      grafana:
+        # the maintainer's remote-cluster credentials (OCI): no other box has them
+        drop_keys: [env_file]
+        # only the dev box's data source file reads them (VictoriaMetrics' login)
+        env_remove: [DEV_LOGIN_USER, DEV_LOGIN_PASSWORD]
+
+  # Headlamp, the read-only cluster browser, behind its own oauth2-proxy on port
+  # 8110 (viewer role). Its kubeconfig is the one context the person named with
+  # --kube-context (no default: #323), written by the installer; without one it
+  # starts with no cluster. Reaching a cluster that lives on a private Docker
+  # network (minikube's) is the `cluster` question on #535.
+  k8s-ui:
+    description: Headlamp, a read-only Kubernetes browser on port 8110 behind the login (viewer role), for the context named with --kube-context.
+    compose: apps/headlamp/compose.yml
+    services: [headlamp, oauth2-proxy-headlamp]
+    memory_mib: 320          # headlamp 256 + oauth2-proxy-headlamp 64
+    requires: [login]
+    modes: [full]
+    publish:
+      - {service: oauth2-proxy-headlamp, container: 4180, env: BOTHY_HEADLAMP_PORT, default: 8110}
+    inputs:
+      - name: BOX_IP
+        flag: box-ip
+        kind: address
+        required: true
+        description: the address browsers use to reach this box (an IP or a host name). Keycloak's issuer and every sign-in redirect are built from it.
+      - name: KUBE_CONTEXT
+        flag: kube-context
+        kind: kube-context
+        description: the kubeconfig context Headlamp shows (written alone to <config dir>/kube/kubeconfig). Without it Headlamp has no cluster.
+    secrets:
+      - {name: HEADLAMP_OAUTH2_CLIENT_SECRET, kind: hex32}
+      - {name: HEADLAMP_OAUTH2_COOKIE_SECRET, kind: cookie}
+    overrides:
+      headlamp:
+        volumes_remove: [/secrets]
+        volumes_add: ["${BOTHY_CONFIG_DIR}/kube:/secrets:ro"]
+        networks_remove: [thales-scc]      # the dev box's minikube profile
+      oauth2-proxy-headlamp:
+        # the same split as sso's oauth2-proxy: browser to BOX_IP, proxy to keycloak
+        command_remove: ["--oidc-issuer-url="]
+        command_add:
+          - "--oidc-issuer-url=http://${BOX_IP:?set it with bothy install --box-ip}:8090/realms/devbox"
+          - --skip-oidc-discovery=true
+          - "--login-url=http://${BOX_IP:?set it with bothy install --box-ip}:8090/realms/devbox/protocol/openid-connect/auth"
+          - --redeem-url=http://keycloak:8080/realms/devbox/protocol/openid-connect/token
+          - --oidc-jwks-url=http://keycloak:8080/realms/devbox/protocol/openid-connect/certs
+        networks_add: [devnet]

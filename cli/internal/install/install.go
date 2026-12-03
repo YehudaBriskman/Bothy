@@ -1,6 +1,7 @@
 package install
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -46,9 +47,19 @@ type Options struct {
 	// set with unauthenticated_read modules on a non-loopback bind. Recorded in
 	// the receipt, so update and module changes keep the person's choice.
 	ExposeUnauthenticated bool
-	imported              map[string]string // the declared secrets ImportEnv carries and this machine lacks
-	previous              *Previous
-	pending               *PendingOp // set by the module verbs: recorded in the in-progress receipt
+	// Inputs are the box-specific values given as --<flag> (inputs.go); after
+	// resolveInputs, every input of the set that has a value.
+	Inputs map[string]string
+	// Modules is `--modules a,b,c` of `--mode custom`: the set the person names
+	// (what it requires is added, shown and confirmed). Nil: the mode's preset.
+	Modules []string
+	// Yes accepts the shown closure (or a mode change) without asking; In is
+	// where the question is read from otherwise.
+	Yes      bool
+	In       io.Reader
+	imported map[string]string // the declared secrets ImportEnv carries and this machine lacks
+	previous *Previous
+	pending  *PendingOp // set by the module verbs: recorded in the in-progress receipt
 	// HTTPGet is the verify probe; nil means net/http.
 	HTTPGet func(url string) (int, []byte, error)
 }
@@ -95,14 +106,20 @@ type Receipt struct {
 	// ExposeUnauthenticated: the person opted in to unauthenticated read routes
 	// on a non-loopback bind (see Options).
 	ExposeUnauthenticated bool `json:"expose_unauthenticated,omitempty"`
+	// Inputs are the set's box-specific values (an address, an e-mail, a kube
+	// context): not secret, kept so update and module changes render them again.
+	Inputs map[string]string `json:"inputs,omitempty"`
 }
 
 // PendingOp is an unfinished module change.
 type PendingOp struct {
-	Op     string   `json:"op"` // add | remove
-	Module string   `json:"module"`
-	From   []string `json:"from"` // the set before
-	To     []string `json:"to"`   // the set it is moving to
+	Op     string   `json:"op"`     // add | remove | mode
+	Module string   `json:"module"` // the module (add, remove) or the target mode (mode)
+	From   []string `json:"from"`   // the set before
+	To     []string `json:"to"`     // the set it is moving to
+	// FromMode is the mode before a mode change (the receipt's mode is already
+	// the target's while it is pending); empty for add and remove.
+	FromMode string `json:"from_mode,omitempty"`
 }
 
 // ReceiptSchema is the receipt format this binary reads and writes. Schema 2
@@ -188,6 +205,7 @@ func EnvFile(st *Stack, o Options, images map[string]string, held map[string]str
 	for _, k := range keys {
 		fmt.Fprintf(&b, "%s=%s\n", k, images[k])
 	}
+	b.WriteString(inputEnv(st, o.Inputs))
 	b.WriteString(secretEnv(st, held))
 	return []byte(b.String())
 }
@@ -254,14 +272,42 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 	if rec != nil && rec.Pending != nil {
 		return pendingError(rec)
 	}
+	if rec != nil && rec.Mode != o.Mode {
+		return fmt.Errorf("this box has a %q install; `bothy install` never changes the mode: run `bothy mode set %s` (a module diff, rolled back on failure)", rec.Mode, o.Mode)
+	}
 	// A box that already has modules added keeps them: install never reduces a
 	// box to its mode's defaults (that would remove what `bothy module add` put there).
 	var names []string
 	if rec != nil && rec.Mode == o.Mode {
 		names = rec.Modules
 	}
+	if o.Modules != nil && o.Mode != "custom" {
+		return &CodedError{ExitUsage, "--modules goes with --mode custom (a mode's preset is its set; add to it with `bothy module add`)"}
+	}
+	if o.Mode == "custom" && rec == nil && o.Modules == nil {
+		return &CodedError{ExitUsage, "--mode custom needs --modules a,b,c (see `bothy module list`)"}
+	}
+	if o.Modules != nil {
+		if rec != nil && rec.Mode == o.Mode {
+			ms, err := Catalogue()
+			if err != nil {
+				return err
+			}
+			want, err := ms.Closure(o.Modules)
+			if err != nil {
+				return err
+			}
+			if have, _ := receiptSet(ms, rec); !sameStrings(want, have) {
+				return fmt.Errorf("this box already runs %s; change its set with `bothy module add|remove` (a re-run of install never changes it)", strings.Join(have, ","))
+			}
+		}
+		names = o.Modules
+	}
 	st, err := LoadStackSet(o.Mode, names)
 	if err != nil {
+		return err
+	}
+	if o.Inputs, err = resolveInputs(o, st, rec); err != nil {
 		return err
 	}
 	if rec != nil && rec.ExposeUnauthenticated && rec.Bind == o.Bind {
@@ -269,6 +315,11 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 	}
 	if err := checkExposure(st, o.Bind, o.ExposeUnauthenticated); err != nil {
 		return err
+	}
+	if o.Modules != nil && rec == nil {
+		if err := confirmClosure(o, st, out); err != nil {
+			return err
+		}
 	}
 	p := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
 	p("bothy install: mode %s (%s), Compose runtime, version %s", o.Mode, st.Meta.Title, o.BinaryVersion)
@@ -291,9 +342,6 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 		return err
 	}
 
-	if rec != nil && rec.Mode != o.Mode {
-		return fmt.Errorf("this box has a %q install; changing mode is not supported by `bothy install` yet", rec.Mode)
-	}
 	if rec != nil && rec.Version != "" && cmpVersion(m.Version, rec.Version) < 0 && !o.AllowDowngrade {
 		return fmt.Errorf("installed version %s is newer than %s: refusing a downgrade (pass --allow-downgrade to force it)", rec.Version, m.Version)
 	}
@@ -415,7 +463,7 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 	if host == "0.0.0.0" {
 		host = "<this machine's address>"
 	}
-	p("\nBivvy is up: http://%s:%d/  (release %s)", host, portOr(o, st.Meta.Publish[0].Default), m.Version)
+	p("\n%s is up: http://%s:%d/  (release %s)", st.Meta.Title, host, portOr(o, st.Meta.Publish[0].Default), m.Version)
 	return nil
 }
 
@@ -515,10 +563,10 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 	want := &Receipt{Status: "in-progress", Mode: o.Mode, Version: m.Version, Commit: m.Commit, ManifestSHA256: msha,
 		Bind: o.Bind, Port: portOr(o, st.Meta.Publish[0].Default), DataDir: o.DataDir, ConfigDir: o.ConfigDir,
 		Project: st.Meta.Project, Images: images, Previous: o.previous, Modules: moduleNames(st), Pending: o.pending,
-		ExposeUnauthenticated: o.ExposeUnauthenticated}
+		ExposeUnauthenticated: o.ExposeUnauthenticated, Inputs: nilIfEmpty(o.Inputs)}
 	recDone := rec != nil && rec.Status == "complete" && rec.Version == m.Version && rec.ManifestSHA256 == msha &&
 		rec.Bind == want.Bind && rec.Port == want.Port && rec.Pending == nil && sameStrings(rec.Modules, want.Modules) &&
-		rec.ExposeUnauthenticated == want.ExposeUnauthenticated
+		rec.ExposeUnauthenticated == want.ExposeUnauthenticated && sameMap(rec.Inputs, want.Inputs) && rec.Mode == want.Mode
 	acts = append(acts, Action{"receipt", fmt.Sprintf("record the install in %s (what was created, which release; uninstall reads it)", o.receiptPath()), recDone,
 		func(context.Context) error {
 			if err := os.MkdirAll(o.DataDir, 0o755); err != nil {
@@ -527,6 +575,9 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 			want.Created = []string{o.stackDir(), key}
 			if rec != nil {
 				want.Created = rec.Created
+			}
+			if cur, _ := readReceipt(o.receiptPath()); cur != nil {
+				want.Created = cur.Created // a network an interrupted run created stays recorded
 			}
 			return writeReceipt(o.receiptPath(), want)
 		}})
@@ -576,6 +627,33 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 			return nil
 		}})
 
+	if ka := kubeAction(h, o, st); ka != nil {
+		acts = append(acts, *ka)
+	}
+	// kept networks: external to the project, created here when missing (and
+	// recorded, so uninstall knows it may remove it once nothing else uses it)
+	for _, n := range st.Meta.KeptNetworks {
+		n := n
+		_, err := h.Run(context.Background(), "docker", "network", "inspect", "--format", "{{.Name}}", n)
+		acts = append(acts, Action{"network", "docker network create " + n + " (a kept network: other projects on this machine may share it)", err == nil,
+			func(ctx context.Context) error {
+				if _, err := h.Run(ctx, "docker", "network", "inspect", "--format", "{{.Name}}", n); err == nil {
+					return nil // created meanwhile, or adopted: not ours
+				}
+				if out, err := h.Run(ctx, "docker", "network", "create", n); err != nil {
+					return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+				}
+				r, err := readReceipt(o.receiptPath())
+				if err != nil || r == nil {
+					return fmt.Errorf("record network %s: no receipt (%v)", n, err)
+				}
+				if !contains(r.Created, createdNetwork(n)) {
+					r.Created = append(r.Created, createdNetwork(n))
+				}
+				return writeReceipt(o.receiptPath(), r)
+			}})
+	}
+
 	// images, by digest, one pull each
 	var vars []string
 	for v := range images {
@@ -620,28 +698,107 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 }
 
 func servicesHealthy(h Host, o Options, st *Stack) bool {
-	out, err := h.Run(context.Background(), "docker", o.composeArgs(st, "ps", "--format", "json")...)
+	jobs := false
+	for _, s := range st.Meta.Services {
+		jobs = jobs || s.Job
+	}
+	args := []string{"ps", "--format", "json"}
+	if jobs {
+		args = []string{"ps", "--all", "--format", "json"} // a finished job is listed only with --all
+	}
+	out, err := h.Run(context.Background(), "docker", o.composeArgs(st, args...)...)
 	if err != nil {
 		return false
 	}
-	running := map[string]bool{}
+	running, done := map[string]bool{}, map[string]bool{}
 	for _, ln := range bytes.Split(out, []byte("\n")) {
 		ln = bytes.TrimSpace(ln)
 		if len(ln) == 0 || ln[0] != '{' {
 			continue
 		}
-		var c struct{ Service, State, Health string }
-		if json.Unmarshal(ln, &c) == nil && c.State == "running" && (c.Health == "" || c.Health == "healthy") {
+		var c struct {
+			Service, State, Health string
+			ExitCode               int
+		}
+		if json.Unmarshal(ln, &c) != nil {
+			continue
+		}
+		if c.State == "running" && (c.Health == "" || c.Health == "healthy") {
 			running[c.Service] = true
+		}
+		if c.State == "exited" && c.ExitCode == 0 {
+			done[c.Service] = true
 		}
 	}
 	for _, s := range st.Meta.Services {
+		if s.Job && done[s.Name] {
+			continue // a job that finished cleanly is what a job should be
+		}
 		if !running[s.Name] {
 			return false
 		}
 	}
 	return true
 }
+
+func createdNetwork(n string) string { return "docker-network:" + n }
+
+func nilIfEmpty(m map[string]string) map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	return m
+}
+
+func sameMap(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if bv, ok := b[k]; !ok || bv != v {
+			return false
+		}
+	}
+	return true
+}
+
+// confirmClosure shows what `--modules` implies (core and required modules
+// added) and asks, unless --yes or a dry run.
+func confirmClosure(o Options, st *Stack, out io.Writer) error {
+	p := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
+	named := map[string]bool{}
+	for _, n := range o.Modules {
+		named[n] = true
+	}
+	mem := 0
+	p("modules: %s", strings.Join(o.Modules, ", "))
+	for _, m := range st.Meta.Modules {
+		mem += m.MemMiB
+		why := "named"
+		switch {
+		case named[m.Name]:
+		case m.Core:
+			why = "core (every set has it)"
+		default:
+			why = "required by the set"
+		}
+		p("  %-14s %5d MiB  %s", m.Name, m.MemMiB, why)
+	}
+	p("  %-14s %5d MiB of limits, + %d MiB reserve", "total", mem, st.Meta.ReserveMiB)
+	if o.Yes || o.DryRun {
+		return nil
+	}
+	p("Install this set? [y/N]")
+	line, _ := bufio.NewReader(orEmpty(o.In)).ReadString('\n')
+	if l := strings.ToLower(strings.TrimSpace(line)); l != "y" && l != "yes" {
+		return fmt.Errorf("not confirmed: nothing was changed (pass --yes to accept the set as shown)")
+	}
+	return nil
+}
+
+// verifyRetries is how many times (a second apart) a gated route is asked
+// before its answer counts; a test shortens it.
+var verifyRetries = 30
 
 // verify proves bytes, not a status code. The edge's catch-all answers 200 for
 // anything, so: (1) /version.json must name the release commit; (2) each
@@ -714,6 +871,31 @@ func verify(ctx context.Context, h Host, o Options, st *Stack, m *Manifest, out 
 		fmt.Fprintf(out, "verify: GET %s is byte-identical to %s in %s (%d bytes)\n", br.Path, br.File, br.Service, len(served))
 	}
 	for _, hr := range v.HTTP {
+		if hr.BehindLogin {
+			// Only a signed-in browser reads these bytes. What a machine can prove
+			// is the gate itself: without a login the edge refuses (401), so the
+			// route exists, its login holds, and it is not the catch-all's 200.
+			var code int
+			for i := 0; i < verifyRetries; i++ {
+				c, _, err := get(base + hr.Path)
+				if err == nil {
+					code = c
+				}
+				if code == http.StatusUnauthorized {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(time.Second):
+				}
+			}
+			if code != http.StatusUnauthorized {
+				return fmt.Errorf("GET %s%s without a login answered %d, not 401: the route is not behind its login (or the login is down)", base, hr.Path, code)
+			}
+			fmt.Fprintf(out, "verify: GET %s without a login is refused (401): it is behind the login\n", hr.Path)
+			continue
+		}
 		served, err := fetchRetry(hr.Path)
 		if err != nil {
 			return err

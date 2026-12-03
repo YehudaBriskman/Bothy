@@ -153,3 +153,13 @@ func LoadStackSet(mode string, names []string) (*Stack, error) {
 // declared secrets to the embedded catalogue, which declares none yet). Nil in
 // production.
 var stackHook func(*Stack)
+
+// Inputs is every box-specific input the embedded catalogue declares (each one
+// is a `--<flag> VALUE` of install, update, module add and mode set).
+func Inputs() []stackgen.InputRow {
+	ms, err := Catalogue()
+	if err != nil {
+		return nil
+	}
+	return ms.AllInputs()
+}

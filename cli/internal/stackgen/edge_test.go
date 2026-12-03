@@ -2,6 +2,7 @@ package stackgen
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,9 +114,17 @@ func checkInstalledCompose(t *testing.T, p, s string, metaJSON []byte) {
 	if !strings.Contains(es, "--providers.file.directory=/etc/traefik/dynamic") || !strings.Contains(es, "--api=true") {
 		t.Errorf("%s lacks the file provider or the API", p)
 	}
-	// the only published port is the one modes.yml lists
-	if strings.Count(s, "ports:") != 1 || strings.Count(s, "${BOTHY_HTTP_PORT:-80}:80") != 1 {
-		t.Errorf("%s publishes something other than the portal port:\n%s", p, s)
+	// the only published ports are the rows stack.json lists: the portal, and in
+	// full a module's own (Keycloak's sign-in, Grafana, Headlamp's proxy)
+	pubSvc := map[string]bool{}
+	for _, r := range meta.Publish {
+		pubSvc[r.Service] = true
+		if strings.Count(s, fmt.Sprintf("${BOTHY_BIND:-127.0.0.1}:${%s:-%d}:%d", r.Env, r.Default, r.Container)) != 1 {
+			t.Errorf("%s does not publish row %+v exactly once", p, r)
+		}
+	}
+	if strings.Count(s, "ports:") != len(pubSvc) || strings.Count(s, "${BOTHY_HTTP_PORT:-80}:80") != 1 || meta.Publish[0].Env != "BOTHY_HTTP_PORT" {
+		t.Errorf("%s publishes something other than its publish rows:\n%s", p, s)
 	}
 	// the internal entrypoint is loopback inside the container
 	if !strings.Contains(es, "--entrypoints.metrics.address=127.0.0.1:8899") || strings.Contains(es, "address=:8899") {

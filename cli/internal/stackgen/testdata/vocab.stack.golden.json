@@ -171,5 +171,8 @@
       "privileged": true,
       "reason": "per-container metrics read from cgroups"
     }
+  ],
+  "kept_networks": [
+    "devnet"
   ]
 }

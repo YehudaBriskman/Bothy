@@ -77,7 +77,7 @@ the k3s line.
 |---|---|---|---|
 | **mini** | k3s, Traefik, portal (web), settings store + API, a built-in login, ops/updater | **<= 1.0 GB** | 1.5 GB |
 | **standard** | mini + Files + slim monitoring (metrics, logs, a lighter dashboard path) + Postgres-for-Bothy if a module needs it | <= 2.0 GB | 3 GB |
-| **full** | standard + Keycloak SSO, Grafana, Headlamp-class k8s UI, the maintainer's remote-cluster module, Tempo | <= 3.5 GB | 5 GB |
+| **full** | standard + Keycloak SSO, Grafana, Headlamp-class k8s UI, the maintainer's remote-cluster module, Tempo | <= 3.5 GB | 6 GB (decided 2026-12-03 on #535: the limits Docker enforces add up to 5568 MiB + 512 MiB reserve; the budget is that honest sum, not a smaller number) |
 | **custom** | any set of modules | the sum, shown **before** you apply | refused if it exceeds the node's budget |
 
 Mini's budget, itemised (M where measured, E otherwise):

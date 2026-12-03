@@ -150,6 +150,8 @@ func run(args []string, io IO) error {
 		return cmdOp(mustOp("discover"), nil, rest, g, io)
 	case "modules": // alias of `module list`
 		words = []string{"module", "list"}
+	case "mode":
+		return cmdMode(words[1:], rest, g, io)
 	}
 	if words[0] == "module" && (len(words) == 1 || localModuleVerb(words, flags, io)) {
 		return cmdModule(words[1:], rest, g, io)
@@ -276,6 +278,7 @@ func help(w io.Writer) error {
 	fmt.Fprintln(w, "  uninstall [--purge] [--dry-run]                Remove it; data is kept unless --purge and you type the phrase")
 	fmt.Fprintln(w, "  update [--check] [--to vX] [--this-release]    Move the binary and the box to the latest release; a failure rolls back")
 	fmt.Fprintln(w, "  module list|add|remove|rollback                Change the modules of an INSTALLED box on this machine (see module --help)")
+	fmt.Fprintln(w, "  mode set MODE [--yes] [--dry-run]              Move an INSTALLED box to another mode: a module diff, rolled back on failure")
 	fmt.Fprintln(w, "  token create|list|revoke                       Mint bearer tokens on THIS machine (host-only; see token --help)")
 	fmt.Fprintln(w, "  mcp                                            Serve the read-only tools over stdio (MCP)")
 	fmt.Fprintln(w, "\nExit codes: 0 ok, 10 box unreachable, 64 bad usage or request, 66 not found,")

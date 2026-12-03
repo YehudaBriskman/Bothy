@@ -106,7 +106,7 @@
     },
     {
       "name": "ops",
-      "description": "Container actions (start, stop, restart) and the updater's web half, through the socket proxies. Not routed until this box has a login.",
+      "description": "Container actions (start, stop, restart) and the updater's web half, through the socket proxies. Routed only behind the login (sso-operator / sso-viewer) when one is installed.",
       "mem_mib": 96,
       "requires": [
         "socket-proxy"
@@ -126,7 +126,7 @@
     },
     {
       "name": "settings",
-      "description": "The settings and secrets store (SQLite, encrypted with the master key bothy install generated). Not routed until this box has a login.",
+      "description": "The settings and secrets store (SQLite, encrypted with the master key bothy install generated). Routed only behind the login (sso-viewer / sso-operator / sso-admin) when one is installed.",
       "mem_mib": 96,
       "requires": [],
       "provides": [],

@@ -106,6 +106,28 @@ func (ms *Modes) validate() error {
 	if err := ms.validateSecrets(); err != nil {
 		return err
 	}
+	if err := ms.validateInputs(); err != nil {
+		return err
+	}
+	// conditions (edge_files when, gate when) name modules or capabilities
+	for _, n := range ms.ModuleNames() {
+		m := ms.Modules[n]
+		var conds []string
+		for _, ef := range m.EdgeFiles {
+			conds = append(conds, ef.When...)
+		}
+		if m.Gate != nil {
+			if len(m.Gate.When) == 0 || len(m.Gate.Middlewares) == 0 {
+				return fmt.Errorf("module %s: a gate needs when (what provides the login) and middlewares", n)
+			}
+			conds = append(conds, m.Gate.When...)
+		}
+		for _, c := range conds {
+			if len(ms.candidates(c)) == 0 {
+				return fmt.Errorf("module %s: when names %q, which is neither a module nor provided by one", n, c)
+			}
+		}
+	}
 	for mode, m := range ms.Modes {
 		if m.Edge != nil && m.Edge.Service == "" {
 			return fmt.Errorf("mode %s: edge needs a service", mode)
