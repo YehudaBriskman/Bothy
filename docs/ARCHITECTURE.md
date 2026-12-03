@@ -345,8 +345,9 @@ are upstream imports and what that exempts them from.
 
 ### Lifecycle
 
-Everything runs through `just`, which loads the root `.env` via
-`set dotenv-load`. A bare `docker compose -f …` looks for a `.env` beside the
+Everything runs through `just`, which loads the values set in Settings and then
+the root `.env` (`set dotenv-command` running `scripts/lib/env-merge.sh`; a key
+set in Settings wins, `just config-sources` says which applied). A bare `docker compose -f …` looks for a `.env` beside the
 compose file it was handed, finds none, and either falls back to insecure
 defaults or aborts on a required variable - so **always use `just`**.
 

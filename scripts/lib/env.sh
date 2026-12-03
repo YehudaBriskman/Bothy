@@ -26,10 +26,15 @@
 BOTHY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export BOTHY_ROOT
 
-# The repo's own .env, if there is one. `set -a` exports everything it declares
+# The values set in Settings, then the repo's own .env - one document, merged by
+# scripts/lib/env-merge.sh, the same command the justfile's `set dotenv-command`
+# runs, so a shell script and a recipe agree on every key: environment, then
+# Settings, then .env, then the defaults below. A key Settings holds is left out
+# of the .env half entirely, so a value set EMPTY in Settings stays empty here
+# rather than being filled from .env by the `:=` below. Every key is exported
 # so a child process sees it too, which is what the compose files and the python
-# checks expect.
-if [ -f "$BOTHY_ROOT/.env" ]; then
+# checks expect. With neither file present this reads nothing.
+if [ -f "$BOTHY_ROOT/scripts/lib/env-merge.sh" ]; then
   # THE ENVIRONMENT WINS OVER THE FILE, which is the opposite of what
   # `set -a; . .env` does and the reason that is not used here.
   #
@@ -54,7 +59,7 @@ if [ -f "$BOTHY_ROOT/.env" ]; then
     esac
     # `:=` only assigns when unset or empty, so the environment keeps its value.
     eval ": \"\${$key:=\$val}\"" 2>/dev/null && eval "export $key" 2>/dev/null
-  done < "$BOTHY_ROOT/.env"
+  done < <(bash "$BOTHY_ROOT/scripts/lib/env-merge.sh")
 fi
 
 # The same names, and the same defaults, that apps/bothy-files/compose.yml

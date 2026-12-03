@@ -106,10 +106,11 @@ so - `doctor.sh` learned the hard way that a missing `jq` reads as a clean bill 
 health. Tailscale is not required either; without it BothyBox resolves its own
 address to `127.0.0.1`, which works and is reachable only from the machine itself.
 
-> **Always use `just`, never `docker compose` directly.** `just` loads the root
-> `.env` via `set dotenv-load`. `docker compose` looks for a `.env` beside the
-> compose file it was handed, finds none, and either falls back to insecure
-> defaults or aborts on a required variable.
+> **Always use `just`, never `docker compose` directly.** `just` loads the values
+> set in Settings and the root `.env` - a value set in Settings overrides `.env`,
+> and `just config-sources` shows where each key comes from. `docker compose`
+> looks for a `.env` beside the compose file it was handed, finds none, and
+> either falls back to insecure defaults or aborts on a required variable.
 
 The long version, including what to keep and what to expect on a machine that has
 never had it: [**Installing BothyBox**](docs/guide/installing.md).

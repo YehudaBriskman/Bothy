@@ -29,6 +29,9 @@ pins down:
            with that same lock HELD while it does, and a re-check that fails
            changes no job's result
   RECORD   bothy_update_last_result carries exactly one 1 per component
+  DOTENV   hostio.dotenv gives what just gives: environment, then the values
+           set in Settings (rendered.env, ignored unless ours and not group- or
+           world-writable), then .env (#318)
 """
 import json
 import os
@@ -637,6 +640,43 @@ ok(all(sum(1 for ln in v if ln.endswith(" 1")) == 1 and len(v) == len(record.RES
 ok('bothy_update_last_result{component="web",result="refused"} 1' in prom, "web's last result is refused")
 ok(oct(os.stat(os.path.join(cfg.textfile, "bothy_updater.prom")).st_mode & 0o777) == "0o644",
    "644, so node-exporter (nobody) can read it")
+
+print()
+print("── DOTENV: Settings, then .env, as just sees them (#318) ─────────")
+ER = os.path.join(TMP, "envrepo")
+ST = os.path.join(TMP, "envstate")
+RUN = os.path.join(ST, "bothy", "settings", "run")
+os.makedirs(ER)
+os.makedirs(RUN)
+with open(os.path.join(ER, ".env"), "w") as fh:
+    fh.write(f"A=from-dotenv\nB=from-dotenv\nC=from-dotenv\nSTATE_ROOT={ST}\n")
+RENDERED = os.path.join(RUN, "rendered.env")
+saved = {k: os.environ.pop(k, None) for k in ("A", "B", "C", "D", "STATE_ROOT")}
+try:
+    e = hostio.dotenv(ER)
+    ok((e["A"], e["B"]) == ("from-dotenv", "from-dotenv"), "no rendered.env: .env as before")
+    with open(RENDERED, "w") as fh:
+        fh.write("# rendered\nA='from-store'\nB=''\nD='$(touch nope)'\nE=bare\n")
+    os.chmod(RENDERED, 0o600)
+    e = hostio.dotenv(ER)
+    ok(e["A"] == "from-store", "a store value beats .env (STATE_ROOT read from .env)")
+    ok(e["B"] == "", "a key stored EMPTY stays empty")
+    ok(e["C"] == "from-dotenv", "a key the store lacks comes from .env")
+    ok(e["D"] == "$(touch nope)" and "E" not in e, "store values are literal; a line off the contract is dropped")
+    os.environ["A"] = "from-env"
+    ok(hostio.dotenv(ER)["A"] == "from-env", "the environment beats the store")
+    del os.environ["A"]
+    os.chmod(RENDERED, 0o620)
+    ok(hostio.dotenv(ER)["A"] == "from-dotenv", "a group-writable rendered.env is ignored")
+    os.chmod(RENDERED, 0o600)
+    os.rename(RENDERED, RENDERED + ".real")
+    os.symlink(RENDERED + ".real", RENDERED)
+    ok(hostio.dotenv(ER)["A"] == "from-dotenv", "a symlinked rendered.env is ignored")
+finally:
+    for k, v in saved.items():
+        os.environ.pop(k, None)
+        if v is not None:
+            os.environ[k] = v
 
 shutil.rmtree(TMP, ignore_errors=True)
 print()

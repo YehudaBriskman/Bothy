@@ -178,6 +178,14 @@ jobs:
         if: always()
         run: bash scripts/checks/recipe-descriptions.sh
 
+      # Every recipe's environment comes from scripts/lib/env-merge.sh: Settings,
+      # then .env (#318). With no Settings it must be exactly what dotenv-load
+      # gave, down to `docker compose config`; a stored value must win; and a
+      # store file anyone else could have written must be ignored, never run.
+      - name: Settings beats .env, and nothing else about the environment changed
+        if: always()
+        run: bash scripts/checks/env-merge.sh
+
       # A file COPY'd by an apps/ Dockerfile but missing from apps/.dockerignore's allowlist
       # only failed in the image build, in CI. Twice in a row.
       - name: Image build contexts list every COPY source

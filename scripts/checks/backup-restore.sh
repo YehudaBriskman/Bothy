@@ -37,7 +37,7 @@ chmod +x "$T/bin/docker"
 ROOT=$T/root
 mkdir -p "$ROOT/scripts/lib" "$ROOT/apps/bothy-ops/audit" "$ROOT/apps/bothy-files/audit"
 cp "$SRC"/scripts/backup.sh "$SRC"/scripts/restore.sh "$ROOT/scripts/"
-cp "$SRC"/scripts/lib/env.sh "$SRC"/scripts/lib/backup-lib.sh "$ROOT/scripts/lib/"
+cp "$SRC"/scripts/lib/env.sh "$SRC"/scripts/lib/env-merge.sh "$SRC"/scripts/lib/backup-lib.sh "$ROOT/scripts/lib/"
 printf 'POSTGRES_PASSWORD=fixture-aaaa\n' > "$ROOT/.env"
 printf '{"who":"a"}\n' > "$ROOT/apps/bothy-ops/audit/audit.jsonl"
 printf '{"who":"b"}\n' > "$ROOT/apps/bothy-files/audit/audit.jsonl"

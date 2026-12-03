@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -133,16 +134,16 @@ def read_json(path: str, limit: int = 2 * 1024 * 1024) -> object:
     return json.loads(text)
 
 
-def dotenv(repo: str) -> dict[str, str]:
-    """The environment `just` would give a recipe: ours, plus the repo's .env
-    where ours has no value (just's dotenv-load, and scripts/lib/env.sh: the
-    environment wins). Read, never sourced - a value is never executed."""
-    env = dict(os.environ)
-    path = os.path.join(repo, ".env")
+_STORE_LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)='([^'\r\n\x00]*)'")
+
+
+def _env_lines(path: str) -> list[tuple[str, str]]:
+    """(KEY, value) of a .env file, one layer of quotes off. [] when unreadable."""
     try:
         lines = open(path, encoding="utf-8").read().splitlines()
     except OSError:
-        return env
+        return []
+    out = []
     for ln in lines:
         if not ln or ln.lstrip().startswith("#") or "=" not in ln:
             continue
@@ -153,6 +154,54 @@ def dotenv(repo: str) -> dict[str, str]:
         v = v.strip()
         if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
             v = v[1:-1]
+        out.append((k, v))
+    return out
+
+
+def rendered_env(repo: str, env: dict | None = None) -> dict[str, str]:
+    """The values set in Settings: $STATE_ROOT/bothy/settings/run/rendered.env,
+    KEY='value' lines only. STATE_ROOT as scripts/lib/env-merge.sh resolves it
+    (environment, else .env, else ~/.local/state). {} when absent, and when the
+    file is not a regular file owned by us and writable by nobody else - the
+    shell side ignores such a file too, so a planted one cannot pick a value."""
+    env = os.environ if env is None else env
+    root = env.get("STATE_ROOT") or ""
+    if not root:
+        root = next((v for k, v in _env_lines(os.path.join(repo, ".env")) if k == "STATE_ROOT" and v), "")
+        home = os.path.expanduser("~")
+        for pre in ("~/", "$HOME/", "${HOME}/"):
+            if root.startswith(pre):
+                root = os.path.join(home, root[len(pre):])
+    root = root or os.path.join(os.path.expanduser("~"), ".local", "state")
+    path = os.path.join(root, "bothy", "settings", "run", "rendered.env")
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return {}
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
+        return {}
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    out: dict[str, str] = {}
+    for ln in lines:
+        m = _STORE_LINE.fullmatch(ln)
+        if m:
+            out.setdefault(m.group(1), m.group(2))
+    return out
+
+
+def dotenv(repo: str) -> dict[str, str]:
+    """The environment `just` would give a recipe: ours, then the values set in
+    Settings, then the repo's .env - each only where nothing before it set the
+    key (the justfile's `set dotenv-command` running scripts/lib/env-merge.sh,
+    and scripts/lib/env.sh: the environment wins, then the store, #318). Read,
+    never sourced - a value is never executed."""
+    env = dict(os.environ)
+    for k, v in rendered_env(repo, env).items():
+        env.setdefault(k, v)
+    for k, v in _env_lines(os.path.join(repo, ".env")):
         env.setdefault(k, v)
     return env
 
