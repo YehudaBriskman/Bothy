@@ -255,12 +255,16 @@ func hostEnv(ho HostOptions) []byte {
 // `backup`), one row per volume or directory: module, kind, name.
 func backupTSV(st *Stack) []byte {
 	var b bytes.Buffer
-	b.WriteString("# module\tkind\tname - written by `bothy host install` / `bothy update` from the receipt's module set\n")
+	b.WriteString("# module\tkind\tname[\tinput] - written by `bothy host install` / `bothy update` from the receipt's module set\n")
 	for _, r := range st.Meta.Backup {
 		if r.Volume != "" {
 			fmt.Fprintf(&b, "%s\tvolume\t%s\n", r.Module, r.Volume)
 		}
-		if r.Dir != "" {
+		if r.Dir != "" && r.Input != "" {
+			// a 4th column: the input whose value (in the stack's .env) is the
+			// folder this dir really is, when set (scripts/backup.sh reads it there)
+			fmt.Fprintf(&b, "%s\tdir\t%s\t%s\n", r.Module, r.Dir, r.Input)
+		} else if r.Dir != "" {
 			fmt.Fprintf(&b, "%s\tdir\t%s\n", r.Module, r.Dir)
 		}
 	}

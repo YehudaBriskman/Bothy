@@ -146,7 +146,7 @@ func TestFullStack(t *testing.T) {
 
 // checkFilesWritable (#580): in a set with the login, the notes are writable
 // and the write routes are exactly /write and /delete, each behind the
-// operator gate AFTER the identity-header strip; the undo net and the write
+// editor gate AFTER the identity-header strip; the undo net and the write
 // log are real stack dirs in the backup set; nothing else of the dev box's
 // write surface (config forms, raw, archive) is routed.
 func checkFilesWritable(t *testing.T, set *SetOut) {
@@ -186,8 +186,8 @@ func checkFilesWritable(t *testing.T, set *SetOut) {
 	}
 	for n, rule := range want {
 		r := doc.HTTP.Routers[n]
-		if r.Rule != rule || strings.Join(r.Middlewares, ",") != "bothy-files-strip,files-deidentify,sso-operator,sso-errors" {
-			t.Errorf("router %s: %q %v, want %q behind strip, deidentify, sso-operator, sso-errors", n, r.Rule, r.Middlewares, rule)
+		if r.Rule != rule || strings.Join(r.Middlewares, ",") != "bothy-files-strip,files-deidentify,sso-editor,sso-errors" {
+			t.Errorf("router %s: %q %v, want %q behind strip, deidentify, sso-editor, sso-errors", n, r.Rule, r.Middlewares, rule)
 		}
 	}
 	for p, b := range set.Files {
@@ -202,6 +202,10 @@ func checkFilesWritable(t *testing.T, set *SetOut) {
 	backed := map[string]bool{}
 	for _, b := range set.Meta.Backup {
 		backed[b.Dir] = true
+		// the notes follow --notes-dir: the backup reads the folder NOTES_DIR names
+		if want := map[bool]string{true: "NOTES_DIR"}[b.Dir == "bothy-files/notes"]; b.Input != want {
+			t.Errorf("backup row %s: input %q, want %q", b.Dir, b.Input, want)
+		}
 	}
 	for _, d := range []string{"bothy-files/notes", "bothy-files/trash", "bothy-files/audit"} {
 		if !backed[d] {

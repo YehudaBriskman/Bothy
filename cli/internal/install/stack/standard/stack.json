@@ -393,7 +393,8 @@
   "backup": [
     {
       "module": "files",
-      "dir": "bothy-files/notes"
+      "dir": "bothy-files/notes",
+      "input": "NOTES_DIR"
     },
     {
       "module": "logs",

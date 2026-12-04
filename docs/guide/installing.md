@@ -279,10 +279,12 @@ logs, Settings and its master key, tokens) into the install root. The notes are
 not copied: the installed Files binds the checkout's own notes folder
 (`--notes-dir`, by default the checkout's `NOTES_ROOT`), so there is one copy of
 them, and `--back` leaves that folder as it is. In `full` (which has a login)
-that folder is editable through Files by the `operator` role (the checkout
-gates edits with `editor`): every save first copies the old bytes into the snapshot folder
+that folder is editable through Files by the `editor` role, as on the
+checkout: every save first copies the old bytes into the snapshot folder
 `<install root>/stack/bothy-files/trash`, and that folder and the write log
-(`bothy-files/audit`) are in the backup set. Without a login (`mini`,
+(`bothy-files/audit`) are in the backup set. The host backup reads the notes
+from the folder `--notes-dir` names (not the empty `stack/bothy-files/notes`
+placeholder), in every mode, and `restore.sh state` puts them back there. Without a login (`mini`,
 `standard`) the notes are read-only and no write route exists.
 
 ```sh

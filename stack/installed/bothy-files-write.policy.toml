@@ -9,7 +9,7 @@
 #   one its NOTES_DIR input names - `bothy migrate` sets that to the dev box's
 #   original notes folder, so there is one source of truth).
 #   The write and delete routes exist only in a set with a login, each behind
-#   forwardAuth with the OPERATOR role (sso-operator) - see
+#   forwardAuth with the EDITOR role (sso-editor, as on the dev box) - see
 #   stack/installed/traefik/bothy-files-write.yml. Read stays `viewer`.
 #   The snapshot net ([snapshots], /var/lib/bothy/trash) and the write log
 #   (/audit) are real directories under the stack dir in this set, not tmpfs,

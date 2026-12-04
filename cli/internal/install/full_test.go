@@ -155,10 +155,10 @@ func (b *fbox) Run(ctx context.Context, name string, args ...string) ([]byte, er
 }
 
 // filesWriteGated: the edge on disk routes /-/api/files/write behind the
-// operator gate (what the fake edge answers 401 for, as Traefik would).
+// editor gate (what the fake edge answers 401 for, as Traefik would).
 func (b *fbox) filesWriteGated() bool {
 	raw, err := os.ReadFile(filepath.Join(b.o.stackDir(), "traefik", "dynamic", "bothy-files-write.yml"))
-	return err == nil && strings.Contains(string(raw), "Path(`/-/api/files/write`)") && strings.Contains(string(raw), "sso-operator")
+	return err == nil && strings.Contains(string(raw), "Path(`/-/api/files/write`)") && strings.Contains(string(raw), "files-deidentify, sso-editor, sso-errors]")
 }
 
 func newFbox(t *testing.T, mode string) *fbox {

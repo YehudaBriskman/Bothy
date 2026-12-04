@@ -58,7 +58,7 @@ func TestOverlayRemountsADirectoryInputAndTmpfsRemove(t *testing.T) {
 	if in := with.Meta.Inputs; len(in) != 1 || in[0].Kind != "directory" || in[0].Required {
 		t.Errorf("inputs: %+v", in)
 	}
-	if b := with.Meta.Backup; len(b) != 2 || b[0].Module != "g" || b[0].Dir != "grafana/provisioning" || b[1].Module != "w" {
+	if b := with.Meta.Backup; len(b) != 2 || b[0].Module != "g" || b[0].Dir != "grafana/provisioning" || b[0].Input != "NOTES_DIR" || b[1].Module != "w" || b[1].Input != "" {
 		t.Errorf("backup rows: %+v", b)
 	}
 

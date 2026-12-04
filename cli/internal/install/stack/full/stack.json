@@ -89,7 +89,7 @@
     },
     {
       "name": "files-write",
-      "description": "Edit the notes in Files - write and delete for the operator role, behind the login; every overwrite is snapshotted first, and the snapshots are backed up.",
+      "description": "Edit the notes in Files - write and delete for the editor role, behind the login; every overwrite is snapshotted first, and the snapshots are backed up.",
       "mem_mib": 0,
       "requires": [
         "notes",
@@ -737,7 +737,8 @@
     },
     {
       "module": "files",
-      "dir": "bothy-files/notes"
+      "dir": "bothy-files/notes",
+      "input": "NOTES_DIR"
     },
     {
       "module": "files-write",

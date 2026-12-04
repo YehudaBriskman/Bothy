@@ -181,6 +181,11 @@ type BackupRow struct {
 	Module string `json:"module"`
 	Volume string `json:"volume,omitempty"` // the Docker volume name
 	Dir    string `json:"dir,omitempty"`    // under the stack dir
+	// Input names the directory input that may put Dir elsewhere: the dir is
+	// mounted ${INPUT:-./<dir>}, so when the stack's .env sets INPUT the data is
+	// in THAT folder and the backup reads it there (#580; bothy migrate binds
+	// the checkout's notes this way). Derived from the mount, never declared.
+	Input string `json:"input,omitempty"`
 }
 
 // Health: what must be true, read as BYTES (not a status code), after an apply.
@@ -673,6 +678,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	// overlaying module's: its mkdirs, and it must declare a named one.
 	ovVol := map[string]map[string]string{} // service -> volume entry -> overlaying module
 	overlaid := map[string][]string{}       // module -> services it overlays in this set
+	dirInput := map[string]string{}         // stack dir -> the directory input that can relocate it
 	ovSame := map[string]bool{}             // service\x00volume entry: an overlay's replacement of an owner's mount
 	for _, mn := range set {
 		mod := ms.Modules[mn]
@@ -846,6 +852,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 						modMkdirs[vm] = map[string]bool{}
 					}
 					modMkdirs[vm][rel] = true
+					dirInput[rel] = m[1]
 					nv = append(nv, "${"+m[1]+":-./"+rel+"}"+m[3])
 					continue
 				}
@@ -1122,7 +1129,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 			if !modMkdirs[mn][d] {
 				return nil, fmt.Errorf("module %s: backup names dir %q, which none of its services mounts (have: %s)", mn, d, strings.Join(sortedKeys(modMkdirs[mn]), ", "))
 			}
-			meta.Backup = append(meta.Backup, BackupRow{Module: mn, Dir: d})
+			meta.Backup = append(meta.Backup, BackupRow{Module: mn, Dir: d, Input: dirInput[d]})
 		}
 		for _, br := range mod.Health.Bytes {
 			if view.behindLogin(br.Path) {

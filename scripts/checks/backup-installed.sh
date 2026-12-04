@@ -20,6 +20,12 @@
 #      and with no NOTES_ROOT set the installed box does not look for the dev
 #      box's notes ($HOME/claude-notes) at all (#570); a NOTES_ROOT given on
 #      purpose is still saved as the notes set;
+#   4d. a declared dir that a directory input relocates (backup.tsv's 4th
+#      column, #580): with the input unset in the stack's .env the stack dir is
+#      archived (the TSV above names NOTES_DIR, the .env does not set it); with
+#      NOTES_DIR set the archive's stack/bothy-files/notes is THAT folder's
+#      content, not the empty placeholder; a value that is not a directory
+#      FAILs; restore.sh puts it back into that folder;
 #   5. on a CHECKOUT, an audit dir moved outside it (BOTHY_FILES_AUDIT) is
 #      archived under its default name instead of FAILing, and restore puts it
 #      back where the variable points.
@@ -83,7 +89,7 @@ EOF
 chmod +x "$T/bin/docker"
 
 TSV=$ROOT/host/backup.tsv
-printf '# module\tkind\tname\nlogs\tvolume\tmonitoring_alloy_data\nextra\tvolume\tbothy-extra_data\nops\tdir\tbothy-ops/audit\nsettings\tdir\tbothy-settings/state\nfiles\tdir\tbothy-files/notes\n' > "$TSV"
+printf '# module\tkind\tname\nlogs\tvolume\tmonitoring_alloy_data\nextra\tvolume\tbothy-extra_data\nops\tdir\tbothy-ops/audit\nsettings\tdir\tbothy-settings/state\nfiles\tdir\tbothy-files/notes\tNOTES_DIR\n' > "$TSV"
 
 run_installed() {  # <backup dir>
   (cd / && env -i PATH="$T/bin:/usr/bin:/bin" HOME="$T/home" BOTHY_LAYOUT=installed \
@@ -153,6 +159,42 @@ printf '%s' "$out" | grep -q "container 'bothy-loki-1' does not exist" \
 out=$(rinst BK_LOKI=my-loki)
 printf '%s' "$out" | grep -q "container 'my-loki' does not exist" \
   && ok "an explicit BK_LOKI still wins" || bad "explicit BK_LOKI overridden" "$(printf '%s' "$out" | tail -2)"
+
+# 4d. the notes folder a directory input points at (bothy migrate's NOTES_DIR)
+MINE=$T/my-notes; mkdir -p "$MINE/sub"; printf 'real note\n' > "$MINE/sub/real.md"
+cp "$ROOT/stack/.env" "$T/env.saved"; printf 'NOTES_DIR=%s\n' "$MINE" >> "$ROOT/stack/.env"
+TSV2=$ROOT/host/backup-4d.tsv
+printf '# module\tkind\tname[\tinput]\nops\tdir\tbothy-ops/audit\nfiles\tdir\tbothy-files/notes\tNOTES_DIR\n' > "$TSV2"
+run4d() {  # <backup dir>
+  (cd / && env -i PATH="$T/bin:/usr/bin:/bin" HOME="$T/home" BOTHY_LAYOUT=installed \
+    BOTHY_INSTALL_ROOT="$ROOT" BOTHY_STACK_DIR="$ROOT/stack" BOTHY_ENV_FILE="$ROOT/stack/.env" \
+    BOTHY_BACKUP_TSV="$TSV2" STATE_ROOT="$T/nostate" BACKUP_ROOT="$1" bash "$CODE/scripts/backup.sh")
+}
+out=$(run4d "$T/bk4d" 2>&1); rc=$?
+s4=$(ls "$T"/bk4d/state/state-*.tar.gz 2>/dev/null | head -1)
+m4=$(tar -tzf "$s4" 2>/dev/null | grep -v '/$' | sort | tr '\n' ' ')
+if [ "$rc" = 0 ] && [ "$m4" = "stack/bothy-files/notes/sub/real.md stack/bothy-ops/audit/actions.jsonl " ] \
+   && [ "$(tar -xzOf "$s4" stack/bothy-files/notes/sub/real.md 2>/dev/null)" = 'real note' ]; then
+  ok "with NOTES_DIR set, stack/bothy-files/notes is that folder's content, not the stack placeholder"
+else bad "relocated notes: exit $rc, members: $m4" "$(printf '%s' "$out" | grep -E 'state|FAIL' | head -3)"; fi
+printf '%s' "$out" | grep -q "stack/bothy-files/notes is read from $MINE" && ok "the backup says where the notes were read from" || bad "no line naming the relocated folder"
+# a value that is not a directory is a FAIL, not a silent fallback to the empty placeholder
+printf 'NOTES_DIR=%s\n' "$T/gone" >> "$ROOT/stack/.env"
+out=$(run4d "$T/bk4e" 2>&1); rc=$?
+[ "$rc" = 1 ] && printf '%s' "$out" | grep -q "NOTES_DIR=$T/gone is not a directory" && ok "a NOTES_DIR that is not a directory FAILs" \
+  || bad "a missing NOTES_DIR folder: exit $rc" "$(printf '%s' "$out" | grep -i fail | head -2)"
+sed -i '$d' "$ROOT/stack/.env"
+# restore puts the notes back into the folder the input names (and saves what it replaces)
+printf 'edited since\n' > "$MINE/sub/real.md"
+(cd / && env -i PATH="$T/bin:/usr/bin:/bin" HOME="$T/home" BOTHY_LAYOUT=installed BOTHY_BACKUP_TSV="$TSV2" \
+  BOTHY_ENV_FILE="$ROOT/stack/.env" BOTHY_STACK_DIR="$T/r4d/stack" BACKUP_ROOT="$T/bk4d" STATE_ROOT="$T/nostate" \
+  bash "$CODE/scripts/restore.sh" state "$s4" --yes) > "$T/r4d.out" 2>&1; rc=$?
+if [ "$rc" = 0 ] && [ "$(cat "$MINE/sub/real.md")" = 'real note' ] && [ ! -e "$T/r4d/stack/bothy-files/notes" ] \
+   && [ "$(cat "$T/r4d/stack/bothy-ops/audit/actions.jsonl" 2>/dev/null)" = '{"who":"ops"}' ] \
+   && ls "$T"/bk4d/state/pre-restore-*-moved-*.tar.gz >/dev/null 2>&1; then
+  ok "restore puts the notes back into the NOTES_DIR folder (the old file saved first), the rest under the stack"
+else bad "restore of relocated notes: exit $rc" "$(tail -4 "$T/r4d.out")"; fi
+cp "$T/env.saved" "$ROOT/stack/.env"
 
 # 5. a checkout whose audit dir moved outside it
 C=$T/checkout

@@ -87,7 +87,7 @@ if [ "$layout" = installed ]; then
   if [ ! -f "${BOTHY_BACKUP_TSV:-}" ]; then
     fail "installed layout, but the declared backup set ${BOTHY_BACKUP_TSV:-(BOTHY_BACKUP_TSV unset)} is missing - run \`bothy host install\`"
   else
-    while IFS="$(printf '\t')" read -r _mod _kind _name; do
+    while IFS="$(printf '\t')" read -r _mod _kind _name _input; do
       case "$_mod" in ''|'#'*) continue ;; esac
       case "$_name" in *[!A-Za-z0-9_./-]*|''|/*|*..*) fail "backup.tsv: refusing the name '$_name'"; continue ;; esac
       case "$_kind" in
@@ -398,7 +398,21 @@ if [ ${#stack_dirs[@]} -gt 0 ]; then
   if [ "$(basename "${BOTHY_STACK_DIR:-x}")" != stack ] || [ ! -d "$BOTHY_STACK_DIR" ]; then
     fail "state: BOTHY_STACK_DIR (${BOTHY_STACK_DIR:-unset}) is not an install's stack/ directory - its declared dirs are not backed up"
   else
-    sd_parts=(); for sd in "${stack_dirs[@]}"; do [ -d "$BOTHY_STACK_DIR/$sd" ] && sd_parts+=("stack/$sd"); done
+    # A dir a directory input relocated (#580: the notes folder bothy migrate
+    # binds, NOTES_DIR in the stack's .env) is read from THAT folder - the
+    # stack dir is then an empty placeholder - and stored under its stack/<dir>
+    # name, so the archive reads the same either way; restore.sh puts it back
+    # where the input points.
+    relerr=$(mktemp); reloc=$(bk_relocated_dirs 2>"$relerr")
+    while IFS= read -r e; do [ -n "$e" ] && fail "state: ${e#BAD } - stack/${e%%:*} not backed up from it"; done < "$relerr"; rm -f "$relerr"
+    sd_parts=(); for sd in "${stack_dirs[@]}"; do
+      rd=$(printf '%s\n' "$reloc" | sed -n "s|^$sd=||p" | head -1)
+      if [ -n "$rd" ]; then
+        state_args+=(-C / "${rd#/}")
+        moved_xf+=(--transform "s|^$(printf '%s' "${rd#/}" | sed 's/[.]/\\./g')|stack/$sd|")
+        log "state: stack/$sd is read from $rd (its directory input is set)"
+      elif [ -d "$BOTHY_STACK_DIR/$sd" ]; then sd_parts+=("stack/$sd"); fi
+    done
     [ ${#sd_parts[@]} -gt 0 ] && state_args+=(-C "$(dirname "$BOTHY_STACK_DIR")" "${sd_parts[@]}")
   fi
 fi

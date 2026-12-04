@@ -92,11 +92,11 @@ func TestInstalledFilesPolicyTracksTheShippedOne(t *testing.T) {
 }
 
 // #580: in full (a login in the set) the notes are writable, behind the
-// operator gate - on a fake daemon, with the person's own notes folder
+// editor gate - on a fake daemon, with the person's own notes folder
 // (--notes-dir, as bothy migrate passes it). Install proves the write route is
 // refused without a login; the undo net and the write log are real stack dirs;
 // leaving full (no login) gives the read-only reader back, byte for byte.
-func TestFullServesTheNotesWritableBehindTheOperatorGate(t *testing.T) {
+func TestFullServesTheNotesWritableBehindTheEditorGate(t *testing.T) {
 	notes := t.TempDir()
 	b := newFbox(t, "full")
 	in := map[string]string{"NOTES_DIR": notes}
@@ -145,8 +145,8 @@ func TestFullServesTheNotesWritableBehindTheOperatorGate(t *testing.T) {
 		t.Error("the write policy on disk is not writable = true")
 	}
 	edge, _ := os.ReadFile(filepath.Join(sd, "traefik", "dynamic", "bothy-files-write.yml"))
-	if strings.Count(string(edge), "files-deidentify, sso-operator, sso-errors]") != 2 {
-		t.Errorf("the write routes on disk are not both behind sso-operator:\n%s", edge)
+	if strings.Count(string(edge), "files-deidentify, sso-editor, sso-errors]") != 2 {
+		t.Errorf("the write routes on disk are not both behind sso-editor:\n%s", edge)
 	}
 
 	// standard has no login: the files module is the read-only reader again
@@ -186,5 +186,28 @@ func TestInstalledWritePolicyDiffersOnlyInTheRoot(t *testing.T) {
 	const from, to = "\n[roots.notes]\npath = \"/repos/notes\"\nwritable = false\n", "\n[roots.notes]\npath = \"/repos/notes\"\nwritable = true\n"
 	if !strings.HasPrefix(ro, from) || strings.Replace(ro, from, to, 1) != rw {
 		t.Error("stack/installed/bothy-files-write.policy.toml differs from the read policy by more than `writable = true`")
+	}
+}
+
+// backup.tsv carries the directory input of a relocatable dir (#580), in
+// every mode the files module is in: scripts/backup.sh reads the notes from
+// the folder NOTES_DIR names when the stack's .env sets it (proved by
+// scripts/checks/backup-installed.sh), so a migrated box backs up the real
+// notes rather than the empty stack placeholder.
+func TestBackupTSVNamesTheNotesInput(t *testing.T) {
+	for _, mode := range []string{"mini", "standard", "full"} {
+		st, err := LoadStack(mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tsv := string(backupTSV(st))
+		if !strings.Contains(tsv, "files\tdir\tbothy-files/notes\tNOTES_DIR\n") {
+			t.Errorf("%s: backup.tsv lacks the notes row with its input:\n%s", mode, tsv)
+		}
+		for _, l := range strings.Split(strings.TrimSpace(tsv), "\n") {
+			if f := strings.Split(l, "\t"); !strings.HasPrefix(l, "#") && len(f) == 4 && f[2] != "bothy-files/notes" {
+				t.Errorf("%s: only a directory-input dir has a 4th column: %q", mode, l)
+			}
+		}
 	}
 }

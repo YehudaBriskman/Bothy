@@ -37,7 +37,10 @@
 #                       module add), so the default fails closed
 #   backup              {volumes: [keys of its volumes], dirs: [stack-dir paths it
 #                       bind-mounts]}: the data a host backup reads, listed in
-#                       stack.json `backup`. What, not how: the host half (a
+#                       stack.json `backup`. A dir mounted through a directory
+#                       input (${NAME:-./rel}) carries `input: NAME` there and in
+#                       backup.tsv: when the stack's .env sets NAME, the backup
+#                       reads (and restore writes) that folder instead (#580). What, not how: the host half (a
 #                       timer and a script) is installed by the binary (#537)
 #   files               a `from` that is a DIRECTORY is copied whole (a provisioning
 #                       tree, a realm export); regular files only, never empty
@@ -272,7 +275,7 @@ modules:
   # bothy-files/notes), READ-ONLY (policy `writable = false`, a `:ro` mount, and
   # no write route at the edge, because this install has no login). Policy file:
   # stack/installed/bothy-files.policy.toml. (With a login, the files-write
-  # module below overlays it writable for operators, #580.) Not exposed: /write, /delete,
+  # module below overlays it writable for editors, #580.) Not exposed: /write, /delete,
   # /config/* (no auth to gate them) and /raw, /archive (they are served from
   # the :8100 sandbox origin, which an installed box does not publish).
   files:
@@ -329,11 +332,12 @@ modules:
           - traefik.http.middlewares.files-deidentify.headers.customRequestHeaders.X-Forwarded-User=
           - traefik.http.middlewares.files-deidentify.headers.customRequestHeaders.X-Forwarded-Email=
 
-  # Editing the notes, for operators (#580): what the dev box's Files offers,
+  # Editing the notes, for editors (#580): what the dev box's Files offers,
   # behind the same kind of gate, and only where there is a login to gate with
   # (requires `login`; in full's preset). It runs nothing: it OVERLAYS the files
   # module's service, so mini and standard - and any set without a login - keep
-  # the read-only reader byte for byte, and removing the login removes this too.
+  # the read-only reader (their compose byte for byte), and removing the login
+  # removes this too.
   # In a set that has it:
   #   - the files module's notes bind is re-mounted :rw - the SAME folder: the
   #     files module's NOTES_DIR input (--notes-dir; `bothy migrate` sets it to
@@ -344,10 +348,10 @@ modules:
   #   - the snapshot net and the write log are real stack dirs, not tmpfs, and
   #     both are in the backup set;
   #   - /write and /delete are routed (stack/installed/traefik/bothy-files-write.yml),
-  #     each behind sso-operator after the identity-header strip. Config forms,
+  #     each behind sso-editor after the identity-header strip. Config forms,
   #     /raw and /archive stay unrouted.
   files-write:
-    description: Edit the notes in Files - write and delete for the operator role, behind the login; every overwrite is snapshotted first, and the snapshots are backed up.
+    description: Edit the notes in Files - write and delete for the editor role, behind the login; every overwrite is snapshotted first, and the snapshots are backed up.
     requires: [notes, login]
     modes: [full]
     files:
