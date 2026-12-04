@@ -21,7 +21,18 @@ type SecretRow struct {
 //	password  24 characters [A-Za-z0-9] (~143 bits): safe in a URL, a DSN and a login form
 //	hex32     32 random bytes as 64 lower-case hex characters
 //	cookie    32 random bytes, URL-safe base64 with padding (what oauth2-proxy's cookie secret needs)
-var SecretKinds = map[string]bool{"password": true, "hex32": true, "cookie": true}
+//
+// and two kinds that are never generated, because a credential somebody else
+// issued cannot be (#596). They are taken from `--import-env` only; without
+// one the secret stays unset, nothing is written and the service reads empty:
+//
+//	token     a bearer token (a Kubernetes ServiceAccount JWT): [A-Za-z0-9._~+/=-]
+//	pem       a PEM certificate on one line, its line breaks written as \n (as
+//	          an env file carries it); rendered so compose restores them
+var SecretKinds = map[string]bool{"password": true, "hex32": true, "cookie": true, "token": true, "pem": true}
+
+// ImportedKinds are the kinds the installer never generates.
+var ImportedKinds = map[string]bool{"token": true, "pem": true}
 
 var secretNameRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
@@ -48,7 +59,7 @@ func (ms *Modes) validateSecrets() error {
 				return fmt.Errorf("module %s: secret %s: BOTHY_*, PUID, PGID and the publish variables are the installer's own", n, s.Name)
 			}
 			if !SecretKinds[s.Kind] {
-				return fmt.Errorf("module %s: secret %s: kind %q is not one of password, hex32, cookie", n, s.Name, s.Kind)
+				return fmt.Errorf("module %s: secret %s: kind %q is not one of password, hex32, cookie, token, pem", n, s.Name, s.Kind)
 			}
 			if seen[s.Name] {
 				return fmt.Errorf("module %s declares secret %s twice", n, s.Name)

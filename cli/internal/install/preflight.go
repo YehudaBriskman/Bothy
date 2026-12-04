@@ -217,11 +217,12 @@ func Preflight(ctx context.Context, h Host, in PreflightIn) []Check {
 	// this user would lie for port 80; the kernel's table does not.
 	for i, p := range in.Stack.Meta.Publish {
 		port := rowPort(in.Port, i, p)
+		bind := p.Bind(in.Bind) // a loopback row is 127.0.0.1 whatever --bind says (#596)
 		if in.OwnPortsOK {
-			add("port", OK, fmt.Sprintf("%s:%d is held by this install", in.Bind, port), "")
+			add("port", OK, fmt.Sprintf("%s:%d is held by this install", bind, port), "")
 			continue
 		}
-		if conflict(in.Bind, h.ListenAddrs(port)) {
+		if conflict(bind, h.ListenAddrs(port)) {
 			who := ""
 			if out, err := h.Run(ctx, "docker", "ps", "--filter", fmt.Sprintf("publish=%d", port), "--format", "{{.Names}}"); err == nil {
 				if n := strings.Fields(string(out)); len(n) > 0 {
@@ -229,12 +230,12 @@ func Preflight(ctx context.Context, h Host, in PreflightIn) []Check {
 				}
 			}
 			fix := fmt.Sprintf("Nothing was stopped or changed. Run `bothy install --port N` with a free port, or stop what listens on %d yourself.", port)
-			if alt := freePort(h, in.Bind, port); alt != 0 {
+			if alt := freePort(h, bind, port); alt != 0 {
 				fix = fmt.Sprintf("Nothing was stopped or changed. Run `bothy install --port %d` (%d is free), or stop what listens on %d yourself.", alt, alt, port)
 			}
-			add("port", Fail, fmt.Sprintf("%s:%d is already in use%s", in.Bind, port, who), fix)
+			add("port", Fail, fmt.Sprintf("%s:%d is already in use%s", bind, port, who), fix)
 		} else {
-			add("port", OK, fmt.Sprintf("%s:%d is free", in.Bind, port), "")
+			add("port", OK, fmt.Sprintf("%s:%d is free", bind, port), "")
 		}
 	}
 

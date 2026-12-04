@@ -39,7 +39,7 @@ var hostUnitFS embed.FS
 // Host unit groups. core is always installed; the others are opt-in (--with).
 const (
 	HostCore        = "core"
-	HostUpdater     = "updater"      // the box updater, discovery and inventory: the release, through `bothy update` (#538)
+	HostUpdater     = "updater"      // the box updater and discovery: the release, through `bothy update` (#538)
 	HostCluster     = "cluster"      // start a minikube profile with the machine
 	HostWindowsHost = "windows-host" // WSL's eth0 MTU fix
 )
@@ -59,8 +59,8 @@ var hostUnits = []hostUnitSpec{
 	{"bothy-backup.timer", HostCore, false, true},
 	{"bothy-collector.service", HostCore, false, false},
 	{"bothy-collector.timer", HostCore, false, true},
-	{"bothy-inventory.service", HostUpdater, false, false},
-	{"bothy-inventory.timer", HostUpdater, false, true},
+	{"bothy-inventory.service", HostCore, false, false}, // core since #596: Settings > Credentials and Backups
+	{"bothy-inventory.timer", HostCore, false, true},
 	{"bothy-updater.path", HostUpdater, false, true},
 	{"bothy-updater.service", HostUpdater, false, false},
 	{"bothy-updater-auto.service", HostUpdater, false, false},

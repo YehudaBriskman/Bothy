@@ -42,7 +42,19 @@ type Override struct {
 	// service whose IMAGE carries the check: the generator reads only compose,
 	// and a module's health contract must be visible in the stack it ships.
 	Healthcheck map[string]any `yaml:"healthcheck"`
+	// User runs the service as the installing user (the only value allowed is
+	// InstallingUser): a job that writes a file another service of the stack
+	// reads, under a directory the installer made as that user (#596).
+	User string `yaml:"user"`
+	// Entrypoint replaces the service's entrypoint. The repo's command stays
+	// and becomes the new entrypoint's arguments, so a wrapper can run the
+	// repo's own step unchanged and then one more (#596).
+	Entrypoint []string `yaml:"entrypoint"`
 }
+
+// InstallingUser is the one `user` an override may set: the uid and gid the
+// installer wrote into the stack's .env (PUID/PGID), never root.
+const InstallingUser = "${PUID:-1000}:${PGID:-1000}"
 
 type ReplaceRow struct {
 	From string `yaml:"from"`
@@ -329,6 +341,15 @@ func applyOverride(in map[string]any, ov Override) (map[string]any, error) {
 			return nil, fmt.Errorf("healthcheck: an override may set a check, never disable one")
 		}
 		def["healthcheck"] = ov.Healthcheck
+	}
+	if ov.User != "" {
+		if ov.User != InstallingUser {
+			return nil, fmt.Errorf("user %q: an override may only run a service as the installing user (%s)", ov.User, InstallingUser)
+		}
+		def["user"] = ov.User
+	}
+	if len(ov.Entrypoint) > 0 {
+		def["entrypoint"] = toAny(ov.Entrypoint)
 	}
 	// labels
 	if len(ov.LabelsRemove)+len(ov.LabelsSet) > 0 {

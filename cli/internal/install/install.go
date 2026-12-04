@@ -64,6 +64,10 @@ type Options struct {
 	Yes      bool
 	In       io.Reader
 	imported map[string]string // the declared secrets ImportEnv carries and this machine lacks
+	// importExtra: more KEY=value files read like ImportEnv, after it (migrate
+	// carries the checkout's monitoring/oci-auth.env this way, #596). A key
+	// two files both carry must agree.
+	importExtra []string
 	// addModules: a FIRST install runs the mode's preset plus these (`bothy
 	// migrate` carries a checkout's cluster overlay as the cluster module).
 	addModules []string
@@ -573,6 +577,9 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 		if len(imp) > 0 {
 			desc += " import " + strings.Join(imp, ", ")
 		}
+	}
+	if len(ss.unset) > 0 {
+		desc += fmt.Sprintf("; not set, because they are only ever imported (--import-env) and are not: %s", strings.Join(ss.unset, ", "))
 	}
 	secretsDone := keyOK && len(ss.missing) == 0 && !ss.loosePerm && ss.err == nil
 	acts = append(acts, Action{"secrets", desc, secretsDone,

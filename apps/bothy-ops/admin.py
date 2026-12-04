@@ -19,6 +19,9 @@ would let this process read every client secret in the realm, and not
 `manage-users`. Keycloak is reached at the address oauth2-proxy uses -
 http://<BOX_IP>:8090, the single spelling (auth/compose.yml) - because it lives
 on devnet, and this container must never join devnet (SECURITY.md rule 2).
+An installed box (the settings-admin module) instead gives keycloak and this
+container a network of their own, holding nothing else, and sets KEYCLOAK_URL
+to http://keycloak:8080; the default here is unchanged.
 
 Everything Keycloak returns is copied field by field into an allow-listed shape.
 A credential entry keeps `type` and `createdDate` and nothing else, whatever the
@@ -63,6 +66,14 @@ KEYCLOAK_REALM = os.environ.get("KEYCLOAK_REALM", "devbox")
 KEYCLOAK_CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "bothy-admin")
 KEYCLOAK_SECRET_FILE = os.environ.get("KEYCLOAK_SECRET_FILE", "/secrets/keycloak-admin-client-secret")
 KC_TIMEOUT = 10
+
+# An installed box (the settings-admin module, #596) has no `just`: its hints
+# name what it has instead. Unset - the checkout - changes nothing.
+INSTALLED = os.environ.get("ADMIN_LAYOUT") == "installed"
+
+
+def _how(checkout: str, installed: str) -> str:
+    return installed if INSTALLED else checkout
 MAX_USERS = 200
 
 INVENTORY_FILE = os.environ.get("INVENTORY_FILE", "/inventory/inventory.json")
@@ -121,8 +132,10 @@ def _secret() -> str:
         with open(KEYCLOAK_SECRET_FILE, encoding="utf-8") as fh:
             s = fh.read().strip()
     except FileNotFoundError:
-        raise AdminError("users unavailable - no Keycloak admin client secret on this box; "
-                         "run `just admin-client`", status=503) from None
+        raise AdminError("users unavailable - no Keycloak admin client secret on this box; " +
+                         _how("run `just admin-client`",
+                              "keycloak-init writes it: run `bothy update`, or `docker compose up keycloak-init` "
+                              "in the stack directory"), status=503) from None
     except OSError as e:
         raise AdminError(f"users unavailable - the client secret is unreadable ({type(e).__name__})",
                          status=503) from None
@@ -161,8 +174,8 @@ def _access_token() -> str:
         if status != 200:
             # Keycloak's error body can echo the client id; it never echoes the
             # secret, but it is not forwarded anyway - the status is the message.
-            raise AdminError(f"Keycloak refused client {KEYCLOAK_CLIENT_ID} ({status}) - "
-                             "re-run `just admin-client`", status=502)
+            raise AdminError(f"Keycloak refused client {KEYCLOAK_CLIENT_ID} ({status}) - " +
+                             _how("re-run `just admin-client`", "re-run keycloak-init (`bothy update`)"), status=502)
         try:
             j = json.loads(raw)
             tok, ttl = str(j["access_token"]), int(j.get("expires_in", 60))
@@ -280,8 +293,11 @@ def _inventory() -> tuple[dict, dict]:
         with open(INVENTORY_FILE, encoding="utf-8") as fh:
             doc = json.load(fh)
     except FileNotFoundError:
-        raise AdminError("inventory not generated yet - run `just admin-inventory` on the host "
-                         "(host/systemd/bothy-inventory.timer keeps it fresh)", status=503) from None
+        raise AdminError("inventory not generated yet - " +
+                         _how("run `just admin-inventory` on the host "
+                              "(host/systemd/bothy-inventory.timer keeps it fresh)",
+                              "the host layer's bothy-inventory.timer writes it: "
+                              "`bothy host install` (core group)"), status=503) from None
     except (OSError, ValueError) as e:
         raise AdminError(f"the inventory file could not be read ({type(e).__name__})", status=502) from None
     if not isinstance(doc, dict) or doc.get("version") != 1:

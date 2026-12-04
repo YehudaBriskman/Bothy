@@ -161,6 +161,13 @@ func (b *fbox) filesWriteGated() bool {
 	return err == nil && strings.Contains(string(raw), "Path(`/-/api/files/write`)") && strings.Contains(string(raw), "files-deidentify, sso-editor, sso-errors]")
 }
 
+// adminGated: the edge on disk routes the Settings admin reads behind the
+// dev box's gate, sso-operator (#596).
+func (b *fbox) adminGated() bool {
+	raw, err := os.ReadFile(filepath.Join(b.o.stackDir(), "traefik", "dynamic", "bothy-admin.yml"))
+	return err == nil && strings.Contains(string(raw), "Path(`/-/api/admin/users`) && Method(`GET`)") && strings.Contains(string(raw), "admin-deidentify, sso-operator, sso-errors]")
+}
+
 func newFbox(t *testing.T, mode string) *fbox {
 	t.Helper()
 	mp, cp := fullRelease(t, "2026.11.0")
@@ -177,6 +184,8 @@ func newFbox(t *testing.T, mode string) *fbox {
 		case login && (strings.Contains(u, "/-/api/prom/") || strings.Contains(u, "/-/api/loki/")):
 			return 401, []byte("sign in"), nil
 		case strings.Contains(u, "/-/api/files/write") && b.filesWriteGated():
+			return 401, []byte("sign in"), nil
+		case strings.Contains(u, "/-/api/admin/") && b.adminGated():
 			return 401, []byte("sign in"), nil
 		case strings.HasSuffix(u, ":80/"):
 			return 200, []byte("<html>portal</html>"), nil
@@ -394,7 +403,7 @@ func TestModeChangesKeepDataAndRollBack(t *testing.T) {
 	if kc, err := os.ReadFile(filepath.Join(b.o.ConfigDir, "kube", "kubeconfig")); err != nil || string(kc) != emptyKubeconfig {
 		t.Errorf("kubeconfig: %q %v", kc, err)
 	}
-	if !strings.Contains(out, "+dashboards,files-write,k8s-ui,postgres,sso") || !strings.Contains(out, "behind the login") {
+	if !strings.Contains(out, "+dashboards,files-write,k8s-ui,postgres,postgres-port,settings-admin,sso") || !strings.Contains(out, "behind the login") {
 		t.Errorf("mode change output:\n%s", out)
 	}
 
@@ -526,5 +535,58 @@ func TestVerifyFailsWhenAGatedRouteIsOpen(t *testing.T) {
 	out, err := b.install()
 	if err == nil || !strings.Contains(err.Error(), "/-/api/loki/labels without a login answered 200, not 401") {
 		t.Fatalf("an open gated route: %v\n%s", err, out)
+	}
+}
+
+// #596: the OCI data sources are an opt-in module whose token and CA come
+// only from --import-env. `module add oci-sources --import-env FILE` takes
+// them (and the node from --oci-node), renders them for Grafana, and never
+// prints them; without the file the module is added with both unset.
+func TestModuleAddImportsTheOCISecrets(t *testing.T) {
+	b := newFbox(t, "full")
+	b.o.Inputs = fullInputs
+	if out, err := b.install(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	tok := "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJlLWZpeHR1cmU" // gitleaks:allow - a test fixture, not a credential
+	ca := `-----BEGIN CERTIFICATE-----\nQUJDREVGR0hJSktMTU5PUA==\n-----END CERTIFICATE-----`
+	imp := filepath.Join(t.TempDir(), "oci-auth.env")
+	if err := os.WriteFile(imp, []byte("OCI_K8S_SERVER=https://192.0.2.20:6443\nOCI_K8S_TOKEN="+tok+"\nOCI_K8S_CA=\""+ca+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := b.o
+	o.Inputs = map[string]string{"OCI_NODE": "192.0.2.20"}
+	o.ImportEnv = imp
+	var out bytes.Buffer
+	if err := ModuleAdd(context.Background(), b, o, ModuleChange{Module: "oci-sources", Yes: true}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if strings.Contains(out.String(), tok) || strings.Contains(out.String(), "QUJDREVG") {
+		t.Error("module add printed an imported value")
+	}
+	if !strings.Contains(out.String(), "import: 2 secret(s)") {
+		t.Errorf("output:\n%s", out.String())
+	}
+	env, _ := os.ReadFile(filepath.Join(b.o.stackDir(), ".env"))
+	for _, want := range []string{"\nOCI_NODE=192.0.2.20\n", "\nOCI_K8S_TOKEN=" + tok + "\n", "\nOCI_K8S_CA=\"" + ca + "\"\n"} {
+		if !strings.Contains(string(env), want) {
+			t.Errorf(".env lacks %q", want)
+		}
+	}
+	compose, _ := os.ReadFile(filepath.Join(b.o.stackDir(), "compose.yml"))
+	for _, want := range []string{"OCI_K8S_SERVER: https://${OCI_NODE:?set it with --oci-node}:6443", "OCI_K8S_TOKEN: ${OCI_K8S_TOKEN:-}", "OCI_K8S_CA: ${OCI_K8S_CA:-}"} {
+		if !strings.Contains(string(compose), want) {
+			t.Errorf("grafana lacks %q", want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(b.o.stackDir(), "grafana", "provisioning", "datasources", "oci-datasources.yml")); err != nil {
+		t.Error(err)
+	}
+	for n, want := range map[string]string{"OCI_K8S_TOKEN": tok, "OCI_K8S_CA": ca} {
+		got, err := os.ReadFile(o.secretPath(n))
+		fi, _ := os.Stat(o.secretPath(n))
+		if err != nil || string(got) != want || fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v", n, err)
+		}
 	}
 }

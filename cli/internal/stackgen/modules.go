@@ -66,12 +66,14 @@ func (ms *Modes) validate() error {
 			return fmt.Errorf("module name %q: lower case letters, digits and '-', starting with a letter", n)
 		}
 		switch {
-		case len(m.Services) == 0 && len(m.Overlays) == 0:
+		case len(m.Services) == 0 && len(m.Overlays) == 0 && len(m.Publish) == 0:
 			return fmt.Errorf("module %s needs a compose file and at least one service (or overlays of other modules' services)", n)
 		case len(m.Services) == 0:
-			// an overlay-only module (#561): it runs nothing, so it costs nothing
-			if m.Compose != "" || m.MemoryMiB != 0 || len(m.Publish) > 0 || len(m.HostAccess) > 0 || len(m.Overrides) > 0 {
-				return fmt.Errorf("module %s runs no service: it takes no compose, memory_mib, publish, host_access or overrides", n)
+			// an overlay-only module (#561): it runs nothing, so it costs nothing.
+			// It may publish only on loopback, a port of a service a module it
+			// requires runs (postgres-port, #596): opting out is removing it.
+			if m.Compose != "" || m.MemoryMiB != 0 || len(m.HostAccess) > 0 || len(m.Overrides) > 0 {
+				return fmt.Errorf("module %s runs no service: it takes no compose, memory_mib, host_access or overrides", n)
 			}
 		case m.Compose == "":
 			return fmt.Errorf("module %s needs a compose file and at least one service", n)
@@ -196,8 +198,14 @@ func (ms *Modes) validateVocabulary() error {
 		m := ms.Modules[n]
 		who := "module " + n
 		for _, p := range m.Publish {
-			if !containsStr(m.Services, p.Service) {
+			switch {
+			case containsStr(m.Services, p.Service):
+			case len(m.Services) > 0:
 				return fmt.Errorf("%s: publish names %q, which it does not run", who, p.Service)
+			case !p.Loopback:
+				return fmt.Errorf("%s: runs no service, so it may publish only on loopback (loopback: true), not %q", who, p.Service)
+			case !ms.requiredRuns(n, p.Service):
+				return fmt.Errorf("%s: publish names %q, which no module it requires runs", who, p.Service)
 			}
 			if err := checkPub(who, p); err != nil {
 				return err
@@ -458,4 +466,17 @@ func (ms *Modes) validateOverlays() error {
 		}
 	}
 	return nil
+}
+
+// requiredRuns: a module that n requires (by name, or a capability's provider)
+// runs service s.
+func (ms *Modes) requiredRuns(n, s string) bool {
+	for _, r := range ms.Modules[n].Requires {
+		for _, c := range ms.candidates(r) {
+			if containsStr(ms.Modules[c].Services, s) {
+				return true
+			}
+		}
+	}
+	return false
 }

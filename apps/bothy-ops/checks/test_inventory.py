@@ -189,6 +189,81 @@ os.environ.pop("BOTHY_OPS_SECRETS", None)
 ok(livepaths.table(os.path.join(tmp, "no-such-repo")) == [], "no table: nothing moved, no crash")
 
 print()
+print("── an installed box (#596): its own layout, still never a value ──")
+inst = os.path.join(tmp, "inst")
+istack = os.path.join(inst, "stack")
+icfg = os.path.join(tmp, "cfg")
+os.makedirs(os.path.join(icfg, "secrets"))
+os.makedirs(os.path.join(istack, "keycloak-init", "admin-client"))
+os.makedirs(os.path.join(inst, "host"))
+ienv = os.path.join(istack, ".env")
+with open(ienv, "w") as fh:
+    fh.write(f"BOTHY_BIND=127.0.0.1\nBOTHY_CONFIG_DIR={icfg}\nPUID=1000\nPOSTGRES_PASSWORD={SENT}-ipg\n"
+             f"KEYCLOAK_OAUTH2_CLIENT_SECRET={SENT}-ikc\nOCI_K8S_TOKEN={SENT}-itok\n")
+os.chmod(ienv, 0o600)
+with open(os.path.join(istack, "compose.yml"), "w") as fh:
+    fh.write("name: bothy\nservices:\n  postgres:\n    environment:\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?x}\n"
+             "  postgres-exporter:\n    environment:\n      DSN: x:${POSTGRES_PASSWORD}@postgres\n"
+             "  grafana:\n    environment:\n      OCI_K8S_TOKEN: ${OCI_K8S_TOKEN:-}\n"
+             "volumes:\n  POSTGRES_PASSWORD_not_a_service: {}\n")
+for n in ("POSTGRES_PASSWORD", "master.key", "OCI_K8S_TOKEN"):
+    with open(os.path.join(icfg, "secrets", n), "w") as fh:
+        fh.write(f"{SENT}-file-{n}")
+    os.chmod(os.path.join(icfg, "secrets", n), 0o600)
+adm = os.path.join(istack, "keycloak-init", "admin-client", "keycloak-admin-client-secret")
+with open(adm, "w") as fh:
+    fh.write(f"{SENT}-admin")
+os.chmod(adm, 0o600)
+with open(os.path.join(inst, "host", "host.json"), "w") as fh:
+    json.dump({"groups": ["core", "updater"], "modules": ["postgres", "sso", "settings-admin", "dashboards"]}, fh)
+tsv = os.path.join(inst, "host", "backup.tsv")
+with open(tsv, "w") as fh:
+    fh.write("# module\tkind\tname\npostgres\tvolume\tpostgres_postgres_data\nsettings\tdir\tbothy-settings/state\n"
+             "x\tvolume\tbothy-other_data\n")
+ibk = os.path.join(tmp, "ibackups")
+os.makedirs(os.path.join(ibk, "postgres"))
+os.makedirs(os.path.join(ibk, "volumes"))
+os.makedirs(os.path.join(ibk, "stray"))
+saved = {k: os.environ.get(k) for k in ("BOTHY_LAYOUT", "BOTHY_STACK_DIR", "BOTHY_INSTALL_ROOT", "BOTHY_ENV_FILE", "BOTHY_BACKUP_TSV", "BACKUP_ROOT")}
+os.environ.update(BOTHY_LAYOUT="installed", BOTHY_STACK_DIR=istack, BOTHY_INSTALL_ROOT=inst, BOTHY_ENV_FILE=ienv,
+                  BOTHY_BACKUP_TSV=tsv, BACKUP_ROOT=ibk)
+try:
+    idoc = inventory.build()
+finally:
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+itext = json.dumps(idoc)
+ok(not leaks(itext), f"no sentinel piece in the installed document (found: {leaks(itext)[:3]})")
+ok(inventory.config_path(ienv, "BOTHY_CONFIG_DIR") == icfg, "the config dir is read from .env by name")
+try:
+    inventory.config_path(ienv, "POSTGRES_PASSWORD")
+    ok(False, "config_path refuses a credential key")
+except ValueError:
+    ok(True, "config_path refuses a credential key")
+ikeys = {k["key"]: k for k in idoc["credentials"]["env"]["keys"]}
+ok(ikeys["POSTGRES_PASSWORD"]["usedBy"] == ["postgres", "postgres-exporter"],
+   f"usedBy names the services of compose.yml, not volumes: {ikeys['POSTGRES_PASSWORD']['usedBy']}")
+ok(ikeys["OCI_K8S_TOKEN"]["usedBy"] == ["grafana"] and ikeys["OCI_K8S_TOKEN"]["credential"], "an imported token is listed")
+ok("bothy update" in (ikeys["POSTGRES_PASSWORD"]["rotate"] or "") and "just" not in (ikeys["POSTGRES_PASSWORD"]["rotate"] or ""),
+   "rotation says what is true on an installed box, never a `just` recipe")
+ifiles = {f["id"]: f for f in idoc["credentials"]["files"]}
+ok({"secret-POSTGRES_PASSWORD", "secret-master.key", "secret-OCI_K8S_TOKEN", "keycloak-admin"} <= set(ifiles)
+   and "kube-token" not in ifiles, f"the config dir's secrets and the module files, no cluster rows without the cluster module: {sorted(ifiles)}")
+ok(ifiles["secret-POSTGRES_PASSWORD"]["actualMode"] == "600" and ifiles["keycloak-admin"]["present"] is True,
+   "modes and presence are read")
+iclients = {c["id"]: c for c in idoc["credentials"]["clients"]}
+ok(set(iclients) == {"oauth2-proxy", "bothy-admin"} and iclients["bothy-admin"]["set"] is True,
+   f"the realm's clients with a secret on this box: {sorted(iclients)}")
+isets = {x["name"]: x for x in idoc["backups"]["sets"]}
+ok(isets["postgres"]["managed"] and isets["volumes"]["managed"] and not isets["stray"]["managed"],
+   "the declared sets are managed, anything else is not")
+ok(idoc["backups"]["command"] == "systemctl --user start bothy-backup.service", "the installed backup command")
+ok(not leaks(json.dumps({"c": admin.credentials(), "b": admin.backups()})), "admin.py still serves no value")
+
+print()
 if fails:
     print(f"FAILED: {len(fails)}")
     sys.exit(1)

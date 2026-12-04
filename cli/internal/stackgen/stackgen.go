@@ -209,6 +209,22 @@ type PublishRow struct {
 	Container int    `yaml:"container" json:"container"`
 	Env       string `yaml:"env" json:"env"`
 	Default   int    `yaml:"default" json:"default"`
+	// Loopback publishes the port on 127.0.0.1 ONLY, whatever --bind says: a
+	// port for tools on this machine (psql, an MCP server), never for the
+	// network (#596). Never 0.0.0.0, never the box's address.
+	Loopback bool `yaml:"loopback" json:"loopback,omitempty"`
+}
+
+// LoopbackAddr is where a loopback publish row binds.
+const LoopbackAddr = "127.0.0.1"
+
+// Bind is the host address the row publishes on: 127.0.0.1 for a loopback row,
+// else the install's --bind.
+func (p PublishRow) Bind(bind string) string {
+	if p.Loopback {
+		return LoopbackAddr
+	}
+	return bind
 }
 
 type FileRow struct {
@@ -797,7 +813,9 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 		// ports
 		var ports []any
 		for _, p := range publish {
-			if p.Service == s {
+			if p.Service == s && p.Loopback {
+				ports = append(ports, fmt.Sprintf("%s:${%s:-%d}:%d", LoopbackAddr, p.Env, p.Default, p.Container))
+			} else if p.Service == s {
 				ports = append(ports, fmt.Sprintf("${BOTHY_BIND:-127.0.0.1}:${%s:-%d}:%d", p.Env, p.Default, p.Container))
 			}
 		}

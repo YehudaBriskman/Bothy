@@ -3,6 +3,7 @@ package stackgen
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -58,8 +59,18 @@ func TestFullStack(t *testing.T) {
 	for _, p := range m.Publish {
 		pub = append(pub, p.Service)
 	}
-	if strings.Join(pub, ",") != "traefik,grafana,oauth2-proxy-headlamp,keycloak" {
+	if strings.Join(pub, ",") != "traefik,grafana,oauth2-proxy-headlamp,postgres,keycloak" {
 		t.Errorf("publish rows: %v", pub)
+	}
+	// Postgres for this machine's tools (#596): loopback only, never --bind
+	for _, p := range m.Publish {
+		if (p.Service == "postgres") != p.Loopback {
+			t.Errorf("publish row %+v: only postgres is loopback-only", p)
+		}
+	}
+	if c := string(set.Compose); !strings.Contains(c, "      - 127.0.0.1:${BOTHY_POSTGRES_PORT:-5432}:5432\n") ||
+		strings.Contains(c, "${BOTHY_BIND:-127.0.0.1}:${BOTHY_POSTGRES_PORT") || strings.Contains(c, "      - 0.0.0.0:") {
+		t.Error("full must publish postgres on 127.0.0.1:5432 only")
 	}
 	// devnet is this box's network, adopted: external, never removed by compose down
 	if strings.Join(m.KeptNetworks, ",") != "devnet" || !strings.Contains(string(set.Compose), "  devnet:\n    external: true\n    name: devnet\n") {
@@ -127,13 +138,13 @@ func TestFullStack(t *testing.T) {
 		}
 	}
 	for _, hr := range m.Verify.HTTP {
-		want := strings.HasPrefix(hr.Path, "/-/api/prom/") || strings.HasPrefix(hr.Path, "/-/api/loki/") || hr.Path == "/-/api/files/write"
+		want := strings.HasPrefix(hr.Path, "/-/api/prom/") || strings.HasPrefix(hr.Path, "/-/api/loki/") || hr.Path == "/-/api/files/write" || hr.Path == "/-/api/admin/users"
 		if hr.BehindLogin != want {
 			t.Errorf("health %s behind_login=%v", hr.Path, hr.BehindLogin)
 		}
 	}
 	// the routes standard had to omit, behind the login's gates; nothing ungated reaches ops or settings
-	for _, f := range []string{"auth.yml", "bothy-gates.yml", "bothy-ops.yml", "bothy-updates.yml", "bothy-settings.yml", "bothy-files-write.yml"} {
+	for _, f := range []string{"auth.yml", "bothy-gates.yml", "bothy-ops.yml", "bothy-updates.yml", "bothy-settings.yml", "bothy-files-write.yml", "bothy-admin.yml"} {
 		if _, ok := set.Files["traefik/dynamic/"+f]; !ok {
 			t.Errorf("full's edge lacks %s", f)
 		}
@@ -142,6 +153,125 @@ func TestFullStack(t *testing.T) {
 	checkGolden(t, "full-routes.golden.yml", set.Files["traefik/dynamic/routes.yml"])
 	checkGolden(t, "full-files-write.golden.yml", set.Files["traefik/dynamic/bothy-files-write.yml"])
 	checkFilesWritable(t, set)
+	checkSettingsAdmin(t, set)
+}
+
+// checkSettingsAdmin (#596): Settings > Users, Credentials, Backups and Audit
+// are routed exactly as the dev box's bothy-admin.yml routes them - GET only,
+// one exact Path each, after the identity strip, behind the dev box's own gate
+// (sso-operator); keycloak-init makes the admin client as the installing user and
+// runs the repo's own command unchanged; bothy-ops reads its secret and the
+// notes editor's write log read-only.
+func checkSettingsAdmin(t *testing.T, set *SetOut) {
+	t.Helper()
+	var doc struct {
+		HTTP struct {
+			Routers map[string]struct {
+				Rule        string   `yaml:"rule"`
+				Middlewares []string `yaml:"middlewares"`
+				Service     string   `yaml:"service"`
+			} `yaml:"routers"`
+		} `yaml:"http"`
+	}
+	if err := yaml.Unmarshal(set.Files["traefik/dynamic/bothy-admin.yml"], &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.HTTP.Routers) != 4 {
+		t.Errorf("admin routers: %v", doc.HTTP.Routers)
+	}
+	for _, ep := range []string{"users", "credentials", "backups", "audit"} {
+		r := doc.HTTP.Routers["bothy-admin-"+ep]
+		if r.Rule != "Path(`/-/api/admin/"+ep+"`) && Method(`GET`)" || r.Service != "bothy-admin" ||
+			strings.Join(r.Middlewares, ",") != "bothy-admin-strip,admin-deidentify,sso-operator,sso-errors" {
+			t.Errorf("admin router %s: %q %s %v", ep, r.Rule, r.Service, r.Middlewares)
+		}
+	}
+	c := string(set.Compose)
+	for _, must := range []string{
+		"    entrypoint:\n      - /bin/bash\n      - /bothy-init/keycloak-init.sh\n",
+		"    user: ${PUID:-1000}:${PGID:-1000}\n",
+		"      - ./keycloak-init/admin-client:/admin-client:rw\n",
+		"      - ./keycloak-init/admin-client:/admin-client:ro\n",
+		"      - ./bothy-files/audit:/audit-files:ro\n",
+		"      KEYCLOAK_SECRET_FILE: /admin-client/keycloak-admin-client-secret\n",
+		"      KEYCLOAK_URL: http://keycloak:8080\n",
+		"set -euo pipefail\n", // the repo's own keycloak-init command, still there
+	} {
+		if !strings.Contains(c, must) {
+			t.Errorf("full's compose lacks %q", must)
+		}
+	}
+	kci := c[strings.Index(c, "\n  keycloak-init:\n"):]
+	kci = kci[:strings.Index(kci, "\n  loki:\n")]
+	if !strings.Contains(kci, "    user: ${PUID:-1000}:${PGID:-1000}\n") {
+		t.Error("keycloak-init must run as the installing user (the secret file is bothy-ops')")
+	}
+	// bothy-ops reaches Keycloak by name on a network holding the two of them
+	// and nothing else: never devnet, never a published address
+	var cd struct {
+		Services map[string]struct {
+			Networks []string `yaml:"networks"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal([]byte(strings.NewReplacer("{{", "#", "}}", "#").Replace(c)), &cd); err != nil {
+		t.Fatal(err)
+	}
+	var on []string
+	for name, s := range cd.Services {
+		for _, n := range s.Networks {
+			if n == "bothy-kcadminnet" {
+				on = append(on, name)
+			}
+		}
+		if name == "bothy-ops" && slices.Contains(s.Networks, "devnet") {
+			t.Error("bothy-ops must never join devnet")
+		}
+	}
+	slices.Sort(on)
+	if strings.Join(on, ",") != "bothy-ops,keycloak" {
+		t.Errorf("bothy-kcadminnet holds %v, want bothy-ops and keycloak only", on)
+	}
+	if !strings.Contains(string(set.Files["keycloak-init/init/keycloak-init.sh"]), `default-client-scopes/$scope_id`) {
+		t.Error("the bothy-admin client must carry kc-admin-api (Keycloak 26.8's admin audience, #598)")
+	}
+	if !strings.Contains(string(set.Files["keycloak-init/init/keycloak-init.sh"]), `bash -c "$1"`) {
+		t.Error("the keycloak-init wrapper must run the repo's command unchanged first")
+	}
+}
+
+// The installed admin routes are the dev box's file, gates included (parity).
+func TestInstalledAdminRoutesTrackTheRepos(t *testing.T) {
+	repo, err := os.ReadFile(repoRoot + "/edge/dynamic/bothy-admin.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := os.ReadFile(repoRoot + "/stack/installed/traefik/bothy-admin.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := func(b []byte) string { return string(b[strings.Index(string(b), "\nhttp:\n"):]) }
+	if body(inst) != body(repo) {
+		t.Error("stack/installed/traefik/bothy-admin.yml drifted from edge/dynamic/bothy-admin.yml")
+	}
+	if strings.Count(body(inst), "sso-operator, sso-errors]") != 4 {
+		t.Error("every installed admin router must be behind the dev box's gate, sso-operator")
+	}
+}
+
+// The installed OCI data sources are the dev box's three, verbatim.
+func TestInstalledOCISourcesTrackTheRepos(t *testing.T) {
+	repo, err := os.ReadFile(repoRoot + "/monitoring/provisioning/datasources/datasources.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := os.ReadFile(repoRoot + "/stack/installed/grafana/oci-datasources.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := func(b []byte) string { return string(b[strings.Index(string(b), "  - name: OCI Prometheus"):]) }
+	if from(repo) != from(inst) {
+		t.Error("stack/installed/grafana/oci-datasources.yml drifted from the dev box's OCI data sources")
+	}
 }
 
 // checkFilesWritable (#580): in a set with the login, the notes are writable

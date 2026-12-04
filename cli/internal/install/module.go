@@ -395,7 +395,7 @@ func applySetChange(ctx context.Context, h Host, o Options, rec *Receipt, sc set
 		for _, r := range newSt.Meta.Publish {
 			if !oldPub[r.Env] {
 				newPub = append(newPub, r)
-				p("publishes %s:%d (%s, container port %d)", o.Bind, r.Default, r.Service, r.Container)
+				p("publishes %s:%d (%s, container port %d)", r.Bind(o.Bind), r.Default, r.Service, r.Container)
 			}
 		}
 		oldHA := map[string]bool{}
@@ -432,6 +432,17 @@ func applySetChange(ctx context.Context, h Host, o Options, rec *Receipt, sc set
 	o.pending = &PendingOp{Op: op, Module: c.Module, From: from, To: to}
 	if sc.fromMode != sc.toMode {
 		o.pending.FromMode = sc.fromMode
+	}
+	// --import-env (#596): what the added modules' secrets would otherwise be
+	// generated from - and the only source of an imported-only one (a token
+	// somebody else issued). A held secret is never overwritten.
+	imported, importNames, err := loadImport(o, newSt)
+	if err != nil {
+		return err
+	}
+	o.imported = imported
+	if o.ImportEnv != "" {
+		p("import: %d secret(s) from %s taken verbatim (%s); values are not printed", len(importNames), o.ImportEnv, strings.Join(importNames, ", "))
 	}
 	acts := buildPlan(h, o, newSt, m, msha, rec, images)
 	acts = withPrune(acts, o, oldSt, newSt)

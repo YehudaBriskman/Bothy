@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/BothyBox/bothy/cli/internal/stackgen"
@@ -87,6 +88,27 @@ func checkValue(v string) error {
 	return nil
 }
 
+// The imported-only kinds (stackgen.ImportedKinds, #596): a credential somebody
+// else issued, taken from --import-env and never generated. Each has a shape,
+// checked on import so a wrong file is refused without echoing it.
+var (
+	tokenRe = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]+$`)
+	// one or more PEM blocks on ONE line, each line break written as \n (how an
+	// env file carries a certificate, scripts/gen-oci-grafana-token.sh)
+	pemRe = regexp.MustCompile(`^(-----BEGIN [A-Z0-9 ]{1,40}-----(\\n[A-Za-z0-9+/=]{1,128})+\\n-----END [A-Z0-9 ]{1,40}-----(\\n)?)+$`)
+)
+
+// checkKind says what is wrong with a value for its kind, without repeating it.
+func checkKind(kind, v string) error {
+	switch {
+	case kind == "token" && (len(v) < 16 || len(v) > 8192 || !tokenRe.MatchString(v)):
+		return errors.New("is not a bearer token (16 to 8192 of A-Z a-z 0-9 . _ ~ + / = -)")
+	case kind == "pem" && !pemRe.MatchString(v):
+		return errors.New(`is not a PEM certificate on one line with its line breaks written \n`)
+	}
+	return nil
+}
+
 // envLine renders NAME=value so compose reads the value literally: unquoted
 // when every character is safe, otherwise in single quotes (no interpolation of
 // `$`, no comment at `#`).
@@ -116,6 +138,7 @@ func readSecret(path string) (string, error) {
 type secretState struct {
 	held      map[string]string
 	missing   []stackgen.SecretRow
+	unset     []string // imported-only secrets neither held nor imported
 	loosePerm bool
 	err       error
 }
@@ -126,6 +149,11 @@ func scanSecrets(o Options, st *Stack) secretState {
 		p := o.secretPath(row.Name)
 		fi, err := os.Stat(p)
 		if errors.Is(err, os.ErrNotExist) {
+			if _, imp := o.imported[row.Name]; stackgen.ImportedKinds[row.Kind] && !imp {
+				// never generated: without an import it stays unset (#596)
+				s.unset = append(s.unset, row.Name)
+				continue
+			}
 			s.missing = append(s.missing, row)
 			continue
 		}
@@ -162,6 +190,9 @@ func ensureSecrets(o Options, st *Stack) error {
 	}
 	for _, row := range s.missing {
 		v, ok := o.imported[row.Name]
+		if !ok && stackgen.ImportedKinds[row.Kind] {
+			continue // never generated
+		}
 		if !ok {
 			var err error
 			if v, err = GenerateSecret(row.Kind); err != nil {
@@ -210,13 +241,24 @@ func loadImport(o Options, st *Stack) (map[string]string, []string, error) {
 	if o.ImportEnv == "" {
 		return nil, nil, nil
 	}
-	b, err := os.ReadFile(o.ImportEnv)
-	if err != nil {
-		return nil, nil, fmt.Errorf("--import-env: %w", err)
-	}
-	all, err := ParseEnvFile(b)
-	if err != nil {
-		return nil, nil, fmt.Errorf("--import-env %s: %w", o.ImportEnv, err)
+	all := map[string]string{}
+	for _, f := range append([]string{o.ImportEnv}, o.importExtra...) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, nil, fmt.Errorf("--import-env: %w", err)
+		}
+		one, err := ParseEnvFile(b)
+		if err != nil {
+			return nil, nil, fmt.Errorf("--import-env %s: %w", f, err)
+		}
+		for k, v := range one {
+			if w, ok := all[k]; ok && w != "" && v != "" && w != v {
+				return nil, nil, fmt.Errorf("--import-env %s: %s differs from the value %s carries", f, k, o.ImportEnv)
+			}
+			if v != "" || all[k] == "" {
+				all[k] = v
+			}
+		}
 	}
 	held := scanSecrets(o, st)
 	if held.err != nil {
@@ -230,6 +272,9 @@ func loadImport(o Options, st *Stack) (map[string]string, []string, error) {
 			continue
 		}
 		if err := checkValue(v); err != nil {
+			return nil, nil, fmt.Errorf("--import-env %s: %s %v", o.ImportEnv, row.Name, err)
+		}
+		if err := checkKind(row.Kind, v); err != nil {
 			return nil, nil, fmt.Errorf("--import-env %s: %s %v", o.ImportEnv, row.Name, err)
 		}
 		if h, ok := held.held[row.Name]; ok {
@@ -248,7 +293,14 @@ func loadImport(o Options, st *Stack) (map[string]string, []string, error) {
 func secretEnv(st *Stack, held map[string]string) string {
 	var b strings.Builder
 	for _, row := range st.Meta.Secrets {
-		if v, ok := held[row.Name]; ok {
+		v, ok := held[row.Name]
+		switch {
+		case !ok:
+		case row.Kind == "pem" && checkKind("pem", v) == nil:
+			// double quotes: compose turns each \n back into a line break, and
+			// the shape check leaves nothing else to expand (no $, no quote)
+			b.WriteString(row.Name + "=\"" + v + "\"\n")
+		default:
 			b.WriteString(envLine(row.Name, v))
 		}
 	}

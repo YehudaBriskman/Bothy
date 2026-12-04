@@ -234,7 +234,7 @@ func TestInstallWithHost(t *testing.T) {
 	b := newBox(t)
 	putHostAsset(t, b.o.ChecksumsSrc, "2026.11.0")
 	ho := hostOpts(b)
-	b.systemdOK("bothy-backup.timer bothy-collector.timer")
+	b.systemdOK("bothy-backup.timer bothy-collector.timer bothy-inventory.timer")
 
 	// dry run on a box with no complete receipt: the host step is announced only
 	fresh := opts(t)
@@ -282,7 +282,7 @@ func TestInstallWithHost(t *testing.T) {
 func TestPurgeRemovesOnlyOurHostUnits(t *testing.T) {
 	b := newBox(t)
 	ho := installHostLayer(t, b)
-	foreign := filepath.Join(ho.UserUnitDir, "bothy-inventory.timer")
+	foreign := filepath.Join(ho.UserUnitDir, "bothy-updater-auto.timer") // not core: never written here
 	other := filepath.Join(ho.UserUnitDir, "bothy-updater.path")
 	_ = os.WriteFile(foreign, []byte("[Timer]\nOnCalendar=daily\n"), 0o644)
 	_ = os.WriteFile(other, []byte(hostMarker+" (group updater) for /srv/other/bothy - edits are overwritten.\n[Path]\n"), 0o644)
@@ -299,13 +299,14 @@ func TestPurgeRemovesOnlyOurHostUnits(t *testing.T) {
 	b.h.cmds[b.ca("down", "--remove-orphans")] = ""
 	b.h.cmds["systemctl --user disable --now bothy-backup.timer"] = ""
 	b.h.cmds["systemctl --user disable --now bothy-collector.timer"] = ""
+	b.h.cmds["systemctl --user disable --now bothy-inventory.timer"] = ""
 	b.h.ran = nil
 	out.Reset()
 	err := Uninstall(context.Background(), b.h, UninstallOptions{DataDir: b.o.DataDir, ConfigDir: b.o.ConfigDir, Purge: true, In: strings.NewReader(PurgePhrase + "\n")}, &out)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, n := range []string{"bothy-backup.service", "bothy-backup.timer", "bothy-collector.service", "bothy-collector.timer"} {
+	for _, n := range []string{"bothy-backup.service", "bothy-backup.timer", "bothy-collector.service", "bothy-collector.timer", "bothy-inventory.service", "bothy-inventory.timer"} {
 		if _, err := os.Stat(filepath.Join(ho.UserUnitDir, n)); err == nil {
 			t.Errorf("purge left %s", n)
 		}
@@ -318,7 +319,7 @@ func TestPurgeRemovesOnlyOurHostUnits(t *testing.T) {
 	if !ranAny(b.h, "systemctl --user disable --now bothy-backup.timer") || !ranAny(b.h, "systemctl --user daemon-reload") {
 		t.Errorf("purge did not disable the timers: %v", b.h.ran)
 	}
-	if ranAny(b.h, "disable --now bothy-inventory.timer") || ranAny(b.h, "disable --now bothy-updater.path") {
+	if ranAny(b.h, "disable --now bothy-updater-auto.timer") || ranAny(b.h, "disable --now bothy-updater.path") {
 		t.Errorf("purge disabled a unit it did not write: %v", b.h.ran)
 	}
 	if !strings.Contains(out.String(), "keeping "+foreign) {
@@ -335,24 +336,24 @@ func TestPurgeRemovesOnlyOurHostUnits(t *testing.T) {
 func TestPlainUninstallStopsOurHostUnits(t *testing.T) {
 	b := newBox(t)
 	ho := installHostLayer(t, b)
-	foreign := filepath.Join(ho.UserUnitDir, "bothy-inventory.timer")
+	foreign := filepath.Join(ho.UserUnitDir, "bothy-updater-auto.timer") // not core: never written here
 	_ = os.WriteFile(foreign, []byte("[Timer]\nOnCalendar=daily\n"), 0o644)
 	b.h.cmds["systemctl is-enabled bothy-minikube.service"] = "enabled\n"
 	b.h.cmds["systemctl is-enabled bothy-wsl-fix-mtu.service"] = "!not-found\n"
 	b.h.cmds[b.ca("down", "--remove-orphans")] = ""
-	b.h.cmds["systemctl --user disable --now bothy-backup.timer bothy-collector.timer"] = ""
+	b.h.cmds["systemctl --user disable --now bothy-backup.timer bothy-collector.timer bothy-inventory.timer"] = ""
 	b.h.ran = nil
 	var out bytes.Buffer
 	if err := Uninstall(context.Background(), b.h, UninstallOptions{DataDir: b.o.DataDir, ConfigDir: b.o.ConfigDir}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if !ranAny(b.h, "systemctl --user disable --now bothy-backup.timer bothy-collector.timer") {
+	if !ranAny(b.h, "systemctl --user disable --now bothy-backup.timer bothy-collector.timer bothy-inventory.timer") {
 		t.Errorf("plain uninstall did not stop the timers: %v\n%s", b.h.ran, out.String())
 	}
-	if ranAny(b.h, "bothy-inventory.timer") {
+	if ranAny(b.h, "bothy-updater-auto.timer") {
 		t.Errorf("plain uninstall touched a unit it did not write: %v", b.h.ran)
 	}
-	for _, n := range []string{"bothy-backup.service", "bothy-backup.timer", "bothy-collector.service", "bothy-collector.timer"} {
+	for _, n := range []string{"bothy-backup.service", "bothy-backup.timer", "bothy-collector.service", "bothy-collector.timer", "bothy-inventory.timer"} {
 		if _, err := os.Stat(filepath.Join(ho.UserUnitDir, n)); err != nil {
 			t.Errorf("plain uninstall removed %s: %v", n, err)
 		}
@@ -365,13 +366,13 @@ func TestPlainUninstallStopsOurHostUnits(t *testing.T) {
 	}
 
 	// a reinstall with the host layer enables them again
-	b.h.cmds["systemctl --user enable --now bothy-backup.timer bothy-collector.timer"] = ""
+	b.h.cmds["systemctl --user enable --now bothy-backup.timer bothy-collector.timer bothy-inventory.timer"] = ""
 	b.h.ran = nil
 	out.Reset()
 	if err := InstallWithHost(context.Background(), b.h, ho, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if !ranAny(b.h, "systemctl --user enable --now bothy-backup.timer bothy-collector.timer") {
+	if !ranAny(b.h, "systemctl --user enable --now bothy-backup.timer bothy-collector.timer bothy-inventory.timer") {
 		t.Errorf("install --host did not enable the timers again: %v\n%s", b.h.ran, out.String())
 	}
 }
