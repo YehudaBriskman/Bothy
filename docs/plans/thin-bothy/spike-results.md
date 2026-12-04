@@ -558,6 +558,25 @@ adopted volume (a warning only; the install's adoption is by name). Not proven h
 units ran in this guest; unit-tested), a checkout with a running cluster overlay (unit-tested; #575's own lab covers the module),
 system units (only printed), and a box whose Keycloak admin password differs from `DEV_LOGIN_PASSWORD` (refused, unit-tested).
 
+## Lab acceptance of cluster tier parity, #576 (2026-12-04)
+
+Release 0.9.0 built from `feat/cluster-parity` (6f19dbe plus a VERSION commit), as in the #561 section: the own images were built in the
+guest and served from its `127.0.0.1:5000`, with local `--manifest`/`--checksums`. Guest: a fresh lab-full (4 vCPU, 8 GiB), Ubuntu 24.04,
+Docker from apt, minikube v1.39.0 (docker driver, profile `labk8s`, `--memory=2000 --cpus=2`, node 192.168.49.2), kubectl v1.37.3, helm
+v3.19.0. In the cluster: namespace `lab-dev`, ConfigMap `thales` (`LOG_LEVEL`, `CORS_ORIGIN`), and a Deployment whose container is
+named `postgres`, logging one line every 5 s.
+
+| Step | Result | Evidence |
+|---|---|---|
+| `install --mode full`, then `minikube start` | **PASS** | exit 0. Installed before the cluster (the memory rule this PR documents). |
+| `module add cluster --cluster-network labk8s --cluster-address 192.168.49.2 --cluster-namespaces lab-dev` | **PASS** | exit 0 in 29 s, verified by bytes. `.env` has `KUBE_NAMESPACES=lab-dev`. bothy-ops has `KUBE_NAMESPACES=lab-dev` and `/settings-run/settings.sock` (read-only). The store's `settings/` and `run/` are still 0700. Alloy runs `/etc/alloy` and is healthy. |
+| `host install --with cluster --cluster-profile labk8s`, then the token unit | **PASS after two fixes** | `host.env` has `BOTHY_COLLECTOR_K8S_CONTEXT=labk8s`. First runs: exit 1. (a) The generated can-i rows expect `list routes.route.openshift.io` = yes, which a plain minikube does not serve. Both probe functions now report a granted kind the cluster does not serve as `n/a`. (b) Before the first run, `cat` of the not-yet-written pod-log files failed under `pipefail`. After the fixes: exit 0. bothy-ops' Roles are in `lab-dev`, every can-i row ok. The pod-log token is written, `kubernetes.alloy` is copied in, "Alloy reloaded". The collector's kubeconfig is written, and its first call succeeds. A second run does not reload Alloy (nothing changed). `bothy host status` exits 0. |
+| Pod logs in Loki | **PASS** | `{namespace="lab-dev"}` returns the Deployment's lines with labels `cluster="labk8s"`, `job="kubernetes-pods"`, `k8s_container="postgres"`, `namespace`, `pod`. There is no `container` or `instance` label, and `{container="postgres", namespace=~".+"}` is empty. 10 pod streams, all `cluster="labk8s"`. The Alloy log has 0 errors. |
+| Collector | **PASS** | `bothy-collector.service` exit 0, with no "kubeconfig is absent" warning. `projects.json` names `lab-dev` and the `logger` deployment. |
+| ConfigMap editing from the console API | **PASS** | Through the Keycloak login (oauth2-proxy cookie jar): `/-/api/kube/catalog` lists `namespaces: ["lab-dev"]`. `/-/api/settings/locks` shows all six configmap categories open (v1) and the seven env categories locked. `patch-key LOG_LEVEL=debug` returns 200. `patch-key CORS_ORIGIN` (category `address`, open by default) returns 200. The same in `thales-dev` returns 403 "acts on lab-dev only". After an admin locks `address` through `PUT /-/api/settings/lock`, `CORS_ORIGIN` returns 403 and `LOG_LEVEL` still returns 200. After unlocking, `CORS_ORIGIN` returns 200 again. kubectl shows the values. |
+
+The VM was destroyed afterwards.
+
 ## Follow-up spikes these results raise (2026-11-16; S5d, S6b and S16 have since been run, see above)
 
 | ID | Question | Why |

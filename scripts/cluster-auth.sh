@@ -118,7 +118,8 @@ fi
 # 3. pod logs - only when the stack runs Alloy (the module's overlay made the dir)
 logs="$BOTHY_STACK_DIR/alloy/kube-logs"
 if [ -d "$logs" ]; then
-  before="$(cat "$logs/token" "$logs/ca.crt" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy" 2>/dev/null | sha256sum)"
+  # (missing before the first run: that is a change too - pipefail must not stop us)
+  before="$({ cat "$logs/token" "$logs/ca.crt" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy" 2>/dev/null || true; } | sha256sum)"
   bash "$code/scripts/gen-pod-logs-token.sh" "$logs"
   install -m 644 "$code/stack/installed/alloy/kubernetes.alloy" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy"
   after="$(cat "$logs/token" "$logs/ca.crt" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy" | sha256sum)"
