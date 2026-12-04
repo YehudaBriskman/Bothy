@@ -40,6 +40,7 @@
 # KUBE_NODE, KUBE_NETWORK, KUBE_NAMESPACES and KUBE_CONFIGMAP are the module's inputs, read
 # (never sourced) from the stack's .env.
 set -euo pipefail
+reload_failed=""
 
 code="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${BOTHY_STACK_DIR:?not set - run through bothy-cluster-auth.service (bothy host install --with cluster)}"
@@ -138,16 +139,36 @@ if [ -d "$logs" ]; then
   bash "$code/scripts/gen-pod-logs-token.sh" "$logs"
   install -m 644 "$code/stack/installed/alloy/kubernetes.alloy" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy"
   after="$(cat "$logs/token" "$logs/ca.crt" "$BOTHY_STACK_DIR/alloy/alloy/kubernetes.alloy" | sha256sum)"
-  if [ "$before" != "$after" ]; then
+  # A reload that could not be sent is remembered (#591): the next run finds
+  # the hashes unchanged and would never send it, so pod logs stayed off until
+  # a person sent the HUP. The marker sits beside the mounted dirs, not in one.
+  pending="$BOTHY_STACK_DIR/alloy/.reload-pending"
+  if [ "$before" != "$after" ] || [ -e "$pending" ]; then
     # The stack's Alloy, found by its compose labels (this stack dir's project).
-    ids="$(docker ps -q --filter "label=com.docker.compose.project.working_dir=$BOTHY_STACK_DIR" \
-                       --filter label=com.docker.compose.service=alloy 2>/dev/null || true)"
-    if [ -n "$ids" ]; then
+    # A failing `docker ps` is NOT "not running" (a user manager started before
+    # the user joined the docker group gets "permission denied"): say so, keep
+    # the reload pending, and fail the unit so `systemctl --user status` shows it.
+    derr="$(mktemp)"
+    if ! ids="$(docker ps -q --filter "label=com.docker.compose.project.working_dir=$BOTHY_STACK_DIR" \
+                            --filter label=com.docker.compose.service=alloy 2>"$derr")"; then
+      : > "$pending"
+      echo "cluster-auth: cannot ask Docker for the stack's Alloy ($(head -n 1 "$derr")) - the pod-log reload is pending and the next run retries it" >&2
+      reload_failed=1
+    elif [ -n "$ids" ]; then
       # shellcheck disable=SC2086 # one id per word
-      docker kill --signal HUP $ids >/dev/null && echo "cluster-auth: Alloy reloaded (pod logs)"
+      if docker kill --signal HUP $ids >/dev/null 2>&1; then
+        rm -f "$pending"
+        echo "cluster-auth: Alloy reloaded (pod logs)"
+      else
+        : > "$pending"
+        echo "cluster-auth: the HUP to Alloy failed - the pod-log reload is pending and the next run retries it" >&2
+        reload_failed=1
+      fi
     else
+      rm -f "$pending"
       echo "cluster-auth: Alloy is not running - it reads pod logs when it starts"
     fi
+    rm -f "$derr"
   fi
 else
   echo "cluster-auth: no Alloy in the stack (the logs module) - pod logs skipped"
@@ -156,4 +177,8 @@ fi
 #    never with the person's admin credential), its context named for this one
 BOTHY_COLLECTOR_KUBE_API="https://$KUBE_NODE:8443" bash "$code/scripts/gen-collector-token.sh"
 
+if [ -n "${reload_failed:-}" ]; then
+  echo "cluster-auth: done, except the pod-log reload (pending; retried on the next run)" >&2
+  exit 1
+fi
 echo "cluster-auth: done (context $KUBE_CONTEXT, node $KUBE_NODE on $KUBE_NETWORK)"

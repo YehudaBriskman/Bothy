@@ -267,13 +267,22 @@ func TestAttestation(t *testing.T) {
 	const src = "https://example.test/checksums.txt"
 	run := func(h *fakeHost, require bool) (string, error) {
 		var out bytes.Buffer
-		err := checkAttestation(context.Background(), h, src, cb, &out, require)
+		pol := AttestWarn
+		if require {
+			pol = AttestRequire
+		}
+		err := checkAttestation(context.Background(), h, src, cb, &out, pol)
+		return out.String(), err
+	}
+	closed := func(h *fakeHost, from string) (string, error) {
+		var out bytes.Buffer
+		err := checkAttestation(context.Background(), h, from, cb, &out, AttestClosed)
 		return out.String(), err
 	}
 	wantCmd := "gh attestation verify checksums.txt --repo " + AttestRepo
 
 	var out bytes.Buffer
-	if err := checkAttestation(context.Background(), newHost(), "/tmp/checksums.txt", cb, &out, false); err != nil || !strings.Contains(out.String(), "SKIPPED") || !strings.Contains(out.String(), "local file") {
+	if err := checkAttestation(context.Background(), newHost(), "/tmp/checksums.txt", cb, &out, AttestWarn); err != nil || !strings.Contains(out.String(), "SKIPPED") || !strings.Contains(out.String(), "local file") {
 		t.Fatalf("local: %v %s", err, out.String())
 	}
 	h := newHost()
@@ -283,6 +292,27 @@ func TestAttestation(t *testing.T) {
 	}
 	if _, err := run(h, true); err == nil || !strings.Contains(err.Error(), "--require-attestation") || !strings.Contains(err.Error(), wantCmd) {
 		t.Fatalf("no gh + require must fail with the command: %v", err)
+	}
+	// install and migrate fail closed (#542 decision 5): a release download
+	// that cannot be checked is refused and names --skip-attestation; a local
+	// checksums.txt (nothing to attest) is still only skipped
+	if _, err := closed(h, src); err == nil || !strings.Contains(err.Error(), "--skip-attestation") || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("no gh, fail closed: %v", err)
+	}
+	if o, err := closed(h, "/tmp/checksums.txt"); err != nil || !strings.Contains(o, "SKIPPED") {
+		t.Fatalf("local file, fail closed must skip: %v %s", err, o)
+	}
+	if got := (Options{AttestFailClosed: true}).attestPolicy(); got != AttestClosed {
+		t.Fatalf("install's default policy: %v", got)
+	}
+	if got := (Options{AttestFailClosed: true, SkipAttestation: true}).attestPolicy(); got != AttestWarn {
+		t.Fatalf("--skip-attestation: %v", got)
+	}
+	if got := (Options{AttestFailClosed: true, RequireAttestation: true}).attestPolicy(); got != AttestRequire {
+		t.Fatalf("--require-attestation wins: %v", got)
+	}
+	if got := (Options{}).attestPolicy(); got != AttestWarn {
+		t.Fatalf("update's default policy: %v", got)
 	}
 
 	cases := []struct {
@@ -320,6 +350,9 @@ func TestAttestation(t *testing.T) {
 		if _, err := run(h, true); err == nil {
 			t.Errorf("%s: --require-attestation must make the skip fatal", c.name)
 		}
+		if _, err := closed(h, src); err == nil || !strings.Contains(err.Error(), "--skip-attestation") {
+			t.Errorf("%s: install's fail-closed policy must refuse: %v", c.name, err)
+		}
 	}
 
 	h = newHost()
@@ -347,7 +380,7 @@ func TestAttestationFakeGhOnPath(t *testing.T) {
 	}
 	try := func() (string, error) {
 		var out bytes.Buffer
-		err := checkAttestation(context.Background(), SysHost{}, src, cb, &out, false)
+		err := checkAttestation(context.Background(), SysHost{}, src, cb, &out, AttestWarn)
 		return out.String(), err
 	}
 	// gh 2.45: --version works, `attestation` is unknown.

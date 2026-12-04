@@ -78,7 +78,7 @@ func Update(ctx context.Context, h Host, o Options, check bool, out io.Writer) e
 		return err
 	}
 	p("manifest: release-manifest.json sha256 %s matches checksums.txt; version %s commit %s", msha[:12], m.Version, m.Commit[:12])
-	if err := checkAttestation(ctx, h, o.ChecksumsSrc, cb, out, o.RequireAttestation); err != nil {
+	if err := checkAttestation(ctx, h, o.ChecksumsSrc, cb, out, o.attestPolicy()); err != nil {
 		return err
 	}
 	if cmpVersion(m.Version, rec.Version) < 0 && !o.AllowDowngrade {

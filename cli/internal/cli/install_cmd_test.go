@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BothyBox/bothy/cli/internal/install"
 )
 
 func TestApplyArgsForwardsPolicyNeverDiscovery(t *testing.T) {
@@ -67,5 +69,35 @@ func TestUpdateInACheckoutNamesJustUpgrade(t *testing.T) {
 	}
 	if got := updateIn(t.TempDir()); strings.Contains(got, "development checkout") {
 		t.Errorf("outside a checkout: %q", got)
+	}
+}
+
+// #591: a repeated --with is merged (it is a list); any other repeated value
+// flag is refused instead of keeping the last one silently.
+func TestRepeatedFlags(t *testing.T) {
+	_, flags, err := splitArgs([]string{"host", "install", "--with", "updater", "--with=cluster"})
+	if err != nil || flags["with"] != "updater,cluster" {
+		t.Fatalf("--with merged: %v %q", err, flags["with"])
+	}
+	if _, _, err := splitArgs([]string{"install", "--root", "/a/bothy", "--root", "/b/bothy"}); err == nil || !strings.Contains(err.Error(), "--root is given twice") {
+		t.Fatalf("repeated --root: %v", err)
+	}
+	if _, flags, err := splitArgs([]string{"install", "--mode", "full", "--mode", "full", "--dry-run", "--dry-run"}); err != nil || flags["mode"] != "full" {
+		t.Fatalf("the same value twice is harmless: %v", err)
+	}
+}
+
+// #542 decision 5: install and migrate fail closed unless --skip-attestation.
+func TestAttestFlags(t *testing.T) {
+	var o install.Options
+	if err := attestFlags(&o, map[string]string{}); err != nil || !o.AttestFailClosed || o.SkipAttestation {
+		t.Fatalf("default: %v %+v", err, o)
+	}
+	o = install.Options{}
+	if err := attestFlags(&o, map[string]string{"skip-attestation": "true"}); err != nil || !o.SkipAttestation {
+		t.Fatalf("--skip-attestation: %v %+v", err, o)
+	}
+	if err := attestFlags(&o, map[string]string{"skip-attestation": "true", "require-attestation": "true"}); err == nil {
+		t.Fatal("both flags accepted")
 	}
 }

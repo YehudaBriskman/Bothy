@@ -28,11 +28,12 @@ func (SysHost) Getenv(k string) string { return os.Getenv(k) }
 // at the call sites. `bothy migrate` (#539) adds three exact shapes on a
 // checkout: `git -C DIR status --porcelain` (read only), and the checkout's own
 // `just` recipes it may run (backup, and the bring-up recipes of the way back,
-// the apps one with BOTHY_UP_NO_BUILD/BOTHY_IMAGE_TAG through `env`). Nothing
+// the apps one with BOTHY_UP_NO_BUILD/BOTHY_IMAGE_TAG through `env`), and
+// `kubectl --context CTX get namespaces -o name` (read only). Nothing
 // that needs root is on it (I4).
 func (SysHost) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	if !allowedCommand(name, args) {
-		return nil, fmt.Errorf("install: refusing to run %q (only docker, gh attestation verify, systemctl --user, read-only systemctl queries, loginctl show-user, git status and a checkout's own just recipes are ever run)", name)
+		return nil, fmt.Errorf("install: refusing to run %q (only docker, gh attestation verify, systemctl --user, read-only systemctl queries, loginctl show-user, git status, kubectl get namespaces and a checkout's own just recipes are ever run)", name)
 	}
 	return exec.CommandContext(ctx, name, args...).CombinedOutput()
 }
@@ -54,6 +55,11 @@ func allowedCommand(name string, args []string) bool {
 		return len(args) == 4 && args[0] == "-C" && filepath.IsAbs(args[1]) && args[2] == "status" && args[3] == "--porcelain"
 	case "just":
 		return justAllowed(args)
+	case "kubectl":
+		// migrate (#542 decision 1): the namespaces the checkout's cluster
+		// really has, read only, through the checkout's own context
+		return len(args) == 6 && args[0] == "--context" && profileRe.MatchString(args[1]) &&
+			args[2] == "get" && args[3] == "namespaces" && args[4] == "-o" && args[5] == "name"
 	case "env":
 		return len(args) == 8 && args[0] == "BOTHY_UP_NO_BUILD=1" && imageTagArg.MatchString(args[1]) && args[2] == "just" &&
 			justAllowed(args[3:]) && args[7] == "up-apps"

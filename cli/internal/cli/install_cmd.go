@@ -22,7 +22,7 @@ const installHelpText = `bothy install - install BothyBox on this machine from t
   bothy install [--mode MODE] [--modules a,b,c] [--yes] [--bind 127.0.0.1] [--port 80] [--dry-run]
                 [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
                 [--allow-downgrade] [--import-env FILE] [--expose-unauthenticated]
-                [--INPUT VALUE ...] [--host]
+                [--INPUT VALUE ...] [--host] [--skip-attestation | --require-attestation]
   bothy update [--check] [--to vX.Y.Z] [--this-release] [--dry-run] [--allow-downgrade]
                [--require-attestation] [--wait-timeout SECONDS] [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
   bothy uninstall [--purge] [--dry-run] [--root DIR] [--config-dir DIR]
@@ -59,10 +59,14 @@ plugin) and a user who can use it. Everything it would do is printed first;
              lines, e.g. a checkout box's .env) verbatim instead of generating
              them, and any input not given as a flag (BOX_IP, DEV_LOGIN_USER). A secret this machine already holds is never replaced; a
              different value in FILE is refused. Values are never printed.
-  --require-attestation   make a skipped attestation check fatal (no gh, gh too old
-             or not logged in, a network error, a local source). Without it those
-             cases are skipped with a printed command; a verdict of "not attested"
-             from gh is always fatal. The sha256 checks are never skipped.
+  --skip-attestation   install a release download whose attestation cannot be
+             checked (no gh, gh too old or not logged in, a network error). Without
+             it ` + "`bothy install`" + ` refuses such a release, as scripts/install.sh does; a
+             local --checksums file has nothing to attest and is never refused for it.
+             A verdict of "not attested" from gh is always fatal. The sha256 checks
+             are never skipped.
+  --require-attestation   make every skipped attestation check fatal, a local
+             source included (update: without it a skip is printed with the command).
 
 update asks GitHub for the latest stable release (MAJOR.MINOR.PATCH; drafts and
 prereleases are ignored). When it is newer than this binary it downloads that
@@ -127,6 +131,9 @@ func cmdInstall(args []string, flags map[string]string, g globals, io IO) error 
 	}
 	o, err := installOptions(flags, io)
 	if err != nil {
+		return err
+	}
+	if err := attestFlags(&o, flags); err != nil {
 		return err
 	}
 	ctx, cancel := signalContext()
@@ -358,6 +365,23 @@ func installOptions(flags map[string]string, io IO) (install.Options, error) {
 		o.ChecksumsSrc = base + "/checksums.txt"
 	}
 	return o, nil
+}
+
+// attestFlags: `bothy install` and `bothy migrate` fail closed on a release
+// download whose attestation cannot be verified (#542 decision 5, as
+// scripts/install.sh does); --skip-attestation is the explicit way past it.
+func attestFlags(o *install.Options, flags map[string]string) error {
+	for _, k := range []string{"skip-attestation", "require-attestation"} {
+		if v, ok := flags[k]; ok && v != "true" {
+			return usagef("--%s takes no value (got %q)", k, v)
+		}
+	}
+	if flags["skip-attestation"] == "true" && flags["require-attestation"] == "true" {
+		return usagef("--skip-attestation and --require-attestation contradict each other: give one")
+	}
+	o.AttestFailClosed = true
+	o.SkipAttestation = flags["skip-attestation"] == "true"
+	return nil
 }
 
 func signalContext() (context.Context, context.CancelFunc) {

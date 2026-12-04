@@ -177,6 +177,12 @@ type HostOptions struct {
 	Home, Path     string
 	Python         string
 	Binary         string // this bothy binary (host.env BOTHY_BIN): what the updater runs `bothy update` with
+	// BackupMirror is the backup's second copy (#588): BOTHY_BACKUP_MIRROR in
+	// host.env, a directory on another device. BackupMirrorSet says it was
+	// given (--backup-mirror DIR, or none to clear it); otherwise the value
+	// host.json remembers is kept.
+	BackupMirror    string
+	BackupMirrorSet bool
 }
 
 // hostState is <root>/host/host.json: what `host install` chose, so status,
@@ -189,6 +195,9 @@ type hostState struct {
 	// Modules is the module set backup.tsv was last written for: by `host
 	// install`, `bothy update`, and `module add|remove` / `mode set` (#563).
 	Modules []string `json:"modules,omitempty"`
+	// BackupMirror is host.env's BOTHY_BACKUP_MIRROR (#588), so a re-run
+	// (and `bothy install --host`, `migrate`) keeps the second copy.
+	BackupMirror string `json:"backup_mirror,omitempty"`
 }
 
 func (ho HostOptions) params() HostParams {
@@ -238,6 +247,11 @@ func hostEnv(ho HostOptions) []byte {
 		// the cluster group (#576): the context the collector names on every
 		// kubectl call, as scripts/cluster-auth.sh names its kubeconfig's
 		rows = append(rows, [2]string{"BOTHY_COLLECTOR_K8S_CONTEXT", ho.ClusterProfile})
+	}
+	if ho.BackupMirror != "" {
+		// the backup's second copy (#588): scripts/backup.sh copies the small
+		// sets there; checked by checkMirror before it is written
+		rows = append(rows, [2]string{"BOTHY_BACKUP_MIRROR", ho.BackupMirror})
 	}
 	if ho.Binary != "" && unitPathRe.MatchString(ho.Binary) {
 		// the binary `bothy update` runs as, when the updater asks it to
@@ -412,6 +426,14 @@ func HostInstall(ctx context.Context, h Host, ho HostOptions, out io.Writer) err
 	if err != nil {
 		return err
 	}
+	if !ho.BackupMirrorSet {
+		if prev, _ := readHostState(ho); prev != nil {
+			ho.BackupMirror = prev.BackupMirror
+		}
+	}
+	if err := checkMirror(ho); err != nil {
+		return err
+	}
 	units, err := RenderHostUnits(ho.params(), ho.Groups)
 	if err != nil {
 		return err
@@ -432,7 +454,7 @@ func HostInstall(ctx context.Context, h Host, ho HostOptions, out io.Writer) err
 		if checksums, err = Fetch(ho.ChecksumsSrc); err != nil {
 			return fmt.Errorf("fetch checksums.txt: %w", err)
 		}
-		if err := checkAttestation(ctx, h, ho.ChecksumsSrc, checksums, out, ho.RequireAttestation); err != nil {
+		if err := checkAttestation(ctx, h, ho.ChecksumsSrc, checksums, out, ho.attestPolicy()); err != nil {
 			return err
 		}
 		if _, err := ChecksumFor(checksums, HostAssetName(rec.Version)); err != nil {
@@ -445,7 +467,7 @@ func HostInstall(ctx context.Context, h Host, ho HostOptions, out io.Writer) err
 	}
 	opt := dedupe(optGroups(ho.Groups))
 	sort.Strings(opt)
-	stb, _ := json.MarshalIndent(hostState{Groups: append([]string{HostCore}, opt...), ClusterProfile: ho.ClusterProfile, User: ho.User, UserUnitDir: ho.UserUnitDir, Modules: moduleNames(st)}, "", "  ")
+	stb, _ := json.MarshalIndent(hostState{Groups: append([]string{HostCore}, opt...), ClusterProfile: ho.ClusterProfile, User: ho.User, UserUnitDir: ho.UserUnitDir, Modules: moduleNames(st), BackupMirror: ho.BackupMirror}, "", "  ")
 	files[filepath.Join(ho.hostDir(), "host.json")] = append(stb, '\n')
 	for _, u := range units {
 		files[ho.unitPath(u)] = u.Content
@@ -560,6 +582,7 @@ func HostInstall(ctx context.Context, h Host, ho HostOptions, out io.Writer) err
 	if !lingerOn(ctx, h, ho.User) {
 		p("\nnote: linger is off for %s, so these timers run only while you are logged in. Turn it on (no sudo needed for your own user on most systems):\n  loginctl enable-linger %s", ho.User, ho.User)
 	}
+	mirrorNote(p, ho)
 	printSudo(p, ho, units, drop)
 	p("\nhost layer installed: units run %s (release %s). `bothy host status` shows them.", filepath.Join(ho.hostDir(), "current"), strings.TrimPrefix(rec.Version, "v"))
 	return nil
@@ -692,7 +715,7 @@ func HostStatus(ctx context.Context, h Host, ho HostOptions, out io.Writer) erro
 		p("host layer: not installed in %s (run `bothy host install`)", ho.DataDir)
 		return nil
 	}
-	ho.Groups, ho.ClusterProfile = optGroups(s.Groups), s.ClusterProfile
+	ho.Groups, ho.ClusterProfile, ho.BackupMirror = optGroups(s.Groups), s.ClusterProfile, s.BackupMirror
 	if s.UserUnitDir != "" {
 		ho.UserUnitDir = s.UserUnitDir
 	}
@@ -748,10 +771,39 @@ func HostStatus(ctx context.Context, h Host, ho HostOptions, out io.Writer) erro
 	if !lingerOn(ctx, h, ho.User) {
 		p("\nnote: linger is off for %s: the user timers run only while you are logged in (`loginctl enable-linger %s`)", ho.User, ho.User)
 	}
+	mirrorNote(p, ho)
 	if problems > 0 {
 		return fmt.Errorf("host layer: %d thing(s) need `bothy host install`", problems)
 	}
 	return nil
+}
+
+// checkMirror: the mirror goes into host.env, an EnvironmentFile, so it must
+// be a plain absolute path; and backup.sh copies secrets there, so it is never
+// inside the install root.
+func checkMirror(ho HostOptions) error {
+	m := ho.BackupMirror
+	if m == "" {
+		return nil
+	}
+	if !unitPathRe.MatchString(m) {
+		return fmt.Errorf("backup mirror %q cannot go into host.env: it must be an absolute path without spaces, quotes, %%, $ or newlines", m)
+	}
+	if rel, err := filepath.Rel(ho.DataDir, m); err == nil && !strings.HasPrefix(rel, "..") {
+		return fmt.Errorf("backup mirror %s is inside the install root %s: a second copy belongs on another device", m, ho.DataDir)
+	}
+	return nil
+}
+
+// mirrorNote is the checkout's `just doctor` rule on an installed box (#588):
+// no mirror means every backup shares a device with the data. A warning, not
+// a problem status counts: it is a choice, not a stale file.
+func mirrorNote(p func(string, ...any), ho HostOptions) {
+	if ho.BackupMirror == "" {
+		p("\nwarning: no backup mirror: the backups share a device with the data. Set a second copy on another device with `bothy host install --backup-mirror DIR` (BOTHY_BACKUP_MIRROR; docs/guide/backups.md).")
+		return
+	}
+	p("\nbackup mirror: %s (the small sets are copied there on every backup)", ho.BackupMirror)
 }
 
 func versionOrNone(s string) string {

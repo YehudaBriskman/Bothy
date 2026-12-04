@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -38,7 +39,12 @@ type Options struct {
 	// RequireAttestation makes a SKIPPED attestation check fatal (a verdict of
 	// "not attested" is fatal either way).
 	RequireAttestation bool
-	WaitTimeout        int // seconds `compose up --wait` may take; 0 means 180
+	// AttestFailClosed is `bothy install`'s and `bothy migrate`'s default
+	// (#542 decision 5): a release download whose attestation cannot be
+	// verified is refused, unless SkipAttestation (--skip-attestation).
+	AttestFailClosed bool
+	SkipAttestation  bool
+	WaitTimeout      int // seconds `compose up --wait` may take; 0 means 180
 	// ImportEnv is a KEY=value file (a checkout box's .env) whose declared
 	// secrets are taken verbatim instead of generated (`--import-env`, for
 	// `bothy migrate`). Install only; a held secret is never replaced by it.
@@ -356,7 +362,7 @@ func Install(ctx context.Context, h Host, o Options, out io.Writer) error {
 		return err
 	}
 	p("manifest: release-manifest.json sha256 %s matches checksums.txt; version %s commit %s", msha[:12], m.Version, m.Commit[:12])
-	if err := checkAttestation(ctx, h, o.ChecksumsSrc, cb, out, o.RequireAttestation); err != nil {
+	if err := checkAttestation(ctx, h, o.ChecksumsSrc, cb, out, o.attestPolicy()); err != nil {
 		return err
 	}
 
@@ -521,15 +527,6 @@ func nearest(dir string) string {
 
 func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Receipt, images map[string]string) []Action {
 	var acts []Action
-	ctxRun := func(name string, args ...string) func(context.Context) error {
-		return func(ctx context.Context) error {
-			out, err := h.Run(ctx, name, args...)
-			if err != nil {
-				return fmt.Errorf("%s %s: %v\n%s", name, strings.Join(args[:min(len(args), 2)], " "), err, strings.TrimSpace(string(out)))
-			}
-			return nil
-		}
-	}
 	isDir := func(p string) bool { s, err := os.Stat(p); return err == nil && s.IsDir() }
 
 	// dirs
@@ -724,7 +721,11 @@ func buildPlan(h Host, o Options, st *Stack, m *Manifest, msha string, rec *Rece
 	upDone := rec != nil && rec.Status == "complete" && len(stale) == 0 && recDone && servicesHealthy(h, o, st)
 	acts = append(acts, Action{"up", "docker compose up -d --wait --pull never  (project " + st.Meta.Project + ", stack " + o.stackDir() + ")", upDone,
 		func(ctx context.Context) error {
-			return ctxRun("docker", o.composeArgs(st, "up", "-d", "--wait", "--wait-timeout", o.waitTimeout(), "--pull", "never", "--remove-orphans")...)(ctx)
+			out, err := h.Run(ctx, "docker", o.composeArgs(st, "up", "-d", "--wait", "--wait-timeout", o.waitTimeout(), "--pull", "never", "--remove-orphans")...)
+			if err == nil {
+				return nil
+			}
+			return upFailure(ctx, h, o, st, string(out), err)
 		}})
 	acts = append(acts, Action{"verify", "fetch the portal through the edge and compare its bytes with the container's, and /version.json with the release commit", upDone, nil})
 	// The last action has no Run: Install runs verify itself after the loop.
@@ -935,4 +936,48 @@ func verify(ctx context.Context, h Host, o Options, st *Stack, m *Manifest, out 
 		fmt.Fprintf(out, "verify: GET %s contains %q (%d bytes)\n", hr.Path, hr.Contains, len(served))
 	}
 	return nil
+}
+
+// composeFailRe: the forms compose reports a service that stopped `up --wait`
+// (v2.2x-2.40): a job that exited non-zero, a container that is unhealthy or
+// exited, and a dependency that did not start.
+var composeFailRe = []*regexp.Regexp{
+	regexp.MustCompile(`service "([^"]+)" didn't complete successfully: exit (\d+)`),
+	regexp.MustCompile(`container ([A-Za-z0-9_.-]+) (is unhealthy|exited \(\d+\))`),
+}
+
+// upFailure names the service compose reported (#590): the rehearsal's
+// failure read `up: docker compose --project-name: exit status 1`, and that
+// keycloak-init had exited 1 was only in the long output. The first named
+// service leads the message, with the last lines of its own log; the full
+// compose output follows as before.
+func upFailure(ctx context.Context, h Host, o Options, st *Stack, out string, err error) error {
+	svc, what := "", ""
+	for _, re := range composeFailRe {
+		if g := re.FindStringSubmatch(out); g != nil {
+			svc, what = g[1], g[2]
+			if strings.HasPrefix(re.String(), "service") {
+				what = "exit " + what
+			}
+			break
+		}
+	}
+	if svc == "" {
+		return fmt.Errorf("docker compose up: %v\n%s", err, strings.TrimSpace(out))
+	}
+	// a container name (bothy-keycloak-init-1) -> its service
+	name := strings.TrimSuffix(strings.TrimPrefix(svc, st.Meta.Project+"-"), "-1")
+	for _, s := range st.Meta.Services {
+		if s.Name == name {
+			svc = name
+		}
+	}
+	msg := fmt.Sprintf("docker compose up: service %s %s", svc, what)
+	if svc == "keycloak-init" {
+		msg += " (it signs in to Keycloak's master realm as KEYCLOAK_ADMIN_USER with DEV_LOGIN_PASSWORD: a password changed in Keycloak since its first boot fails it)"
+	}
+	if lb, lerr := h.Run(ctx, "docker", o.composeArgs(st, "logs", "--no-color", "--tail", "8", svc)...); lerr == nil && len(strings.TrimSpace(string(lb))) > 0 {
+		msg += "\n   its last log lines:\n" + tail(string(lb), 8)
+	}
+	return fmt.Errorf("%s\n%s", msg, strings.TrimSpace(out))
 }

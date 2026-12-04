@@ -633,3 +633,87 @@ func TestCheckInputNamespaces(t *testing.T) {
 		}
 	}
 }
+
+// #588: the backup mirror is a host-layer setting: written into host.env,
+// remembered in host.json (a re-run without the flag keeps it, `none`
+// clears it), refused when host.env cannot carry it or it is inside the
+// install root; status warns while there is none.
+func TestHostBackupMirror(t *testing.T) {
+	b := newBox(t)
+	putHostAsset(t, b.o.ChecksumsSrc, "2026.11.0")
+	ho := hostOpts(b)
+	b.systemdOK("bothy-backup.timer bothy-collector.timer")
+	ctx := context.Background()
+	mirror := filepath.Join(ho.Home, "mirror")
+	envOf := func() string {
+		bb, _ := os.ReadFile(filepath.Join(b.o.hostDir(), "host.env"))
+		return string(bb)
+	}
+	var out bytes.Buffer
+	if err := HostInstall(ctx, b.h, ho, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if strings.Contains(envOf(), "BOTHY_BACKUP_MIRROR") || !strings.Contains(out.String(), "warning: no backup mirror") {
+		t.Errorf("no mirror:\n%s\n%s", envOf(), out.String())
+	}
+	out.Reset()
+	if err := HostStatus(ctx, b.h, ho, &out); !strings.Contains(out.String(), "warning: no backup mirror") {
+		t.Errorf("status without a mirror must warn: %v\n%s", err, out.String())
+	}
+
+	set := ho
+	set.BackupMirror, set.BackupMirrorSet = mirror, true
+	out.Reset()
+	if err := HostInstall(ctx, b.h, set, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !strings.Contains(envOf(), "BOTHY_BACKUP_MIRROR="+mirror+"\n") {
+		t.Errorf("host.env:\n%s", envOf())
+	}
+	// a re-run without the flag keeps it, and status reads it (not STALE)
+	out.Reset()
+	if err := HostInstall(ctx, b.h, ho, &out); err != nil || !strings.Contains(envOf(), "BOTHY_BACKUP_MIRROR="+mirror+"\n") {
+		t.Errorf("re-run dropped the mirror: %v\n%s", err, envOf())
+	}
+	out.Reset()
+	if err := HostStatus(ctx, b.h, ho, &out); strings.Contains(out.String(), "STALE") || !strings.Contains(out.String(), "backup mirror: "+mirror) {
+		t.Errorf("status with a mirror: %v\n%s", err, out.String())
+	}
+	// none clears it
+	clr := ho
+	clr.BackupMirrorSet = true
+	if err := HostInstall(ctx, b.h, clr, &out); err != nil || strings.Contains(envOf(), "BOTHY_BACKUP_MIRROR") {
+		t.Errorf("clear: %v\n%s", err, envOf())
+	}
+	for _, badDir := range []string{filepath.Join(ho.Home, "a b"), filepath.Join(b.o.DataDir, "mirror")} {
+		x := ho
+		x.BackupMirror, x.BackupMirrorSet = badDir, true
+		if err := HostInstall(ctx, b.h, x, &out); err == nil {
+			t.Errorf("mirror %q was accepted", badDir)
+		}
+	}
+}
+
+// #590: a failed `up` names the service compose reported, with its last log
+// lines, instead of `docker compose --project-name: exit status 1`.
+func TestUpFailureNamesTheService(t *testing.T) {
+	b := newBox(t)
+	st, err := LoadStack("full")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := " Container bothy-keycloak-1  Healthy\n service \"keycloak-init\" didn't complete successfully: exit 1\n"
+	b.h.cmds[strings.Join(append([]string{"docker"}, b.o.composeArgs(st, "logs", "--no-color", "--tail", "8", "keycloak-init")...), " ")] = "keycloak-init-1  | Invalid user credentials [invalid_grant]\n"
+	e := upFailure(context.Background(), b.h, b.o, st, out, fmt.Errorf("exit status 1"))
+	if e == nil || !strings.HasPrefix(e.Error(), "docker compose up: service keycloak-init exit 1 (it signs in to Keycloak's master realm") || !strings.Contains(e.Error(), "Invalid user credentials") {
+		t.Errorf("keycloak-init: %v", e)
+	}
+	e = upFailure(context.Background(), b.h, b.o, st, "dependency failed to start: container bothy-grafana-1 is unhealthy\n", fmt.Errorf("exit status 1"))
+	if e == nil || !strings.HasPrefix(e.Error(), "docker compose up: service grafana is unhealthy") {
+		t.Errorf("unhealthy: %v", e)
+	}
+	e = upFailure(context.Background(), b.h, b.o, st, "something else\n", fmt.Errorf("exit status 1"))
+	if e == nil || !strings.HasPrefix(e.Error(), "docker compose up: exit status 1") {
+		t.Errorf("unrecognised: %v", e)
+	}
+}

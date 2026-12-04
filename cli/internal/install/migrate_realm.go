@@ -89,6 +89,69 @@ func kcLogin(ctx context.Context, mo MigrateOptions, base string, env map[string
 	return nil, fmt.Errorf("Keycloak's admin API at %s did not answer (%s)", base, last)
 }
 
+// checkoutKeycloak is the running checkout's Keycloak, by its published port
+// (container port 8080); "" when the checkout runs none.
+func (m *migration) checkoutKeycloak() string {
+	for _, c := range m.running {
+		if c.Service != "keycloak" {
+			continue
+		}
+		for _, g := range portRe.FindAllStringSubmatch(c.Ports, -1) {
+			if g[3] != "8080" || g[1] == "::" || g[1] == "[::]" {
+				continue
+			}
+			host := g[1]
+			if host == "" || host == "0.0.0.0" {
+				host = "127.0.0.1"
+			}
+			return "http://" + host + ":" + g[2]
+		}
+	}
+	return ""
+}
+
+// checkKeycloakAdmin is #590: the installed stack's keycloak-init signs in to
+// the master realm as KEYCLOAK_ADMIN_USER with DEV_LOGIN_PASSWORD, and a
+// long-lived box's admin password may have been changed in Keycloak since its
+// first boot (it is only SET then). The rehearsal's forced failure stopped the
+// checkout, failed at the install's keycloak-init and restored, 172 s of
+// downtime later. So the running checkout's Keycloak is asked first, with one
+// token request (read only: nothing is changed, the token is discarded and
+// never printed), and a refusal says what to fix.
+func (m *migration) checkKeycloakAdmin(ctx context.Context) {
+	if m.env == nil || !m.st.hasModule("sso") {
+		return
+	}
+	base := m.checkoutKeycloak()
+	if base == "" {
+		return
+	}
+	user := m.env["KEYCLOAK_ADMIN_USER"]
+	if user == "" {
+		user = "admin"
+	}
+	if m.env["DEV_LOGIN_PASSWORD"] == "" {
+		m.refuse("the checkout's .env has no DEV_LOGIN_PASSWORD: the installed keycloak-init signs in to Keycloak's master realm with it")
+		return
+	}
+	k := &keycloakAdmin{base: base, do: m.mo.httpDo()}
+	form := url.Values{"grant_type": {"password"}, "client_id": {"admin-cli"}, "username": {user}, "password": {m.env["DEV_LOGIN_PASSWORD"]}}
+	req, _ := http.NewRequestWithContext(ctx, "POST", base+"/realms/master/protocol/openid-connect/token", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	code, body, err := k.send(req)
+	var tok struct {
+		AccessToken string `json:"access_token"`
+	}
+	switch {
+	case err == nil && code == 200 && json.Unmarshal(body, &tok) == nil && tok.AccessToken != "":
+		m.kcAdminOK = fmt.Sprintf("the master admin %q signs in with DEV_LOGIN_PASSWORD at %s (checked read only)", user, base)
+	case err == nil && (code == 401 || code == 400):
+		m.refuse("Keycloak's master admin %q does not sign in with the checkout's DEV_LOGIN_PASSWORD (HTTP %d at %s): the installed keycloak-init signs in with it and would fail after the checkout has stopped. Set it back first: docker exec -it keycloak /opt/keycloak/bin/kcadm.sh set-password -r master --username %s --new-password <DEV_LOGIN_PASSWORD> (after kcadm config credentials with the current password), or set DEV_LOGIN_PASSWORD in .env to the current one; KEYCLOAK_ADMIN_USER names the admin if it is not %q", user, code, base, user, user)
+	default:
+		m.refuse("the checkout's Keycloak at %s did not answer a sign-in check for its master admin (HTTP %d %v): the installed keycloak-init needs that sign-in; start the checkout's auth (`just up-auth`) and run migrate again", base, code, err)
+	}
+}
+
 func (k *keycloakAdmin) send(req *http.Request) (int, []byte, error) {
 	if k.token != "" {
 		req.Header.Set("Authorization", "Bearer "+k.token)
