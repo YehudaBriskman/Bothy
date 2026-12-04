@@ -5,10 +5,11 @@
 #   1. scripts/build-cli.sh is reproducible - two builds, identical checksums.txt.
 #      (A binary that changes by itself cannot be rebuilt and compared.)
 #   2. the archive extracts to one file that runs and reports VERSION and the commit.
-#   3. `sh scripts/bothy.sh --binary` installs it when the pinned checksum matches.
+#   3. `sh scripts/install.sh` installs it when the pinned checksum matches, and
+#      the old name, scripts/bothy.sh, forwards to it (#543).
 #   4. it installs NOTHING when: the archive is tampered, checksums.txt is
-#      replaced (pin mismatch), no checksum is pinned, or the target is the
-#      shell-script CLI. A verification that cannot refuse is not one
+#      replaced (pin mismatch), no checksum is pinned, or the target is a
+#      script it did not write. The OLD bash CLI is moved aside, not lost. A verification that cannot refuse is not one
 #      (same argument as mutants.sh and the installer job in install.yml).
 #
 # Builds three targets, not six, to stay quick. Needs go, python3 and GNU tar;
@@ -72,11 +73,11 @@ inst() { # inst <home> <extra env as KEY=VAL...> -- <args>; prints output, retur
 REL="$W/a"
 H="$W/home with space"; mkdir -p "$H"
 
-out=$(inst "$H" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/bothy.sh --binary 2>&1) && rc=0 || rc=$?
+out=$(inst "$H" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/install.sh 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 0 ] && [ -x "$H/.local/bin/bothy" ] && cmp -s "$H/.local/bin/bothy" "$W/x/bothy"; then
-  check "--binary installs the verified binary, byte for byte" ok
+  check "install.sh installs the verified binary, byte for byte" ok
 else
-  check "--binary installs the verified binary, byte for byte" no "rc=$rc $out"
+  check "install.sh installs the verified binary, byte for byte" no "rc=$rc $out"
 fi
 [ -z "$(find "$H" -mindepth 1 -not -path "$H/.local*" | head -1)" ] \
   && check "it wrote only under ~/.local/bin" ok || check "it wrote only under ~/.local/bin" no "$(find "$H" -mindepth 1 | head -5)"
@@ -102,41 +103,67 @@ FSUMS=$(sha256sum "$W/fin/checksums.txt" | cut -d' ' -f1)
   && check "the final checksums.txt (with the manifest line) verifies with sha256sum -c" ok \
   || check "the final checksums.txt (with the manifest line) verifies with sha256sum -c" no "mismatch"
 HF="$W/hf"; mkdir "$HF"
-out=$(env HOME="$HF" XDG_CONFIG_HOME="$HF/.config" BOTHY_RELEASE_URL="file://$W/fin" BOTHY_CHECKSUMS_SHA256="$FSUMS" BOTHY_VERSION="v$V" sh scripts/bothy.sh --binary 2>&1) && rc=0 || rc=$?
+out=$(env HOME="$HF" XDG_CONFIG_HOME="$HF/.config" BOTHY_RELEASE_URL="file://$W/fin" BOTHY_CHECKSUMS_SHA256="$FSUMS" BOTHY_VERSION="v$V" sh scripts/install.sh 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 0 ] && cmp -s "$HF/.local/bin/bothy" "$W/x/bothy"; then
-  check "--binary installs from a checksums.txt that carries the manifest line" ok
+  check "install.sh installs from a checksums.txt that carries the manifest line" ok
 else
-  check "--binary installs from a checksums.txt that carries the manifest line" no "rc=$rc $out"
+  check "install.sh installs from a checksums.txt that carries the manifest line" no "rc=$rc $out"
 fi
 HG="$W/hg"; mkdir "$HG"
 refuse "a pin of the earlier checksums.txt against the final one" "$HG" "VERIFICATION FAILED" \
-  env HOME="$HG" XDG_CONFIG_HOME="$HG/.config" BOTHY_RELEASE_URL="file://$W/fin" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/bothy.sh --binary
+  env HOME="$HG" XDG_CONFIG_HOME="$HG/.config" BOTHY_RELEASE_URL="file://$W/fin" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/install.sh
 
 # tampered archive, checksums.txt untouched
 mkdir "$W/t1"; cp "$W/a"/* "$W/t1/"; printf 'x' >> "$W/t1/$ARCHIVE"
 H1="$W/h1"; mkdir "$H1"; REL="$W/t1"
 refuse "a tampered archive" "$H1" "VERIFICATION FAILED" \
-  env HOME="$H1" XDG_CONFIG_HOME="$H1/.config" BOTHY_RELEASE_URL="file://$W/t1" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/bothy.sh --binary
+  env HOME="$H1" XDG_CONFIG_HOME="$H1/.config" BOTHY_RELEASE_URL="file://$W/t1" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/install.sh
 
 # checksums.txt rewritten to match the tampered archive: the pin catches it
 new=$(sha256sum "$W/t1/$ARCHIVE" | cut -d' ' -f1)
 sed "s/^[0-9a-f]\{64\}  $ARCHIVE\$/$new  $ARCHIVE/" "$W/a/checksums.txt" > "$W/t1/checksums.txt"
 H2="$W/h2"; mkdir "$H2"
 refuse "checksums.txt that does not match the pin" "$H2" "VERIFICATION FAILED" \
-  env HOME="$H2" XDG_CONFIG_HOME="$H2/.config" BOTHY_RELEASE_URL="file://$W/t1" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/bothy.sh --binary
+  env HOME="$H2" XDG_CONFIG_HOME="$H2/.config" BOTHY_RELEASE_URL="file://$W/t1" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/install.sh
 
 # nothing pinned for this version
 H3="$W/h3"; mkdir "$H3"
 refuse "a version with no pinned checksum" "$H3" "no CLI checksum is pinned" \
-  env HOME="$H3" XDG_CONFIG_HOME="$H3/.config" BOTHY_RELEASE_URL="file://$W/a" BOTHY_VERSION="v$V.1" sh scripts/bothy.sh --binary
+  env HOME="$H3" XDG_CONFIG_HOME="$H3/.config" BOTHY_RELEASE_URL="file://$W/a" BOTHY_VERSION="v$V.1" sh scripts/install.sh
 
-# will not overwrite the shell-script CLI
+# will not overwrite a script somebody else wrote
 H4="$W/h4"; mkdir -p "$H4/.local/bin"; printf '#!/bin/bash\necho old\n' > "$H4/.local/bin/bothy"
-o=$(env HOME="$H4" XDG_CONFIG_HOME="$H4/.config" BOTHY_RELEASE_URL="file://$W/a" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/bothy.sh --binary 2>&1) && r=0 || r=$?
-if [ "$r" != 0 ] && grep -q 'echo old' "$H4/.local/bin/bothy"; then check "refused: replacing the shell-script CLI" ok; else check "refused: replacing the shell-script CLI" no "rc=$r $o"; fi
+o=$(env HOME="$H4" XDG_CONFIG_HOME="$H4/.config" BOTHY_RELEASE_URL="file://$W/a" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/install.sh 2>&1) && r=0 || r=$?
+if [ "$r" != 0 ] && grep -q 'echo old' "$H4/.local/bin/bothy"; then check "refused: replacing a script it did not write" ok; else check "refused: replacing a script it did not write" no "rc=$r $o"; fi
+
+# the bash CLI an older installer put there is moved aside, then replaced (#543)
+H5="$W/h5"; mkdir -p "$H5/.local/bin"; printf '#!/usr/bin/env bash\n# The BothyBox CLI.\necho bash-cli\n' > "$H5/.local/bin/bothy"
+o=$(env HOME="$H5" XDG_CONFIG_HOME="$H5/.config" BOTHY_RELEASE_URL="file://$W/a" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/install.sh 2>&1) && r=0 || r=$?
+if [ "$r" = 0 ] && cmp -s "$H5/.local/bin/bothy" "$W/x/bothy" && grep -q 'echo bash-cli' "$H5/.local/bin/bothy.bash-cli.old"; then
+  check "the old bash CLI is moved to bothy.bash-cli.old and the binary installed" ok
+else
+  check "the old bash CLI is moved to bothy.bash-cli.old and the binary installed" no "rc=$r $(printf '%s' "$o" | tail -3)"
+fi
+
+# the old name forwards: from a checkout to the neighbour, and from anywhere
+# else (its published URL) to the install.sh it downloads (#543)
+H6="$W/h6"; mkdir "$H6"
+o=$(env HOME="$H6" XDG_CONFIG_HOME="$H6/.config" BOTHY_INSTALLER_URL="file://$W/nowhere" BOTHY_RELEASE_URL="file://$W/a" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh scripts/bothy.sh --binary 2>&1) && r=0 || r=$?
+if [ "$r" = 0 ] && cmp -s "$H6/.local/bin/bothy" "$W/x/bothy" && printf '%s' "$o" | grep -q 'is now scripts/install.sh'; then
+  check "scripts/bothy.sh (the old name) says so and installs through install.sh" ok
+else
+  check "scripts/bothy.sh (the old name) says so and installs through install.sh" no "rc=$r $(printf '%s' "$o" | tail -3)"
+fi
+H7="$W/h7"; mkdir -p "$H7" "$W/dl"; cp scripts/bothy.sh "$W/dl/bothy.sh"; INST="$PWD/scripts/install.sh"
+o=$(cd "$W/dl" && env HOME="$H7" XDG_CONFIG_HOME="$H7/.config" BOTHY_INSTALLER_URL="file://$INST" BOTHY_RELEASE_URL="file://$W/a" BOTHY_CHECKSUMS_SHA256="$SUMS" BOTHY_VERSION="v$V" sh bothy.sh 2>&1) && r=0 || r=$?
+if [ "$r" = 0 ] && cmp -s "$H7/.local/bin/bothy" "$W/x/bothy"; then
+  check "a downloaded bothy.sh fetches install.sh and installs through it" ok
+else
+  check "a downloaded bothy.sh fetches install.sh and installs through it" no "rc=$r $(printf '%s' "$o" | tail -3)"
+fi
 
 # --bin-dir outside $HOME
-o=$(env HOME="$H4" BOTHY_RELEASE_URL="file://$W/a" sh scripts/bothy.sh --binary --bin-dir /usr/local/bin 2>&1) && r=0 || r=$?
+o=$(env HOME="$H4" BOTHY_RELEASE_URL="file://$W/a" sh scripts/install.sh --bin-dir /usr/local/bin 2>&1) && r=0 || r=$?
 [ "$r" != 0 ] && check "refused: --bin-dir outside \$HOME" ok || check "refused: --bin-dir outside \$HOME" no "$o"
 
 echo

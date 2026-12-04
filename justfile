@@ -691,6 +691,69 @@ update-unpause component:
 install-updater:
     cd apps/bothy-ops && python3 -m updater install
 
+# Until #543 this was `bothy upgrade`, in the bash CLI scripts/bothy; that CLI is
+# gone (the `bothy` command is the Go binary, which updates an INSTALLED box with
+# `bothy update`). WITH THE HOST UPDATER INSTALLED this is not a pull at all: it
+# drives the SAME plan and executor Settings > Updates does - the newest release
+# tag CI marked green, built before anything running changes, a rollback timer
+# armed, verified by bodies, rolled back on failure (docs/plans/updates.md step
+# 6). A blanket `git pull && just up` would bypass every one of those, and move
+# the checkout the updater's rollback depends on under it. WITHOUT it - a fresh
+# clone, CI - main's tip is pulled and applied, with no rollback, and it says so.
+# No `down`, no `-v`: the Upgrade CI tier asserts data and volumes survive.
+# Update this checkout box to the newest green release (through the host updater when installed).
+upgrade *args:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    updater="${BOTHY_UPDATER_LIB:-$HOME/.local/lib/bothy-updater}/current/apps/bothy-ops"
+    if [ -d "$updater/updater" ]; then
+      echo "== the host updater is installed - updating BothyBox through it =="
+      cd "$updater" || exit 1
+      exec python3 -m updater upgrade {{args}}
+    fi
+    echo "(the host updater is not installed: pulling main and applying it, with no rollback."
+    echo " \`just install-updater\` makes this a verified, rolled-back-on-failure update.)"
+    before=$(git rev-parse --short HEAD)
+    echo "== pulling =="
+    git pull --ff-only || { echo "pull failed - the checkout has local changes or has diverged" >&2; exit 1; }
+    after=$(git rev-parse --short HEAD)
+    if [ "$before" = "$after" ]; then echo "  already at $after - nothing to do"; exit 0; fi
+    echo "  $before -> $after"
+    echo "== applying =="
+    just up
+
+# Until #543 this was `bothy download`. Every compose file, not just the ones
+# `up` starts: the point is that a later `up` needs no network, including the
+# ones you start by hand. `pull` skips build-only services, and BothyBox's own
+# three are exactly that, so they are BUILT here, labelled the way up-apps labels
+# them, which leaves the later build all cache hits.
+# Pre-fetch every image and build BothyBox's own, so a later `just up` needs no network.
+download:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    echo "== pre-fetching every image =="
+    found=0
+    while IFS= read -r f; do
+      found=$((found + 1))
+      printf '  %s\n' "$f"
+      docker compose -f "$f" --env-file .env pull --quiet 2>/dev/null \
+        || printf '    (some images could not be pulled - see `docker compose -f %s pull`)\n' "$f"
+    done < <(find . -name 'compose*.yml' -not -path '*/node_modules/*' | sort)
+    echo "  $found compose file(s)"
+    echo "== building BothyBox's own images =="
+    BOTHY_REVISION="$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
+    BUILDX_NO_DEFAULT_ATTESTATIONS=1 \
+      docker compose -f apps/bothy/compose.yml --env-file .env build --quiet 2>/dev/null \
+      && echo "  built" \
+      || echo "  (the build failed - \`docker compose -f apps/bothy/compose.yml build\` will say why)"
+    if [ -d apps/bothy-web/web ]; then
+      echo "== portal dependencies =="
+      ( cd apps/bothy-web/web && npm ci --silent 2>/dev/null ) \
+        && echo "  npm ci done" || echo "  (npm ci failed or npm is absent - the image build does not need it)"
+    fi
+    echo
+    echo "Done. \`just up\` should now need no network."
+
 # What it saves, and how, is listed at the top of scripts/backup.sh.
 # Back up postgres, grafana, .env, VictoriaMetrics, Loki, alloy, audit/trash/tokens and notes now (the nightly timer also runs this; BOTHY_BACKUP_MIRROR adds a second copy).
 backup:

@@ -189,6 +189,15 @@ func cmdUpdate(args []string, flags map[string]string, g globals, io IO) error {
 		}
 		return nil
 	}
+	// #543: one `bothy`. A development checkout has no receipt and is updated by
+	// `just upgrade` (or Settings > Updates), never by this verb - say so before
+	// anything else, instead of leaving "no receipt" to explain it.
+	if exe, err := os.Executable(); err == nil && io.Err != nil {
+		cwd, _ := os.Getwd()
+		if k := install.DetectKind(o.DataDir, filepath.Dir(exe), cwd); k.Kind == install.KindCheckout {
+			fmt.Fprintf(io.Err, "note: %s is a development checkout: it updates with `just upgrade` (or Settings > Updates). `bothy update` moves an installed box.\n", k.Checkout)
+		}
+	}
 	if flags["this-release"] != "true" && !explicit {
 		so := install.SelfOptions{Source: install.DefaultSource(), To: flags["to"], Check: check || o.DryRun, ApplyArgs: applyArgs(flags)}
 		handled, err := install.SelfUpdate(ctx, install.SysHost{}, o, so, io.Out)

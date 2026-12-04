@@ -1,131 +1,73 @@
 # The `bothy` command
 
-`bothy` is the half of BothyBox you can have before you have a checkout. It
-installs one, and after that it is a dispatcher: a small shell script that finds
-your checkout and hands most of what you type to that checkout's `justfile`.
+There is one `bothy`: a single static Go binary, built from [`cli/`](../../cli/)
+and published with every release. It installs BothyBox on a machine, updates
+and removes it, changes its modules, and talks to a running box. It needs no
+git, no `just` and no checkout.
 
-Knowing which half you are in matters, because it is the difference between a
-command that works anywhere and one that needs to find a box first.
+Until #543 there were two programs answering to that name - this binary, and a
+bash script, `scripts/bothy`, that cloned the repository and handed most of
+what you typed to its `justfile`. Which one ran depended on your `PATH`. The bash
+script is gone; [what happened to its commands](#what-happened-to-the-bash-cli)
+is below.
 
-## Two kinds of subcommand
+## Getting it
 
-**Native.** Implemented in `scripts/bothy` itself, and the reason the script
-exists at all.
+```sh
+curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/install.sh -o install.sh
+less install.sh
+sh install.sh
+```
+
+[`scripts/install.sh`](../../scripts/install.sh) downloads the binary of the
+release pinned in the script, checks the release's `checksums.txt` against a
+sha256 written into the script, checks the archive against that file, verifies
+the build provenance with `gh attestation verify` when `gh` is installed, and
+puts `bothy` in `~/.local/bin`. It never uses sudo and starts nothing.
+`sh install.sh --dry-run` says what it would fetch and where it would write.
+[Installing BothyBox](installing.md) has the rest, including the manual download.
+
+## What it does
+
+`bothy --help` lists everything. In outline:
 
 | Command | What it does |
 |---|---|
-| `bothy init [dir]` | check prerequisites, clone, install `just`, record where the checkout is, and bring it up. Default directory is `~/bothy`. |
-| `bothy download` | pre-fetch every image and dependency, so a later `up` needs no network |
-| `bothy upgrade` | move to the newest green release and apply it, preserving your data (through the host updater when it is installed) |
-| `bothy self-update` | replace the `bothy` on your `PATH` with the checkout's copy |
-| `bothy version` | what this checkout is - version, commit, whether it is modified, and where it lives |
-| `bothy doctor --pre` | check prerequisites **before** a checkout exists |
-| `bothy help` | the usage text |
+| `bothy install [--mode MODE]` | install BothyBox on this machine from this binary's release: `mini` (the default), `standard`, `full` or `custom`. `--dry-run` prints the plan and changes nothing. |
+| `bothy update` | move the binary and the installed box to the newest release; a failure rolls back. `--check` only asks. |
+| `bothy uninstall` | remove it; the data stays unless `--purge` and you type the phrase |
+| `bothy module list` / `add` / `remove`, `bothy mode set MODE` | change what an installed box runs |
+| `bothy host install` / `status` / `remove` | the backup and collector units of an installed box |
+| `bothy migrate --from DIR` | move a box that runs from a git checkout onto an installed release, and back |
+| `bothy context add NAME URL`, `bothy status`, `bothy update status`, ... | read a running box over its API, from this machine or another |
+| `bothy version` | the binary's release and commit, and the box's when one is configured |
 
-**Dispatched.** Everything else is handed straight to `just` inside your
-checkout. `bothy up` is `just up` run in the right directory:
+## In a development checkout, use `just`
 
-```
-up   down   doctor   verify   backup   logs <svc>   ps   urls   psql
-files-check   portability   bootstrap   nuke
-```
+A box that runs from a git checkout (`git clone`, then `just up`) is not
+managed by `bothy`. Every operation there is a `just` recipe, and `just --list`
+shows them all with a one-line description each. `bothy update` run inside a
+checkout says so, rather than leaving the missing receipt to explain it.
 
-Three of these have friendlier names, and both spellings work:
+## What happened to the bash CLI
 
-| You type | It runs |
+| You used to type | Now |
 |---|---|
-| `bothy status` | `just ps` |
-| `bothy diagnostics` | `just doctor` |
-| `bothy check` | `just verify` |
+| `sh bothy.sh` (clone, copy the bash CLI) | `sh install.sh` (the binary). The old URL still works: `scripts/bothy.sh` forwards to `install.sh` with a one-line notice. |
+| `bothy init [dir]` | `bothy install` for an installed box, or `git clone` then `just up` for a checkout |
+| `bothy upgrade` | `bothy update` on an installed box; `just upgrade` in a checkout (through the host updater when it is installed, exactly as before) |
+| `bothy download` | `just download` in a checkout. An installed box pulls what its release names. |
+| `bothy self-update` | `bothy update` updates the binary too; running `sh install.sh` again also works |
+| `bothy version` | `bothy version`; in a checkout, `cat VERSION` and `git describe` |
+| `bothy doctor --pre` | `bothy install --dry-run` checks Docker; in a checkout, `just bootstrap`'s preflight names what is missing |
+| `bothy up`, `bothy doctor`, `bothy backup`, ... | `just up`, `just doctor`, `just backup`, ... - the bash CLI only ever ran these |
 
-Anything not in either list is refused by name, with the usage text - a
-dispatcher that passed unknown words through would be a way to run arbitrary
-recipes by typo.
-
-> [!warning] `bothy nuke` deletes every data volume
-> It is in the dispatch table because it is in the justfile, not because it is
-> safe. There is no confirmation flag here; the recipe is the thing that asks.
-
-## How it finds your checkout
-
-Every dispatched command has to `cd` somewhere first. Three sources, in order,
-and the first one that names a real BothyBox checkout wins:
-
-1. **`$BOTHY_HOME`**, an explicit override. This is the one to set for a second
-   checkout, or in CI. If it is set and is *not* a BothyBox checkout, the command
-   fails there rather than falling through - an override that is silently
-   ignored is worse than one that stops.
-2. **The path recorded by `init`**, in `~/.config/bothy/config` (or
-   `$XDG_CONFIG_HOME/bothy/config`). One line: `BOTHY_HOME=/path/to/checkout`.
-3. **Walking up from the current directory.** Standing anywhere inside a
-   checkout, `bothy` finds it.
-
-With none of the three, the command stops and says to run `bothy init` or set
-`BOTHY_HOME`. It does not guess.
-
-## What `init` actually does
-
-In order, and it stops at the first thing it cannot do:
-
-1. **Prerequisites.** `docker`, `git`, `curl`, `python3`, `openssl`, and
-   `docker compose` as a working subcommand. Missing ones are listed by name.
-2. **Clone**, unless the directory is already a BothyBox checkout - in which case
-   it is reused. A directory that exists, is not empty, and is not a checkout is
-   refused rather than written into.
-3. **`just`**, if it is not already there, into `~/.local/bin` via its official
-   installer, pinned to that directory rather than run as root. If
-   `~/.local/bin` is not on your `PATH`, `init` says so; nothing later will.
-4. **Record** the path in the config file above.
-5. **`.env` and secrets**, then bring the stack up.
-
-`bothy doctor --pre` is step 1 on its own, and it is the only subcommand that
-works with no checkout anywhere - which is the point of it. Run it before you
-clone anything.
-
-## `upgrade` and `self-update` are different things
-
-This is the single most confusing thing about the CLI and it is worth being
-blunt about:
-
-- **`bothy upgrade` updates the box.** With the host updater installed it runs
-  the same plan and executor as Settings > Updates (a green release tag, built
-  first, rolled back on failure); without it, it pulls the checkout and
-  re-applies it. [Upgrading](upgrading.md) has both.
-- **`bothy self-update` updates this script.** It copies `scripts/bothy` from
-  the checkout over the `bothy` on your `PATH`.
-
-They are separate because the `bothy` you run is a **copy**. The installer puts
-`scripts/bothy` into `~/.local/bin/bothy`; `upgrade` pulls the repository. So
-after an upgrade the checkout has a new CLI and the one you are running is
-whatever was current the day you installed - which matters for a dispatcher,
-because it resolves subcommands against a justfile it may no longer match.
-
-`self-update` overwrites the file **this process was started from**, resolved
-through symlinks, rather than an assumed `~/.local/bin/bothy`: overwriting a
-path you did not choose is worse than refusing. If you are already running the
-checkout's copy it says so and does nothing.
-
-See [Upgrading](upgrading.md) for what `upgrade` does to your data.
-
-## Reading `bothy version`
-
-```
-bothy version
-```
-
-prints the version, the short commit, whether the working tree is modified, and
-the checkout path. The `(modified)` marker is the useful one: it is what
-distinguishes two boxes claiming the same version, and the first thing to check
-when a box behaves unlike its version number says it should.
-
-## When to use `just` instead
-
-Nothing about `bothy` is required. Inside a checkout, `just up` and `bothy up`
-are the same command, and `just --list` shows every recipe including the ones
-the dispatch table does not name. The CLI earns its place in exactly two
-situations: before the checkout exists, and when you are not standing in it.
+Re-running the installer on a machine that still has the bash CLI at
+`~/.local/bin/bothy` moves that file to `~/.local/bin/bothy.bash-cli.old` and
+installs the binary in its place. Any other script at that path is left alone,
+and the installer stops.
 
 ## Next
 
-- [Upgrading](upgrading.md) - what `upgrade` touches, and what it deliberately does not
-- [Installing BothyBox](installing.md) - the longer version of `init`, and the manual path
+- [Installing BothyBox](installing.md) - both paths, and what gets generated
+- [Upgrading](upgrading.md) - what an upgrade touches, and what it deliberately does not

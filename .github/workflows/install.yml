@@ -486,26 +486,27 @@ jobs:
 
   # ── the OTHER way in ────────────────────────────────────────────────────────
   #
-  # The job above proves `git clone && cp .env.example .env && just up`. That is
-  # the path for somebody who already knows this repository exists and already
-  # has `just`. scripts/bothy.sh is the path for somebody who has only a URL, and
-  # until now nothing executed it at all - which for a file whose entire purpose
-  # is to be piped into a shell is the least acceptable place to have no
-  # coverage.
+  # The job above proves `git clone && cp .env.example .env && just up` - the
+  # development checkout. scripts/install.sh is the path for somebody who has
+  # only a URL: it downloads the `bothy` binary of the PINNED release from
+  # GitHub, verifies it against the checksum written into the script, and puts
+  # it in ~/.local/bin. (Until #543 it was scripts/bothy.sh and cloned the repo
+  # to copy a bash CLI; that name is now a stub that forwards here.)
   #
-  # NO DAEMON, NO CONTAINERS, ABOUT A MINUTE. That is not a gap in the test: the
-  # installer deliberately STOPS before `bothy init`, so "it started nothing" is
-  # one of the things worth asserting rather than something this job fails to
-  # reach. `just up` is proven above; what was unproven is the clone, the commit
-  # verification, and the blast radius.
+  # THE REAL RELEASE, OVER THE NETWORK, on purpose. scripts/checks/cli-release.sh
+  # already proves the mechanics against archives it builds itself (file://).
+  # What only this job can show is that the pin in the tree still matches what
+  # GitHub actually serves - the thing a person running `curl | sh` gets - and
+  # that the attestation verifies with gh.
+  #
+  # NO DAEMON, NO CONTAINERS, ABOUT A MINUTE. The installer deliberately STOPS
+  # before `bothy install`, so "it started nothing" is asserted, not missed.
   #
   # IT IGNORES `inputs.dir`. The awkward-path matrix in elsewhere.yml varies
-  # where the STACK is installed; the curl path has one directory shape by
-  # design ($HOME/bothy), and the property that matters here - a path with a
-  # space in it - is exercised unconditionally by the fake HOME below, on every
-  # PR rather than nightly.
+  # where the STACK is installed; the property that matters here - a HOME with a
+  # space in it - is exercised unconditionally by the fake HOME below.
   installer:
-    name: curl | sh - clone, verify, and stop
+    name: curl | sh - fetch the pinned binary, verify, and stop
     # `inputs.installer` is null on push and pull_request (input defaults apply
     # only to workflow_call), so the test is "not explicitly false". Not
     # `inputs.installer != false`: expressions compare LOOSELY, null and false
@@ -514,19 +515,16 @@ jobs:
     if: toJSON(inputs.installer) != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # gh attestation verify needs a token to read the attestation API.
+      GH_TOKEN: ${{ github.token }}
     steps:
-      # fetch-depth: 0 because the installer resolves a TAG in whatever it
-      # clones, and a shallow checkout has none - the installer would fail with
-      # "is not a tag", which reads like a broken installer rather than a
-      # workspace missing its tags.
       - uses: actions/checkout@v7
         with:
           path: workspace
-          fetch-depth: 0
 
-      # A HOME THE INSTALLER MUST STAY INSIDE, with a space in its path. The
-      # installer writes three paths, all derived from $HOME, and an unquoted
-      # one of them splits into two arguments the first time somebody's home
+      # A HOME THE INSTALLER MUST STAY INSIDE, with a space in its path. An
+      # unquoted path splits into two arguments the first time somebody's home
       # directory has a space in it - which on macOS is not exotic. Pointing
       # HOME at a temp directory also makes "did it write outside $HOME"
       # answerable, by looking at the runner's real home afterwards.
@@ -536,105 +534,82 @@ jobs:
           fake="$RUNNER_TEMP/home with a space"
           mkdir -p "$fake"
           echo "FAKE_HOME=$fake" >> "$GITHUB_ENV"
-          echo "SRC=$GITHUB_WORKSPACE/workspace" >> "$GITHUB_ENV"
-          # THE RUNNER IMAGE SETS $XDG_CONFIG_HOME, and the installer honours it
-          # for the CLI's config file - deliberately, because scripts/bothy READS
-          # that same variable, and a writer and reader that disagree produce "No
-          # BothyBox checkout found" with the file sitting right there. Left alone,
-          # the config would land in the runner's real home while HOME says
-          # otherwise, which is a confusing way to learn this. Pinned here so the
-          # job tests one defined behaviour instead of the image's environment.
+          # The runner image sets XDG_CONFIG_HOME; pinned inside the fake home
+          # so nothing the binary might read or write lands in the real one.
           echo "XDG_CONFIG_HOME=$fake/.config" >> "$GITHUB_ENV"
 
       - name: A dry run touches nothing
         run: |
           set -euo pipefail
-          HOME="$FAKE_HOME" BOTHY_REPO_URL="$SRC" sh workspace/scripts/bothy.sh --dry-run
+          HOME="$FAKE_HOME" sh workspace/scripts/install.sh --dry-run
           n=$(find "$FAKE_HOME" -mindepth 1 | wc -l)
           [ "$n" = 0 ] && echo "ok  a dry run wrote nothing" \
             || { echo "FAIL  a dry run left $n path(s) behind"; find "$FAKE_HOME" -mindepth 1; exit 1; }
 
       # THE VERIFICATION MUST BE ABLE TO FAIL. Same argument as
       # scripts/checks/mutants.sh: a verify step that cannot refuse is
-      # indistinguishable from one that always passes, and it is the only thing
-      # standing between a `curl | sh` and a tree nobody pinned.
-      - name: A commit that is not the pinned one is refused
+      # indistinguishable from one that always passes.
+      - name: A checksums.txt that is not the pinned one is refused
         run: |
           set -uo pipefail
-          # `&& rc=0 || rc=$?`, not `; rc=$?`. GitHub runs every step under
-          # `bash -e`, and `set -uo pipefail` does not turn that off - so a plain
-          # capture of a command EXPECTED to fail kills the step before the next
-          # line runs, and the step reports "exit code 1" with no output at all.
-          # It looked exactly like the installer crashing.
-          out=$(HOME="$FAKE_HOME" BOTHY_REPO_URL="$SRC" \
-                BOTHY_SHA=0000000000000000000000000000000000000000 \
-                sh workspace/scripts/bothy.sh 2>&1) && rc=0 || rc=$?
+          # `&& rc=0 || rc=$?`, not `; rc=$?`: GitHub runs every step under
+          # `bash -e`, so a plain capture of a command EXPECTED to fail kills the
+          # step before the next line runs, with no output at all.
+          out=$(HOME="$FAKE_HOME" \
+                BOTHY_CHECKSUMS_SHA256=0000000000000000000000000000000000000000000000000000000000000000 \
+                sh workspace/scripts/install.sh 2>&1) && rc=0 || rc=$?
           echo "$out" | tail -8
-          [ "$rc" != 0 ] || { echo "FAIL  a wrong sha installed anyway"; exit 1; }
+          [ "$rc" != 0 ] || { echo "FAIL  a wrong checksum installed anyway"; exit 1; }
           echo "$out" | grep -q 'VERIFICATION FAILED' \
             || { echo "FAIL  it exited non-zero without saying why"; exit 1; }
-          # The clone it made is untrusted, so it must not survive the refusal.
-          n=$(find "$FAKE_HOME" -mindepth 1 -maxdepth 1 | wc -l)
+          n=$(find "$FAKE_HOME" -mindepth 1 | wc -l)
           [ "$n" = 0 ] && echo "ok  refused, and left nothing behind" \
             || { echo "FAIL  $n path(s) survived a failed verification"; exit 1; }
 
-      - name: sh bothy.sh
+      - name: sh install.sh
         run: |
           set -euo pipefail
-          HOME="$FAKE_HOME" BOTHY_REPO_URL="$SRC" sh workspace/scripts/bothy.sh
+          HOME="$FAKE_HOME" sh workspace/scripts/install.sh | tee "$RUNNER_TEMP/install.log"
 
       - name: It installed exactly what it said
         run: |
           set -euo pipefail
           fail=0
-          pin_v=$(sed -n 's/^BOTHY_PIN_VERSION="\(.*\)"$/\1/p' workspace/scripts/bothy.sh)
-          pin_sha=$(sed -n 's/^BOTHY_PIN_SHA="\(.*\)"$/\1/p' workspace/scripts/bothy.sh)
+          pin_v=$(sed -n 's/^BOTHY_PIN_VERSION="\(.*\)"$/\1/p' workspace/scripts/install.sh)
+          pin_sha=$(sed -n 's/^BOTHY_PIN_SHA="\(.*\)"$/\1/p' workspace/scripts/install.sh)
           echo "pin: $pin_v $pin_sha"
 
           [ -x "$FAKE_HOME/.local/bin/bothy" ] && echo "ok    ~/.local/bin/bothy is executable" \
-            || { echo "FAIL  no executable CLI at ~/.local/bin/bothy"; fail=1; }
+            || { echo "FAIL  no executable bothy at ~/.local/bin/bothy"; fail=1; }
+          [ "$(head -c 4 "$FAKE_HOME/.local/bin/bothy" | od -An -c | tr -d ' ')" = '177ELF' ] \
+            && echo "ok    it is the Go binary (ELF), not a script" \
+            || { echo "FAIL  ~/.local/bin/bothy is not an ELF binary"; fail=1; }
 
-          # BYTE-IDENTICAL TO THE RELEASE, not merely present. A copy step that
-          # truncated, or that copied the wrong file, would pass every other
-          # assertion here.
-          if git -C workspace show "$pin_v:scripts/bothy" | cmp -s - "$FAKE_HOME/.local/bin/bothy"; then
-            echo "ok    the CLI is scripts/bothy from $pin_v, byte for byte"
-          else
-            echo "FAIL  ~/.local/bin/bothy is not scripts/bothy at $pin_v"; fail=1
-          fi
+          grep -q 'build provenance verified' "$RUNNER_TEMP/install.log" \
+            && echo "ok    the attestation was checked with gh" \
+            || { echo "FAIL  the attestation step was skipped"; fail=1; }
 
-          got=$(git -C "$FAKE_HOME/bothy" rev-parse HEAD)
-          [ "$got" = "$pin_sha" ] && echo "ok    the checkout is at $pin_sha" \
-            || { echo "FAIL  the checkout is at $got, not the pinned $pin_sha"; fail=1; }
-
-          # On a branch, not detached: `bothy upgrade` runs `git pull --ff-only`,
-          # which on a detached HEAD fails with a message about local changes
-          # that names the wrong cause entirely.
-          br=$(git -C "$FAKE_HOME/bothy" symbolic-ref --quiet --short HEAD || true)
-          [ -n "$br" ] && echo "ok    the checkout is on a branch ($br), not detached" \
-            || { echo "FAIL  the checkout has a detached HEAD - bothy upgrade would fail"; fail=1; }
-
-          want="BOTHY_HOME=$FAKE_HOME/bothy"
-          # `|| true` on both reads below: a missing file or a CLI that will not
-          # run is a FAIL line worth printing, not a step that dies under `-e`
-          # with no indication of which assertion was being made.
-          got_cfg=$(cat "$XDG_CONFIG_HOME/bothy/config" 2>/dev/null || true)
-          [ "$got_cfg" = "$want" ] && echo "ok    the CLI config points at the checkout" \
-            || { echo "FAIL  config says '$got_cfg', wanted '$want'"; fail=1; }
-
-          # The CLI has to work from a directory that is not the checkout - that
-          # is what the config file is for.
-          v=$(cd /tmp && HOME="$FAKE_HOME" "$FAKE_HOME/.local/bin/bothy" version || true)
+          # The binary names its release and the commit it was built from; the
+          # commit must be the one the pin says the tag names.
+          v=$(cd /tmp && HOME="$FAKE_HOME" "$FAKE_HOME/.local/bin/bothy" version 2>&1 || true)
           echo "$v" | sed 's/^/      | /'
-          echo "$v" | grep -q "${pin_v#v}" \
-            && echo "ok    bothy version reports ${pin_v#v} from outside the checkout" \
-            || { echo "FAIL  bothy version did not report ${pin_v#v}"; fail=1; }
+          echo "$v" | grep -q "bothy ${pin_v#v} (commit ${pin_sha:0:12}" \
+            && echo "ok    bothy version reports ${pin_v#v} at the pinned commit" \
+            || { echo "FAIL  bothy version is not ${pin_v#v} at ${pin_sha:0:12}"; fail=1; }
           exit $fail
+
+      - name: The old name forwards here
+        run: |
+          set -euo pipefail
+          out=$(HOME="$FAKE_HOME" sh workspace/scripts/bothy.sh --dry-run 2>&1)
+          echo "$out"
+          echo "$out" | grep -q 'is now scripts/install.sh' \
+            && echo "$out" | grep -q 'dry run - nothing will be written' \
+            || { echo "FAIL  scripts/bothy.sh did not forward to install.sh"; exit 1; }
 
       # ── the blast radius it claims ────────────────────────────────────────
       #
-      # SECURITY.md's whole argument for this repo is what a thing can reach.
-      # The installer's claim is: three paths under $HOME, no sudo, nothing
+      # The installer's claim is: one path under $HOME, no sudo, nothing
       # started. Every one of those is checkable, and none of them stays true by
       # itself once somebody "simplifies" the script six months from now.
       - name: It stayed inside HOME, and started nothing
@@ -645,22 +620,16 @@ jobs:
           [ "$n" = 0 ] && echo "ok    no container was created" \
             || { echo "FAIL  $n container(s) exist - the installer started the box"; fail=1; }
 
-          [ -e "$FAKE_HOME/bothy/.env" ] \
-            && { echo "FAIL  it wrote a .env - that is bootstrap's job, on purpose"; fail=1; } \
-            || echo "ok    no .env was generated"
-
-          [ -e "$FAKE_HOME/.local/bin/just" ] \
-            && { echo "FAIL  it installed just - bothy init does that, deliberately later"; fail=1; } \
-            || echo "ok    it did not install just"
-
-          # $HOME/.local/bin, $HOME/.config/bothy and $HOME/bothy, and nothing
-          # else. Anything new at the top level of the fake home is a path this
-          # script's own header does not admit to writing.
-          unexpected=$(cd "$FAKE_HOME" && ls -A | grep -vxE '\.local|\.config|bothy' || true)
-          [ -z "$unexpected" ] && echo "ok    only .local, .config and bothy exist in the fake HOME" \
+          # FILES, not directories: ~/.local/bin/bothy is the installer's one
+          # path. gh, which the installer runs for the attestation, keeps its
+          # own cache and state (~/.cache/gh, ~/.local/state/gh, ~/.config/gh);
+          # those are gh's, and are excluded by name rather than by a wildcard.
+          unexpected=$(cd "$FAKE_HOME" && find . -type f -not -path './.local/bin/bothy' \
+            -not -path './.cache/gh/*' -not -path './.local/state/gh/*' -not -path './.config/gh/*' || true)
+          [ -z "$unexpected" ] && echo "ok    the only file the installer wrote is ~/.local/bin/bothy" \
             || { echo "FAIL  unexpected in the fake HOME: $unexpected"; fail=1; }
 
-          [ -e "$HOME/.local/bin/bothy" ] || [ -e "$HOME/.config/bothy" ] \
+          [ -e "$HOME/.local/bin/bothy" ] \
             && { echo "FAIL  it wrote into the runner's real home, not the fake one"; fail=1; } \
             || echo "ok    the runner's own home was untouched"
           exit $fail

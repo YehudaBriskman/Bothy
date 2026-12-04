@@ -22,7 +22,7 @@ the four reasons somebody opens this directory.
 | If you want to | Read |
 |---|---|
 | get it running on a machine that has never had it | [Installing BothyBox](installing.md) |
-| know what `bothy up` actually does, and where it looks for your checkout | [The `bothy` command](the-cli.md) |
+| know what the `bothy` binary does, and what replaced the old bash CLI | [The `bothy` command](the-cli.md) |
 | know which YAML is load-bearing, and what happens when you save it | [The files you will actually edit](configuring.md) |
 
 ### Using it

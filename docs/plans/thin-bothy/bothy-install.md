@@ -682,7 +682,8 @@ the write, delete and raw/archive routes of `files` (deliberately not exposed).
    the `files` module now sets `POLICY_FILE` with `env_set` and runs the image's own CMD.
 4. Run the proof on `lab-mini` and an arm64 guest (needs qemu-system-aarch64 and firmware on the host).
 5. Wire the web updater to read the receipt's manifest and call the same update code; add the system scope.
-6. Wire `bothy.sh` to download the binary (checksum-verified) instead of cloning.
+6. Wire `bothy.sh` to download the binary (checksum-verified) instead of cloning. Done in #543: the installer is
+   now `scripts/install.sh` (binary only, no clone), `scripts/bothy.sh` forwards to it, and the bash CLI is retired.
 
 ## 15. Modules on an installed box: `bothy module` (built 2026-11-18)
 

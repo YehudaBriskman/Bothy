@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None, cfg: Config | None = None) -> int:
     sub.add_parser("status", help="the current job, the last ten, and the queue")
     auto.add_parsers(sub)
     sub.add_parser("install", help="copy HEAD's updater to ~/.local/lib/bothy-updater/<sha> and switch to it")
-    u = sub.add_parser("upgrade", help="update BothyBox itself to the newest green release (`bothy upgrade`)")
+    u = sub.add_parser("upgrade", help="update BothyBox itself to the newest green release (`just upgrade`)")
     u.add_argument("--yes", action="store_true", help="do not ask")
     r = sub.add_parser("own-rollback", help="the own-code rollback timer's command (not for people)")
     r.add_argument("armed")
@@ -110,7 +110,7 @@ def main_groups(cfg: Config, only: str | None) -> int:
 
 
 def upgrade(cfg: Config, yes: bool) -> int:
-    """`bothy upgrade` with the updater installed: the SAME plan and executor path
+    """`just upgrade` with the updater installed: the SAME plan and executor path
     Settings > Updates drives - a plan the host computes, a spool request, the
     executor under its lock - never a blanket `git pull && just up`."""
     try:
@@ -164,7 +164,7 @@ def upgrade(cfg: Config, yes: bool) -> int:
             return 1
     hostio.ensure_dir(cfg.plans, 0o700)
     hostio.write_json(os.path.join(cfg.plans, f"{cid}.json"), {"version": 1, "component": cid, "ok": True, "plan": p})
-    job = write_request(cfg, cid, p["id"], want, f"{getpass.getuser()} (bothy upgrade)")
+    job = write_request(cfg, cid, p["id"], want, f"{getpass.getuser()} (just upgrade)")
     print(f"== queued job {job} - the executor runs it now ==")
     executor.run_spool(cfg, log=lambda m: print(f"  {m}"))
     end = time.monotonic() + 3600

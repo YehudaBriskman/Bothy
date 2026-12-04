@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/append-manifest-checksum.sh on fixtures, plus its consumers: the
-# installer's own line parser (scripts/bothy.sh --binary reads checksums.txt with
+# installer's own line parser (scripts/install.sh reads checksums.txt with
 # an anchored sed, so the extra line must be inert) and `sha256sum -c`.
 # Pure local. Claims: appends, sorts, is idempotent, replaces a stale line, and
 # refuses (leaving the file byte-for-byte untouched) a missing file, an empty
@@ -52,9 +52,9 @@ printf '%s  bothy_9.9.9_windows_amd64.zip\n%s  bothy_9.9.9_linux_amd64.tar.gz\n'
 bash $S "$W/r" "$W/m.json" >/dev/null
 [ "$(cat "$W/r")" = "$want" ]; t "unsorted input gives the same bytes" $? ""
 
-# consumers. This sed is the one in scripts/bothy.sh install_binary.
-grep -q 's/^\\\\(\[0-9a-f\]\\\\{64\\\\}\\\\)  \$name\\\$/\\\\1/p' scripts/bothy.sh
-t "bothy.sh still has the line parser this test mirrors" $? "parser changed: update this test"
+# consumers. This sed is the one in scripts/install.sh install_binary.
+grep -q 's/^\\\\(\[0-9a-f\]\\\\{64\\\\}\\\\)  \$name\\\$/\\\\1/p' scripts/install.sh
+t "install.sh still has the line parser this test mirrors" $? "parser changed: update this test"
 for n in bothy_9.9.9_linux_amd64.tar.gz bothy_9.9.9_windows_amd64.zip; do
   got=$(sed -n "s/^\\([0-9a-f]\\{64\\}\\)  $n\$/\\1/p" "$W/r" | wc -l)
   [ "$got" = 1 ]; t "the installer's sed finds exactly one line for $n" $? "$got"

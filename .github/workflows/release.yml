@@ -27,11 +27,11 @@ name: Release
 # Re-running a failed prerequisite re-triggers this on completion, which is
 # also the recovery path: no manual tag, no dispatch input to validate.
 #
-# The installer pin (scripts/bothy.sh BOTHY_PIN_SHA) CANNOT ride along - it pins
+# The installer pin (scripts/install.sh BOTHY_PIN_SHA) CANNOT ride along - it pins
 # the tagged commit's sha, which only exists after this runs. It follows as its
 # own PR; until then scripts/checks/installer-pin.sh reports the pending release.
 # The default token here cannot open PRs (repo setting), so that PR is manual.
-# That PR also sets BOTHY_PIN_CHECKSUMS_SHA256 - the value `bothy.sh --binary`
+# That PR also sets BOTHY_PIN_CHECKSUMS_SHA256 - the value `install.sh`
 # verifies against. It is the hash of the FINAL checksums.txt, the one the
 # `release-manifest` job (last in the run) leaves on the release after adding the
 # manifest's line; that job prints it. The `cli` job's own checksums.txt is an
@@ -181,7 +181,7 @@ jobs:
           fi
           gh release create "v$V" --verify-tag --generate-notes --title "BothyBox v$V"
           echo "published=true" >> "$GITHUB_OUTPUT"
-          echo "::notice::Released v$V at $SHA. Next: a PR moving scripts/bothy.sh BOTHY_PIN_VERSION/BOTHY_PIN_SHA to v$V / $SHA, and BOTHY_PIN_CHECKSUMS_SHA256 to the hash the release-manifest job prints in its summary (the FINAL checksums.txt, not the cli job's)."
+          echo "::notice::Released v$V at $SHA. Next: a PR moving scripts/install.sh BOTHY_PIN_VERSION/BOTHY_PIN_SHA to v$V / $SHA, and BOTHY_PIN_CHECKSUMS_SHA256 to the hash the release-manifest job prints in its summary (the FINAL checksums.txt, not the cli job's)."
 
   cli:
     name: Build, attach and attest the CLI archives
@@ -538,7 +538,7 @@ jobs:
           gh attestation verify served/checksums.txt -R "$GITHUB_REPOSITORY"
           gh attestation verify served/release-manifest.json -R "$GITHUB_REPOSITORY"
 
-      - name: Summary - the pin for scripts/bothy.sh
+      - name: Summary - the pin for scripts/install.sh
         shell: bash
         env:
           V: ${{ needs.tag.outputs.version }}

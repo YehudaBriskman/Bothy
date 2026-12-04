@@ -1,13 +1,16 @@
 # Upgrading
 
-An upgrade is two commands, and they update two different things. Running only
-one of them is the most common way to end up confused about what version you are
-on.
+How a box upgrades depends on how it was installed, and there is one command for
+each:
 
 ```
-bothy upgrade        the BOX - moves the checkout to a newer release and applies it
-bothy self-update    the SCRIPT - replaces the bothy on your PATH
+just upgrade         a development checkout - moves it to a newer release and applies it
+bothy update         an installed box - moves the binary and the box to the newest release
 ```
+
+(Until #543 the checkout's command was `bothy upgrade`, in a bash CLI that also
+needed `bothy self-update` to refresh its own copy. That CLI is gone - see
+[The `bothy` command](the-cli.md#what-happened-to-the-bash-cli).)
 
 ## Version numbers
 
@@ -21,7 +24,7 @@ bothybox.com.
 
 ## Two paths: with the host updater, and without
 
-`bothy upgrade` does one of two things, depending on whether the host updater is
+`just upgrade` does one of two things, depending on whether the host updater is
 installed (`just install-updater`, which puts it in
 `~/.local/lib/bothy-updater/current`):
 
@@ -72,12 +75,12 @@ page: the Bothy row offers the newest release, and Update runs `bothy update --t
 Update button of their own. A release that was rolled back is not offered again
 until a newer one exists. Nothing on that box runs git.
 
-## What `bothy upgrade` does without the updater
+## What `just upgrade` does without the updater
 
 Four steps, and it stops at the first that fails:
 
-1. Find the checkout ([The `bothy` command](the-cli.md) explains how) and enter
-   it.
+1. Run in the checkout - `just` finds the justfile by walking up from where you
+   are.
 2. `git pull --ff-only`. Fast-forward only, so a checkout with local commits or
    local edits **refuses to upgrade** rather than merging. That is deliberate:
    the alternative is a merge conflict inside a directory that is also a running
@@ -103,7 +106,7 @@ docker compose -f apps/bothy/compose.yml up -d --wait ...
 The build is cached layer by layer, so an upgrade that did not touch the apps
 costs seconds. It **does** need the network when their sources or base images
 changed (`npm ci`, and the pinned `node`, `nginx` and `python` bases), which is
-why `bothy download` builds them too.
+why `just download` builds them too.
 
 Before 2026-09-18 this step was missing, and an upgrade applied every new
 compose file and **none of the new app code** - the old images kept running,
@@ -199,7 +202,7 @@ Take a backup anyway before an upgrade you are unsure about. See
 
 ## Upgrading with no network
 
-`bothy download` pre-fetches every image named by **every** compose file in the
+`just download` pre-fetches every image named by **every** compose file in the
 checkout - not only the ones `up` starts, because the point of the command is
 that a later `up` needs no network at all, and that includes the tiers you may
 start by hand. `pull` skips BothyBox's own three images, which are built rather
@@ -211,41 +214,27 @@ development; the image build does its own.
 The order for an offline or slow-link upgrade is:
 
 ```
-bothy upgrade      # pulls the checkout and builds the apps (needs the network)
-bothy download     # pulls the images
-bothy up
+just upgrade       # pulls the checkout and builds the apps (needs the network)
+just download      # pulls the images
+just up
 ```
 
 `upgrade` already runs `up` at the end, so on a good link the middle step is
-just insurance. If the link drops partway, run `bothy download` and then
-`bothy up`: every build step that already finished is cached.
-
-## After upgrading, update the CLI too
-
-The `bothy` on your `PATH` is a **copy** of `scripts/bothy`, made when you
-installed. `upgrade` pulls the repository and does not touch it. That drift is
-harmless right up until the day a subcommand is added, removed or renamed - and
-then a dispatcher is resolving what you typed against a justfile it no longer
-matches.
-
-```
-bothy self-update
-```
-
-`scripts/checks/cli-commands.sh` asserts that every subcommand the CLI names
-still resolves - but it asserts it **inside a checkout**. Nothing checks the
-copy on your `PATH`, which is exactly why the command exists.
+just insurance. If the link drops partway, run `just download` and then
+`just up`: every build step that already finished is cached.
 
 ## Checking what you are on
 
 ```
-bothy version
+cat VERSION; git describe --tags --dirty
 ```
 
-Version, short commit, `(modified)` if the working tree is dirty, and the
-checkout path. The `(modified)` marker is the one that matters when a box
-behaves unlike its version number says it should: it is the only thing that
-distinguishes two machines claiming the same release.
+The release, the commit, and `-dirty` if the working tree is modified. The
+`-dirty` marker is the one that matters when a box behaves unlike its version
+number says it should: it is the only thing that distinguishes two machines
+claiming the same release. On an installed box, `bothy version` names the
+binary's release and commit, and `bothy update --check` whether a newer one
+exists.
 
 ## When an upgrade goes wrong
 
@@ -258,7 +247,7 @@ distinguishes two machines claiming the same release.
   (above) with `git rev-parse HEAD`. If they differ, the build did not run or
   failed - `just up-apps` again shows why. A browser tab that was already open
   keeps the old page until it reloads.
-- **A container will not start after an upgrade.** `bothy doctor` first - it
+- **A container will not start after an upgrade.** `just doctor` first - it
   covers containers, ports, routes, targets, DNS and disk, and the failing line
   is often not the one you expect. See [Troubleshooting](troubleshooting.md).
 - **A setting you changed has stopped taking effect.** Editing is not applying.

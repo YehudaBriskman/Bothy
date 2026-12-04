@@ -1,9 +1,12 @@
 # Installing BothyBox
 
-Two supported paths. Both end at the same place: a checkout you can read, a
-`.env` full of secrets that were generated rather than typed, and about twenty
-containers running - two of which are one-shots that do their work and exit, and
-two of which (`prometheus`, `promtail`) are rollback profiles that stay down.
+Two supported paths. **A development checkout** ends at a repository you can
+read and change, a `.env` full of secrets that were generated rather than typed,
+and about twenty containers running - two of which are one-shots that do their
+work and exit, and two of which (`prometheus`, `promtail`) are rollback profiles
+that stay down. **The `bothy` binary** installs a release - one of four modes,
+`mini` to `full` - with no git and no build, and is what a machine that only
+wants to *run* BothyBox should use.
 
 The install is exercised on every pull request by
 [`.github/workflows/install.yml`](../../.github/workflows/install.yml) - clone
@@ -14,17 +17,20 @@ jobs beside it.) Nightly,
 [`.github/workflows/elsewhere.yml`](../../.github/workflows/elsewhere.yml) runs
 the same job at a path with a space in it and at a deeply nested path, because
 every portability bug this repository has had looked fine at exactly one path.
+The same workflow's `installer` job runs `scripts/install.sh` against the real
+pinned release, and `scripts/checks/cli-release.sh` proves on every pull request
+that it refuses a tampered archive or checksum file.
 
 ## Before anything
 
-BothyBox needs **docker with the compose v2 plugin, git, curl, python3 and
-openssl**. That list has one definition, in `check_prereqs()` in
-[`scripts/bothy`](../../scripts/bothy), and everything else asks that function
-rather than repeating it.
+**A checkout** (path A) needs **docker with the compose v2 plugin, `just` 1.54
+or newer, git, curl, python3 and openssl**. `just bootstrap`, which `just up`
+runs first, checks them in its preflight and names the one that is missing.
 
-- `just` is deliberately not in the list. `bothy init` installs it into
-  `~/.local/bin` for you; being the thing that removes that requirement is a
-  large part of why the CLI exists.
+**The binary** (path B) needs **docker with the compose plugin** and a user who
+can use it - no git, no `just`, no checkout. `bothy install --dry-run` runs the
+same preflight as a real install and changes nothing.
+
 - `jq` is optional and worth having. Without it `just doctor` reports less than
   it should, and `scripts/bootstrap.sh` says so rather than staying quiet -
   `doctor.sh` learned the hard way that a missing `jq` reads as a clean bill of
@@ -32,13 +38,7 @@ rather than repeating it.
 - Tailscale is not required. Without it BothyBox resolves its own address to
   `127.0.0.1`, which works and is reachable only from the machine itself.
 
-You can check the list before you have a checkout:
-
-```sh
-bothy doctor --pre
-```
-
-## Path A: you have git and you want to read the repository first
+## Path A: a development checkout - you want to read and change the repository
 
 ```sh
 git clone https://github.com/BothyBox/bothy.git && cd bothy
@@ -49,56 +49,60 @@ just doctor
 ```
 
 **There is nothing to fill in.** Five credentials are generated for you - see
-*What gets generated, and what you must keep* below.
+*What gets generated, and what you must keep* below. Everything on a checkout box
+is a `just` recipe; `just --list` describes each one.
 
-## Path B: the installer, for a machine with no checkout at all
+## Path B: the `bothy` binary, for a machine with no checkout at all
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/bothy.sh -o bothy.sh
-less bothy.sh
-sh bothy.sh
+curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/install.sh -o install.sh
+less install.sh
+sh install.sh
 ```
 
 `curl … | sh` works too, and it is the convenience rather than the documented
 path. That ordering is argued at the top of
-[`scripts/bothy.sh`](../../scripts/bothy.sh) and again in
-[`SECURITY.md`](../../SECURITY.md): this ends at a program holding a Docker
+[`scripts/install.sh`](../../scripts/install.sh) and again in
+[`SECURITY.md`](../../SECURITY.md): what it installs ends up holding a Docker
 socket, which is root-equivalent on the machine, and a pipe from a URL to a
 shell should not be able to reach that in one step.
 
 What the installer actually does, and the list is short on purpose:
 
-1. checks that `git`, `curl` and `bash` exist - only those three, because it
-   delegates the full list to the checkout it is about to make;
-2. clones the repository and **verifies the tag against a commit id baked into
-   the script** (`BOTHY_PIN_VERSION` / `BOTHY_PIN_SHA`), refusing and deleting
-   its own clone if they disagree;
-3. copies `scripts/bothy` to `~/.local/bin/bothy` and records the checkout path
-   in `$XDG_CONFIG_HOME/bothy/config`, falling back to `~/.config`;
-4. prints `bothy init` - **and does not run it.**
+1. downloads the pinned release's `checksums.txt` and **refuses it unless its
+   sha256 is the one baked into the script** (`BOTHY_PIN_CHECKSUMS_SHA256`,
+   beside `BOTHY_PIN_VERSION` and `BOTHY_PIN_SHA`);
+2. downloads the archive for this OS and architecture and refuses it unless it
+   matches its line in that file - then, when `gh` is installed, checks its
+   build provenance with `gh attestation verify`;
+3. puts the one file the archive holds at `~/.local/bin/bothy`;
+4. prints `bothy install` - **and does not run it.**
 
-It never uses sudo, refuses to run under sudo, refuses a `BOTHY_DIR` outside
-`$HOME`, and writes exactly three paths. `sh bothy.sh --dry-run` names all of
-them and touches nothing.
+It never uses sudo, refuses to run under sudo, refuses a `--bin-dir` outside
+`$HOME`, and writes one path. `sh install.sh --dry-run` names it and touches
+nothing. `scripts/bothy.sh`, the installer's name until #543, still works: it
+prints a one-line notice and forwards to `install.sh`.
 
-> [!note] Why a commit id and not a checksum
-> The release carries no assets of its own, and GitHub's auto-generated source
-> tarballs are not byte-stable - projects have published a checksum for one and
-> had it go wrong under them with no commit landing. A git commit id is already
-> a checksum over the whole tree, verified by git on every object it writes. It
-> proves the tree is the one this installer was published against. It proves
-> nothing about whether the installer itself is genuine, which is what reading
-> it first is for.
+> [!note] Why the checksum is in the script
+> A checksum published beside the file it checks catches a corrupt download,
+> not a swapped one. The sha256 of `checksums.txt` travels with the script you
+> read, not with the release, so a replaced release fails the first check.
+> `scripts/checks/installer-pin.sh` holds the three pin lines to `VERSION` and
+> the tag, and the release procedure moves them in a follow-up PR after every
+> release. It proves nothing about whether the installer itself is genuine,
+> which is what reading it first is for.
 
 Then, on the machine, having read what you are about to run:
 
 ```sh
-bothy init            # defaults to ~/bothy
+bothy install --dry-run     # the preflight and the plan; changes nothing
+bothy install               # mini; --mode standard | full | custom for more
 ```
 
-`init` re-runs the prerequisite check, clones if it has not already, installs
-`just`, copies `.env.example` to `.env`, runs `just up`, and finishes by
-printing `just urls`.
+`bothy install --help` lists the modes and the inputs each needs. The rest of
+this page - `just up`, the generated `.env`, the ports - describes path A;
+an installed box keeps its secrets and state under its install root, and
+[The `bothy` command](the-cli.md) covers the verbs that manage it.
 
 ## What `just up` does
 
@@ -230,9 +234,9 @@ the timer yourself.
 **macOS.** BothyBox claims macOS and CI never runs there, so read this as intent
 rather than as a tested guarantee. Three things are handled explicitly:
 
-- `scripts/bothy` avoids every bash 4 construct because macOS ships bash 3.2,
-  where an associative array or `${x,,}` fails at *parse* time and the error
-  names a line that looks fine. `scripts/checks/bash32.sh` enforces it.
+- every shell script in `scripts/` avoids bash 4 constructs because macOS ships
+  bash 3.2, where an associative array or `${x,,}` fails at *parse* time and
+  the error names a line that looks fine. `scripts/checks/bash32.sh` enforces it.
 - `bootstrap` refuses a checkout outside `$HOME`, `/tmp`, `/private` or
   `/Volumes`, because Docker Desktop only bind-mounts from a shared root and the
   failure otherwise arrives at mount time with an error that never mentions file
@@ -251,24 +255,16 @@ straight path from "restart a container" to the host, and
 ## Living with it
 
 ```sh
-bothy upgrade      # the newest green release, via the host updater if installed; else git pull + just up
-bothy download     # pre-fetch every image, so a later up needs no network
-bothy version      # what this checkout is
+just upgrade       # the newest green release, via the host updater if installed; else git pull + just up
+just download      # pre-fetch every image, so a later up needs no network
 just doctor        # containers, Prometheus targets, disk, backup freshness
 just verify        # 23 checks that the edge still routes the way it claims
 just portability   # what in the tree is tied to one machine
 ```
 
-`bothy upgrade` deliberately has no `down` in it: the upgrade CI tier asserts
+`just upgrade` deliberately has no `down` in it: the upgrade CI tier asserts
 that an upgrade preserves your data and does not recreate volumes, and a `down`
-would quietly break that. The CLI copy in `~/.local/bin` is a *copy*, not a
-symlink into the checkout, so re-run the installer to refresh it after an
-upgrade - a symlink would break the day somebody moved the checkout, with
-"command not found" for a program they can see on their PATH.
-
-Everything the CLI does not implement natively is handed straight to the
-justfile; `scripts/checks/cli-commands.sh` asserts every subcommand resolves to
-something that exists, so a renamed recipe fails CI instead of failing a person.
+would quietly break that. On an installed box the same job is `bothy update`.
 
 ## Moving a checkout-run box onto the installed binary
 
@@ -297,14 +293,14 @@ does not carry.
 
 ## Removing it
 
-The installer's three paths - `~/.local/bin/bothy`, the checkout, and the config
-file - are all removable by hand. Containers and volumes are `just down` and, if
-you mean it, `just nuke`, which deletes every data volume and is the one recipe
-that asks for confirmation because it sits one keystroke from `just down` in the
-list.
+A checkout's containers and volumes are `just down` and, if you mean it,
+`just nuke`, which deletes every data volume and is the one recipe that asks for
+confirmation because it sits one keystroke from `just down` in the list. An
+installed box is `bothy uninstall` (data kept) or `bothy uninstall --purge`.
+The binary itself is the one file at `~/.local/bin/bothy`.
 
 ## Next
 
-- [The `bothy` command](the-cli.md) - what `init` did, and what the CLI does after it
+- [The `bothy` command](the-cli.md) - the binary, and what replaced the bash CLI's commands
 - [The files you will actually edit](configuring.md)
 - [Operating it from the console](the-console.md)

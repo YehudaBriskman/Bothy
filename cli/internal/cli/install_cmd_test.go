@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -31,5 +33,39 @@ func TestUpdateJSONWithoutCheckIsTheOldPath(t *testing.T) {
 		}, Version: "2026.11.2"})
 	if code == 0 || !strings.Contains(errb.String(), "nothing is installed here") || out.Len() != 0 {
 		t.Errorf("code=%d out=%q err=%q", code, out.String(), errb.String())
+	}
+}
+
+// #543: one `bothy`. Run inside a development checkout, `bothy update` says
+// which tool updates that box before it reports the missing receipt; outside
+// one it says nothing of the kind.
+func TestUpdateInACheckoutNamesJustUpgrade(t *testing.T) {
+	updateIn := func(dir string) string {
+		t.Chdir(dir)
+		var out, errb strings.Builder
+		home := t.TempDir()
+		Run([]string{"update", "--root", t.TempDir() + "/bothy", "--config-dir", t.TempDir() + "/bothy"},
+			IO{In: strings.NewReader(""), Out: &out, Err: &errb, Getenv: func(k string) string {
+				if k == "HOME" {
+					return home
+				}
+				return ""
+			}, Version: "2026.11.2"})
+		return errb.String()
+	}
+	co := t.TempDir()
+	for _, d := range []string{".git", "apps/bothy-ops"} {
+		if err := os.MkdirAll(filepath.Join(co, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(co, "apps/bothy-ops/updates.toml"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := updateIn(co); !strings.Contains(got, "is a development checkout") || !strings.Contains(got, "just upgrade") {
+		t.Errorf("in a checkout: %q", got)
+	}
+	if got := updateIn(t.TempDir()); strings.Contains(got, "development checkout") {
+		t.Errorf("outside a checkout: %q", got)
 	}
 }

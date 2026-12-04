@@ -42,8 +42,8 @@ VAR='([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*])'
 # which is the one failure this whole directory exists to prevent.
 RE='\$\{'"$VAR"'(\[[^]]*\])?,,\}|\$\{'"$VAR"'(\[[^]]*\])?\^\^\}|^[^#]*\bdeclare -A|^[^#]*\breadarray\b|^[^#]*\bmapfile\b'
 
-# EVERY SHELL SCRIPT, not every file named *.sh. `scripts/bothy` is the CLI, it
-# is bash, and it had no extension - so this check and CI's shellcheck step both
+# EVERY SHELL SCRIPT, not every file named *.sh. `scripts/bothy` was the bash
+# CLI (retired in #543), and it had no extension - so this check and CI's shellcheck step both
 # walked straight past the one file where a bash 4 construct is worst. macOS
 # ships bash 3.2 and `${x,,}` is a PARSE error there, so the script does not run
 # at all and the message names a line that looks fine. A glob that decides what
