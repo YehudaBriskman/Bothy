@@ -577,6 +577,63 @@ named `postgres`, logging one line every 5 s.
 
 The VM was destroyed afterwards.
 
+## Dress rehearsal of this box's cutover, #541 (2026-12-04)
+
+Goal: move a checkout-run box shaped like the live one onto the installed `full` mode, using the **real published release v0.4.0**.
+- No local `--manifest`.
+- The images came from ghcr.io and the upstream registries, by digest.
+- The host asset came from the GitHub release.
+- The binary was checked three ways: `checksums.txt` against the pin of #586, the archive against `checksums.txt`, and `gh attestation verify`.
+
+The runbook this produced is [`docs/kb/runbook-cutover.md`](../../kb/runbook-cutover.md) (#542).
+
+**Guest:** lab-full (4 vCPU, 8 GiB), Ubuntu 24.04, Docker 29.1.3, Compose 2.40.3, `just` 1.56 (the live box's version: 1.43 cannot read the justfile), minikube v1.37.0 with k8s v1.35.1, kubectl, helm 3.19.
+
+**Shaped like the live box.** Its shape was learned by read-only inspection of the box: `docker ps`, volume and network names, `.env` key names (never values), unit names, the notes layout and the cluster's namespaces.
+- **Checkout:** `~/stacks` on `main` at the v0.4.0 tag (599b22e, as the live box was), clean.
+- **`.env`:** the live key set. `KEYCLOAK_ADMIN_USER`, `PUID` and `PGID` are absent. `BOTHY_BACKUP_MIRROR`, `OAUTH2_CLIENT_ID`/`_SECRET`, `WIKI_DB_PASSWORD` and `OCI_NODE` are set, with values generated in the guest. There is a placeholder `monitoring/oci-auth.env`.
+- **Bring-up:** `just bootstrap`, the five cluster token recipes, `just up` (332 s, builds included), `just up-headlamp` and `just admin-client`. That is 22 running containers, as on the box, plus a non-compose `bothy-sonarqube` on `127.0.0.1:9111` and a random-named container.
+- **Cluster:** profile `thales-scc` with **only `thales-pre-prod`**: the live cluster has no `thales-dev`, while the checkout's catalog names both. ConfigMap `thales`, and a deployment `backend` that logs every 5 s. `just kube-token` refuses while a catalog namespace is missing, so the token was minted with `thales-dev` present and the namespace deleted afterwards. That leaves a Role in `thales-pre-prod` only, as on the box.
+- **Units:** the live box's system units, rendered for the guest user: `stacks-backup`, `bothy-inventory`, `bothy-updater{,.path,-auto}`, `bothy-updates-discover` and `minikube.service` (enabled, running `scripts/minikube-node-ip.sh` from the checkout). Also the user unit `bothy-collector.timer`, and `just install-updater`.
+- **Notes:** `~/claude-notes`, a git repo with the live folder layout and dummy content.
+- **Data:**
+  - a postgres row;
+  - a Grafana folder;
+  - Keycloak users: the owner with viewer, editor, operator, admin and shell; an editor (viewer + editor); a viewer;
+  - a note written through Files by the editor;
+  - `LOG_LEVEL` changed through the console as the owner;
+  - `just backup` (with the mirror).
+
+Downtime was measured from inside the guest: the portal (`:80`, status and bytes), Grafana (`/api/health`) and Keycloak (realm discovery), polled once a second. "Longest" is the longest continuous failure. "Window" runs from the first failure to the last: the portal flaps while the edge and web come up.
+
+| # | Step | Result | Time | Downtime (longest / window) | Evidence |
+|---|---|---|---|---|---|
+| 0 | `sh scripts/install.sh` (v0.4.0) | **FAIL, fixed in #593** | - | none | gh installed but not logged in: refused with "the sha256 matched but gh attestation verify did not" (misleading). The binary was then installed with the same three checks by hand. The attestation was checked with `gh attestation verify --bundle` (bundle from the public attestations API) in the guest and with a logged-in `gh attestation verify` on the host. Result: `bothy 0.4.0 (commit 599b22e13128)`. |
+| 1 | `migrate --dry-run` | **PASS** | 0 s | none | A snapshot (1181 lines) of the checkout files, state, config, notes, containers, volumes and units is identical before and after. It refused for two reasons: the enabled updater system units `bothy-updater.path` and `bothy-updater-auto.timer`. It printed the `sudo systemctl disable --now` list. It found 5 volumes to adopt, 8 secrets to import, `KUBE_CONFIGMAP` and `KUBE_NAMESPACES` from the catalog, the notes bound, and ports 80/3000/8090/8110 kept with 3100/5432/8082/8100/8428/9100 closed. It also said that Files is read-only in full, which is wrong (#594). |
+| 2 | first real `migrate --host` | **FAIL, restored; fixed in #592** | 102 s | portal 24 s, Grafana 26 s, Keycloak 57 s | `FAILED at copy BOTHY_MONITORING_SECRETS: open .../monitoring/kube-auth/token: permission denied`. `gen-kube-prom-token.sh` writes it 600 and owned by uid 65534, and **the live box's token is the same**. Restore: 19 containers, 6 recreated by `just up-apps`, the portal the same 5193 bytes. Afterwards the checkout passed the full verification (sign-in for 3 users, data, ConfigMap, pod logs, Headlamp). |
+| 3 | `migrate --host --cluster-namespaces thales-dev,thales-pre-prod` (after `sudo chown` of the token) | **PASS** | 104 s | portal 16 s / 63 s, Grafana 26 s, Keycloak 82 s | 9 copies verified. `install --mode full plus cluster` took 1 m 26 s for `up`. The realm was reconciled. 5 volumes are mounted by `bothy-*`, and the 8 secrets are equal by sha256. The preflight memory check passed with 6527 of 6080 MiB, with minikube running. |
+| 3a | installed box: sign-in, data, metrics | **PASS** | | | Owner, editor and viewer sign in (200). The postgres row is in `bothy-postgres-1`, and the Grafana folder is there. Grafana sees VictoriaMetrics (10 targets up, `kube-state-metrics`, `kubelet` and `kubelet-cadvisor` = 1). |
+| 3b | notes editing as editor | **PASS** | | | Anonymous 401, viewer 403, editor 200. The file changed in `~/claude-notes` (owner `lab:lab`, shown in `git status`), and a snapshot was taken. Files roots: `notes:rw` only. |
+| 3c | ConfigMap edit | **PASS** | | | `patch-key LOG_LEVEL`: viewer 403, editor 403, owner (operator) 200. kubectl shows the value. The catalog says `thales-pre-prod` and `thales`. |
+| 3d | pod logs | **PASS after a manual step (#587, #591)** | | | The console's logs action works (200). Loki got no `job="kubernetes-pods"` streams until the `cluster` host group was installed. Its first run said "Alloy is not running" (a lab artifact: the user manager predated the docker group) and never retried, so a manual HUP was needed. After that: streams `cluster="thales-scc"`, `k8s_container="busybox"`. |
+| 3e | Headlamp | **PASS** | | | `:8110` gives 302 anonymous. Viewer sign-in gives 200 with `<title>Headlamp`. `/config` lists `thales-scc`, and the namespaces include `thales-pre-prod`. |
+| 3f | updater status `layout=installed` | **PASS after a manual step (#587)** | | | It reported `layout: checkout` until `bothy host install --with updater,cluster`. After that and one discovery run: `layout: installed`, current 0.4.0, latest 0.4.0. `bothy --json update --check` gives `kind: installed`. |
+| 3g | backup runs and covers the notes | **PASS; the mirror is lost (#588)** | 25 s | | `bothy-backup.service` succeeded. `state-*.tar.gz` has `stack/bothy-files/notes/...`, including the edited note ("read from ~/claude-notes (its directory input is set)"). No mirror copy was made until a `BOTHY_BACKUP_MIRROR` drop-in was added. |
+| 3h | Settings admin pages | **lost (#589)** | | | `/-/api/admin/{users,credentials,backups,audit}` answer the portal's HTML: there are no routes in full. |
+| 4 | `migrate --back` | **PASS** | 82 s | portal 32 s / 63 s, Grafana 35 s, Keycloak 53 s | 14 host-layer user units were removed, and the checkout's collector unit was put back. The receipt was put aside. 19 containers run (6 recreated). The realm clients are as before, and the portal is the same 5193 bytes. It printed the `sudo systemctl enable --now` line. |
+| 4a | the checkout works as before | **PASS, one open question** | | | The full verification passes again: data, 3 sign-ins, the note, `LOG_LEVEL` edited, pod logs, Headlamp, Files roots `home/notes/projects/stacks`. Snapshot diff against step 1: containers, volumes and units are identical. The only differences are expected: audit and activity logs, the chowned token, the kept install root and secrets in `~/.config/bothy`, and one anonymous volume left from the installed stack. **Open:** Settings > Users answered 502 (Keycloak 401 for the `bothy-admin` client with a valid `view-users` token; `just admin-client` did not change it). It was not measured before step 2, so whether migrate caused it is not known. The runbook checks it before the window. |
+| 5 | migrate again (`--cluster-namespaces thales-pre-prod`) | **PASS** | 78 s | portal 17 s / 79 s, Grafana 26 s, Keycloak 53 s | It resumed with the host groups remembered (`core`, `cluster`, `updater`). With only the existing namespace, `cluster-auth` manages bothy-ops' account; with `thales-dev` listed it had skipped it ("its namespaces are not in this cluster"). The copied token kept working either way. |
+| 6 | `migrate --back` again | **PASS** | 91 s | portal 26 s / 110 s, Grafana 25 s, Keycloak 60 s | As in step 4. |
+| 7 | forced failure: the Keycloak master admin password differs from `DEV_LOGIN_PASSWORD` | **PASS (restored); the dry run missed it (#590)** | 172 s | portal 27 s / 162 s, Grafana 26 s / 103 s, Keycloak 71 s / 145 s | The dry run gave exit 0 with no refusal. The real run failed at the install's `up`: `keycloak-init` exited 1 (twice), reported only as `docker compose --project-name: exit status 1`. The installed stack was brought down, the receipt put aside, the checkout restored and verified (19 running, the same 5193 bytes), and the full verification passed. |
+| 8 | final migrate | **PASS** | 74 s | portal 17 s, Grafana 26 s, Keycloak 51 s | The full verification passed on the installed box: sign-in, note edit as editor, ConfigMap edit, pod logs (12 lines in 30 s), Headlamp, metrics, `layout: installed`. The backup covers the notes. `bothy host status` exit 0. |
+| 8a | `bothy-minikube.service` replaces `minikube.service` | **PASS** | 58 s | none | The printed `sudo install` was followed by disabling `minikube.service` and `enable --now bothy-minikube.service`. The node is Ready, and the unit is active. **The live box needs more:** its minikube, kubectl and helm are under mise, not on the unit's PATH (see the runbook). |
+
+The VM was destroyed afterwards. The scripts are in `~/lab/build-541/scripts` (outside the repo).
+
+**Memory** (full + cluster, installed, idle): keycloak 565 MiB, grafana 286, victoriametrics 95, alloy 75, loki 67, postgres 51, headlamp 46, traefik 30, the rest under 20 each. The minikube node used 916 MiB. Guest `used`: 2829 MiB of 7941.
+
+**The end-to-end verdict:** with the shipped v0.4.0, the migrate of a box shaped like the live one **does not pass unaided**. It fails (and restores) at the nobody-owned kubelet token, and it needs `bothy host install --with updater,cluster` afterwards for pod logs and the updater. With the two manual steps it passes every check, the way back passes twice, and a forced failure restores. #592 turns the first manual step into a dry-run refusal. #587 is the second.
+
 ## Follow-up spikes these results raise (2026-11-16; S5d, S6b and S16 have since been run, see above)
 
 | ID | Question | Why |

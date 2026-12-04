@@ -23,6 +23,7 @@ and the machines around it. Built 2026-08-02 from the July audit + the August in
 | [architecture.md](architecture.md) | What runs inside: Traefik, SSO, portal, backups, monitoring - and the built-in traps |
 | [runbook-cant-reach.md](runbook-cant-reach.md) | **The** diagnosis decision tree for "can't reach the dev stack" |
 | [runbook-post-reboot.md](runbook-post-reboot.md) | What to do after the Windows host reboots |
+| [runbook-cutover.md](runbook-cutover.md) | Moving this box from the checkout (`just`) to the installed `bothy` in `full` mode, and back; then `~/stacks` -> `~/projects/bothy`. **Owner-run**; rehearsed in the lab (#541, #542) |
 | [known-issues.md](known-issues.md) | Open items, deliberate tradeoffs, and things that look broken but aren't |
 | [lessons.md](lessons.md) | Debugging principles paid for in blood, incl. every wrong conclusion we corrected |
 | [../brand/README.md](../brand/README.md) | The design & brand system: a 184-item checklist for any website, plus the tokens, rules and dead ends behind the Bothy portal |
