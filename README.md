@@ -76,12 +76,13 @@ Your password is `DEV_LOGIN_PASSWORD` in `.env`. **Back that file up** - the
 generated secrets are not recoverable, and `POSTGRES_PASSWORD` and
 `KEYCLOAK_DB_PASSWORD` are baked into their database volumes at first start.
 
-### No checkout yet
+### No checkout yet: the `bothy` binary
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/bothy.sh -o bothy.sh
-less bothy.sh
-sh bothy.sh
+curl -fsSL https://raw.githubusercontent.com/BothyBox/bothy/main/scripts/install.sh -o install.sh
+less install.sh
+sh install.sh
+bothy install --dry-run     # what it would do; then `bothy install` (mini), or --mode standard | full | custom
 ```
 
 `curl … | sh` works too, and it is the convenience rather than the documented
@@ -89,22 +90,25 @@ path. Downloading first is deliberate, and the argument is in
 [SECURITY.md](SECURITY.md): this ends with a program holding a Docker socket, so
 the file is short, names every path it writes, and is meant to be read.
 
-It does one thing - clone at a pinned release, verify the commit id against a
-value baked into the script, and put [`scripts/bothy`](scripts/bothy) on your
-`PATH`. It then **prints** `bothy init` rather than running it. The CLI is what
-installs `just`, generates the secrets and brings the box up; being the thing
-that removes `just` from the prerequisite list is most of why it exists.
+It does one thing - download the `bothy` binary of a pinned release, verify it
+against a checksum baked into [`scripts/install.sh`](scripts/install.sh), and put
+it in `~/.local/bin`. It then **prints** `bothy install` rather than running it.
+`bothy install` needs Docker and nothing else - no git, no `just`, no checkout.
+(`scripts/bothy.sh`, the installer's old name, still works and forwards to it.)
+
+There is one `bothy` command, the Go binary. A development checkout does not use
+it: everything there is a `just` recipe (`just --list`).
 
 ### Prerequisites
 
-Docker with the Compose v2 plugin, plus `git`, `curl`, `python3` and `openssl`.
-That list has exactly one definition, in `check_prereqs()` in
-[`scripts/bothy`](scripts/bothy), and `bothy doctor --pre` runs it before you have
-a checkout. `just` is not on it if you take the installer path. `jq` is optional
-and worth having: without it `just doctor` reports less than it should, and says
-so - `doctor.sh` learned the hard way that a missing `jq` reads as a clean bill of
-health. Tailscale is not required either; without it BothyBox resolves its own
-address to `127.0.0.1`, which works and is reachable only from the machine itself.
+For a checkout: Docker with the Compose v2 plugin, `just` 1.54 or newer, plus
+`git`, `curl`, `python3` and `openssl` - `just bootstrap` (which `just up` runs)
+checks them first and names what is missing. For the binary: Docker with the
+Compose plugin. `jq` is optional and worth having: without it `just doctor`
+reports less than it should, and says so - `doctor.sh` learned the hard way that
+a missing `jq` reads as a clean bill of health. Tailscale is not required either;
+without it BothyBox resolves its own address to `127.0.0.1`, which works and is
+reachable only from the machine itself.
 
 > **Always use `just`, never `docker compose` directly.** `just` loads the values
 > set in Settings and the root `.env` - a value set in Settings overrides `.env`,
@@ -168,7 +172,7 @@ folder on disk still describe each other.
 | If you want to | Read |
 |---|---|
 | get it running on a machine that has never had it | [Installing BothyBox](docs/guide/installing.md) |
-| know what `bothy up` does, and where it looks for your checkout | [The `bothy` command](docs/guide/the-cli.md) |
+| know what the `bothy` binary does, and what replaced the old bash CLI | [The `bothy` command](docs/guide/the-cli.md) |
 | know which YAML is load-bearing, and what happens when you save it | [The files you will actually edit](docs/guide/configuring.md) |
 | use the thing - Overview, Control, the three verbs | [Operating it from the console](docs/guide/the-console.md) |
 | read, search and edit the box's own files from a browser | [BothyBox Files](docs/guide/files.md) |
@@ -295,10 +299,10 @@ cannot be skipped, then write the test that proves it was not.**
 | `apps/bothy-common/` | The library both backends copy in: the audit writer, the HTTP/CSRF gate, `fullmatch` name rules and `safepath`. Standard library only. |
 | `apps/bothy-collector/` | Turns each project's `project.dev.yml` into `projects.json`, so a project that is switched off reads as *off* rather than absent, and a project made of host processes is visible at all. |
 | `host/` | Copies of the host configuration git cannot see: dnsmasq, `daemon.json`, `wsl.conf`, the systemd units, the Windows keepalive task. Required to rebuild the box - see [`host/README.md`](host/README.md). |
-| `scripts/` | [`bothy`](scripts/bothy) (the CLI) and `bothy.sh` (the installer that fetches it), plus `bootstrap.sh`, `backup.sh`, `doctor.sh`, `verify-access.sh`, `ci-install.sh`, the `gen-*` generators and `lib/`. `scripts/checks/` holds the tree-only checks CI runs first - no container starts, so they gate a PR in two minutes - and `mutants.sh`, which proves each of them can still fail. |
+| `scripts/` | [`install.sh`](scripts/install.sh) (the download-and-verify installer for the `bothy` binary; `bothy.sh` is its old name, forwarding to it), plus `bootstrap.sh`, `backup.sh`, `doctor.sh`, `verify-access.sh`, `ci-install.sh`, the `gen-*` generators and `lib/`. `scripts/checks/` holds the tree-only checks CI runs first - no container starts, so they gate a PR in two minutes - and `mutants.sh`, which proves each of them can still fail. |
 | `docs/` | [`guide/`](docs/guide/index.md) for people who have not read the source, [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the request path and the discovery join, [`kb/`](docs/kb/README.md) for this specific machine's operational history, `brand/` for the design system, `diagrams/` for the mermaid sources and `plans/` for the design arguments. |
 | `justfile` | Every operation. Start here. |
-| `VERSION` | The one place the release number is written. `scripts/checks/installer-pin.sh` refuses to let the installer's pinned release and commit drift from it, and `scripts/checks/version.sh` holds the release badge at the top of this file to it - that badge and a second copy in this table disagreed for a month. |
+| `VERSION` | The one place the release number is written. `scripts/checks/installer-pin.sh` refuses to let the installer's pinned release, commit and checksum drift from it, and `scripts/checks/version.sh` holds the release badge at the top of this file to it - that badge and a second copy in this table disagreed for a month. |
 
 ---
 

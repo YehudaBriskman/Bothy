@@ -4,7 +4,7 @@
     python3 -m updater run                                     drain the spool (the systemd unit)
     python3 -m updater status                                  print status.json and the last jobs
     python3 -m updater install                                 install HEAD's updater and switch to it
-    python3 -m updater upgrade [--yes]                         `bothy upgrade`: update BothyBox itself
+    python3 -m updater upgrade [--yes]                         `just upgrade`: update BothyBox itself
     python3 -m updater own-rollback <armed file>               the own-code rollback timer's command
 
 Run from apps/bothy-ops - on the box, from the INSTALLED copy
@@ -24,7 +24,7 @@ file, never commits, and never moves the checkout:
   * git stays the only source of truth. A pin reaches `main` as a Dependabot PR
     (or any PR), is reviewed, and `upgrade.yml` has already proved HEAD^1 -> HEAD
     on it. The box then applies exactly that - one click instead of a shell.
-  * the tree stays clean, so `bothy upgrade` (git pull --ff-only) is never
+  * the tree stays clean, so `just upgrade` (git pull --ff-only) is never
     blocked by a local pin edit, and never conflicts with the Dependabot PR that
     bumps the same line a week later.
   * the browser cannot choose a version at all. The target is a line in a file

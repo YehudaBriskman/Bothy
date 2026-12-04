@@ -15,7 +15,7 @@
 #     scripts/build-cli.sh uses, so the same inputs always give the same bytes
 #     and therefore the same sha256 (the value BOTHY_PIN_CHECKSUMS_SHA256 pins);
 #   - format is "<64 hex>  <name>", two spaces, which `sha256sum -c` and
-#     scripts/bothy.sh --binary both read.
+#     scripts/install.sh both read.
 # Every existing line must already be in that format and file names must be
 # unique: anything else is refused and the file is left untouched, because
 # a checksums.txt we half understand is not one to attest.

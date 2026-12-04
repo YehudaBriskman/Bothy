@@ -213,9 +213,11 @@ for app in ("bothy-web", "bothy-files", "bothy-ops"):
     comp = read(f"apps/{app}/compose.yml")
     ok(f"image: {app}:${{BOTHY_IMAGE_TAG:-latest}}" in comp and "pull_policy: never" in comp,
        f"{app}: image named by commit (BOTHY_IMAGE_TAG), never pulled")
-bothy_cli = read("scripts/bothy")
-ok("exec python3 -m updater upgrade" in bothy_cli.split("cmd_upgrade()", 1)[1].split("\n}\n", 1)[0],
-   "`bothy upgrade` drives the updater's plan and executor when the updater is installed")
+# `bothy upgrade` until #543, when the bash CLI was retired: the recipe is the
+# checkout box's shell path to the same plan and executor.
+upgrade_recipe = re.search(r"^upgrade \*args:\n((?:    .*\n|\n)+?)(?=\S)", just, re.M)
+ok(upgrade_recipe is not None and "exec python3 -m updater upgrade" in upgrade_recipe.group(1),
+   "`just upgrade` drives the updater's plan and executor when the updater is installed")
 print()
 print("── UI: the client calls exactly these paths ─────────────────────")
 ts = read("apps/bothy-web/web/src/lib/updates.ts")

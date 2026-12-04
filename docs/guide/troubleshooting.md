@@ -3,7 +3,7 @@
 Start with one command:
 
 ```sh
-just doctor          # or: bothy doctor
+just doctor
 ```
 
 It covers containers, published ports, Traefik routes, Prometheus targets, DNS,

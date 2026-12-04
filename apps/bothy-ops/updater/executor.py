@@ -92,7 +92,7 @@ def run_spool(cfg: Config | None = None, *, log=print, rediscover: bool = True) 
     """Drain the spool. 0 on success (including "another run holds the lock").
 
     `rediscover` is the re-check at the end (see _rediscover). It is on for what
-    systemd runs and for `bothy upgrade`; the e2e harnesses drive this function
+    systemd runs and for `just upgrade`; the e2e harnesses drive this function
     directly with a throwaway catalog whose registry only their own fake client can
     read, so they turn it off and checks/test_updater.py proves the real path.
     """

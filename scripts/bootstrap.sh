@@ -506,7 +506,7 @@ chmod 644 "$BOTHY_MONITORING_SECRETS"/prom-username.txt
 # APPLIED OUTSIDE THE BRANCH on purpose: a box installed while this said 600
 # already has an unreadable file, and bootstrap's "already present" path would
 # skip straight past it forever - so the broken self-scrape would survive every
-# `just up` and every `bothy upgrade`. Repairing is idempotent; skipping is not.
+# `just up` and every `just upgrade`. Repairing is idempotent; skipping is not.
 chmod 644 "$BOTHY_MONITORING_SECRETS"/prom-password.txt
 
 if [ -f "$BOTHY_MONITORING_SECRETS"/prometheus-web.yml ] && [ "$FORCE" = 0 ]; then

@@ -1880,32 +1880,20 @@ mutant "bash 4 syntax creeps back in" \
 mutant_lower="${PATH'"$BASH4_SUFFIX"'}"' \
   -- bash scripts/checks/bash32.sh
 
-# THE SAME RULE, IN THE FILE THAT HAD NO EXTENSION. The row above plants in
-# scripts/doctor.sh, which is a *.sh file and was therefore always scanned - so
-# it passes whether the finder selects by suffix or by shebang, and it could not
-# have caught what was actually wrong: `find ... -name '*.sh'` walked straight
-# past scripts/bothy, the CLI, which is bash and is the file where a bash 4
-# construct hurts most (macOS ships 3.2, and ${x,,} is a PARSE error there, so
-# the script does not run at all and the message names a line that looks fine).
-#
-# This row is what stops that hole reopening: revert the finder to a suffix glob
-# and this goes red while the row above stays green.
-mutant "bash 4 syntax creeps into the extensionless CLI" \
-  scripts/bothy \
-  'set -uo pipefail' \
-  'set -uo pipefail
-mutant_lower="${PATH'"$BASH4_SUFFIX"'}"' \
-  -- bash scripts/checks/bash32.sh
+# There was a second row here, planting the same line in scripts/bothy - the bash
+# CLI, which had no extension and so proved bash32.sh selects by SHEBANG, not by
+# suffix. #543 retired that CLI; no extensionless script is left in bash32.sh's
+# scope to plant in, so the row went with it. The shebang finder stays, for the
+# next one.
 
 echo
 echo "── what \`curl | sh\` would actually install ─────────────────────────"
-# scripts/bothy.sh clones a release and refuses to go on unless the tag resolves
-# to a commit id written into the installer. That id is a THIRD copy of what
-# VERSION and the git tag already say, and the way it goes wrong is a stale or
-# mistyped constant that nothing in the tree looks wrong next to: every install
-# then fails at the verify step and blames the repository, or - worse - the pin
-# is left behind at an old release and every install silently succeeds with the
-# wrong code.
+# scripts/install.sh (scripts/bothy.sh until #543) pins a release: its version,
+# the commit its tag names, and the sha256 of its checksums.txt. The commit id is
+# a THIRD copy of what VERSION and the git tag already say, and the way it goes
+# wrong is a stale or mistyped constant that nothing in the tree looks wrong next
+# to: the pin is left behind at an old release and every install silently
+# succeeds with the wrong code.
 #
 # ANCHORED ON THE ASSIGNMENT, NOT ON THE VALUE, and that is the whole reason
 # this row does not need editing at every release. A mutation whose anchor is
@@ -1915,9 +1903,20 @@ echo "── what \`curl | sh\` would actually install ────────�
 # (one character in a forty-character constant) and applies to whatever the pin
 # happens to be.
 mutant "the installer's pinned sha drifts" \
-  scripts/bothy.sh \
+  scripts/install.sh \
   'BOTHY_PIN_SHA="' \
   'BOTHY_PIN_SHA="0' \
+  -- bash scripts/checks/installer-pin.sh
+
+# The OLD name, scripts/bothy.sh, is a stub that forwards to install.sh (#543).
+# A pin copied back into it is a second pin the release procedure never moves.
+mutant "the old installer name grows a pin of its own" \
+  scripts/bothy.sh \
+  'set -u
+' \
+  'set -u
+BOTHY_PIN_VERSION="v0.0.1"
+' \
   -- bash scripts/checks/installer-pin.sh
 
 echo

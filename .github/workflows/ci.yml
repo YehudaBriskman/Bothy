@@ -173,8 +173,8 @@ jobs:
           # caller was in. Three real fixes is a cheaper price than a gate that
           # starts lenient, since a threshold nobody ever raises is the threshold.
           # Selected by SHEBANG, not by suffix - see scripts/checks/bash32.sh,
-          # which had the same hole. `scripts/bothy` has no extension, so the
-          # CLI itself was never linted here.
+          # which had the same hole. The bash CLI `scripts/bothy` (retired in
+          # #543) had no extension, so it was never linted here.
           find scripts apps/*/checks -type f \( -name '*.sh' -o -exec sh -c 'head -1 "$1" | grep -qE "^#!.*(ba)?sh"' _ {} \; \) -print0 \
             | xargs -0 shellcheck -x -S warning
 
@@ -228,13 +228,6 @@ jobs:
           bash scripts/checks/release-order.sh
           bash scripts/checks/append-manifest-checksum.sh
 
-      # scripts/bothy dispatches most subcommands to a just recipe. Rename a
-      # recipe and nothing complains until somebody runs the CLI - the break is
-      # in one file and surfaces in another.
-      - name: The CLI and the justfile agree
-        if: always()
-        run: bash scripts/checks/cli-commands.sh
-
       # VERSION is what a tarball download can read; the tag is how git finds it.
       # Two copies can disagree, and the failure is quiet: `bothy version` naming
       # a release the box is not running sends a bug report at the wrong code.
@@ -260,8 +253,8 @@ jobs:
         if: always()
         run: bash scripts/checks/doc-links.sh
 
-      # scripts/bothy.sh is what `curl … | sh` runs, and it verifies the clone
-      # against a commit id written into itself. That is a third copy of what
+      # scripts/install.sh is what `curl … | sh` runs, and it verifies the
+      # download against a checksum and commit id written into itself. That is a third copy of what
       # VERSION and the tag already say: left behind, it installs an old release
       # and every install still succeeds, which is drift nothing else notices.
       - name: The installer serves this release
@@ -766,7 +759,7 @@ jobs:
 
       # The release path, end to end, without a release: scripts/build-cli.sh twice
       # (identical checksums.txt), the archive runs and reports VERSION and the
-      # commit, and `bothy.sh --binary` installs it - and refuses a tampered
+      # commit, and `install.sh` installs it - and refuses a tampered
       # archive, a checksums.txt that does not match the pin, and an unpinned
       # version. What only a real release can show: the attestation.
       - name: Release archives are reproducible, run, and tampering is refused
