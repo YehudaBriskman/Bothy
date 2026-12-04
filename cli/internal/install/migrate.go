@@ -198,9 +198,9 @@ var liveStateDest = map[string]struct {
 	"BOTHY_OPS_AUDIT":          {stackRel: "bothy-ops/audit"},
 	"BOTHY_WEB_DATA":           {stackRel: "bothy-web/data"},
 	"BOTHY_COLLECTOR_SECRETS":  {secretsRel: "collector"},
-	"BOTHY_OPS_SECRETS":        {why: "the kube token and CA go with the cluster tier (copied when the cluster overlay is carried); the Keycloak admin client belongs to the Users & roles page, which full does not ship"},
+	"BOTHY_OPS_SECRETS":        {why: "the kube token and CA go with the cluster tier (copied when the cluster overlay is carried); the Keycloak admin client's secret is not copied - keycloak-init reads it from the adopted realm (settings-admin)"},
 	"BOTHY_HEADLAMP_SECRETS":   {why: "Headlamp on an installed box reads <config>/kube/kubeconfig, written from --kube-context (or the cluster tier's, copied when the overlay is carried)"},
-	"BOTHY_MONITORING_SECRETS": {why: "the installed metrics have no login and no remote (OCI) source (kube-auth/ is copied when the cluster overlay is carried)"},
+	"BOTHY_MONITORING_SECRETS": {why: "the installed metrics have no login (kube-auth/ is copied when the cluster overlay is carried); oci-auth.env is imported by `bothy module add oci-sources --import-env`, never copied"},
 	"BOTHY_FILES_AUDIT":        {why: "the checkout's write log stays where it is; an installed box that writes the notes (full's files-write) starts its own in <root>/stack/bothy-files/audit"},
 }
 
@@ -276,6 +276,8 @@ type migration struct {
 	receipt     *Receipt
 	imageTag    string
 	addModules  []string // beyond the mode's preset (the cluster overlay, carried)
+	ociFile     string   // the checkout's oci-auth.env, carried as oci-sources (#596)
+	ociSkip     string   // why an oci-auth.env that exists is not carried
 	asideBefore []byte   // the receipt a --back put aside, as it was
 	clusterFrom string
 }
@@ -362,6 +364,7 @@ func inventory(ctx context.Context, h Host, mo MigrateOptions) (*migration, erro
 	} else if m.env, err = ParseEnvFile(b); err != nil {
 		m.refuse("the checkout's .env: %v", err)
 	}
+	m.readOCI()
 
 	// git: a dirty checkout is not the way back it looks like
 	if o, err := h.Run(ctx, "git", "-C", mo.From, "status", "--porcelain"); err != nil {
@@ -735,6 +738,7 @@ func (m *migration) readSecrets() {
 	// a held secret that differs is refused before anything stops (install would refuse after)
 	o := m.mo.Options
 	o.ImportEnv = filepath.Join(m.mo.From, ".env")
+	o.importExtra = m.importExtra()
 	if _, _, err := loadImport(o, m.st); err != nil {
 		m.refuse("%v", err)
 	}
@@ -1336,6 +1340,9 @@ func (m *migration) print(p func(string, ...any)) {
 			p("  %-5d %-22s -> %s (installed)", r.Port, r.Name, svc)
 		} else {
 			p("  %-5d %-22s -> closed: nothing in %s publishes it", r.Port, r.Name, mo.Mode)
+			if u := closedPortUsers[r.Port]; u != "" {
+				p("        used by: %s", u)
+			}
 		}
 	}
 	for _, port := range sortedInts(inst) {
@@ -1369,6 +1376,9 @@ func (m *migration) print(p func(string, ...any)) {
 		p("  - Files on the installed box serves the notes folder only (no home, projects or stacks roots, no config forms, no sandbox origin); editors save into the folder itself, with snapshots in <root>/stack/bothy-files/trash")
 	} else {
 		p("  - Files on the installed box is a read-only notes reader (no write routes, no sandbox origin)")
+	}
+	for _, l := range m.losses() {
+		p("  - %s", l)
 	}
 	for _, n := range m.notes {
 		p("  - %s", n)
@@ -1447,6 +1457,7 @@ func (m *migration) apply(ctx context.Context, h Host, out io.Writer) error {
 	p := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
 	o := mo.Options
 	o.ImportEnv = filepath.Join(mo.From, ".env")
+	o.importExtra = m.importExtra()
 	o.Bind = m.bind()
 	if o.Port == 0 {
 		if _, port := m.edge(); port != 0 && port != 80 {

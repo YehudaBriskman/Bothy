@@ -296,3 +296,85 @@ func TestParseEnvFile(t *testing.T) {
 		t.Errorf("bad line: %v", err)
 	}
 }
+
+// Imported-only kinds (#596): a token and a certificate somebody else issued
+// are never generated. Without an import they stay unset (no file, no .env
+// line, said in the plan); with one they are taken verbatim, the certificate
+// rendered so compose restores its line breaks; a wrong shape is refused
+// without echoing it.
+func TestImportedOnlySecretsAreNeverGenerated(t *testing.T) {
+	stackHook = func(st *Stack) {
+		st.Meta.Secrets = append([]stackgen.SecretRow{}, testSecrets...)
+		st.Meta.Secrets = append(st.Meta.Secrets, stackgen.SecretRow{Name: "REMOTE_CA", Kind: "pem"}, stackgen.SecretRow{Name: "REMOTE_TOKEN", Kind: "token"})
+	}
+	t.Cleanup(func() { stackHook = nil })
+
+	b := newBox(t)
+	for _, n := range []string{"REMOTE_CA", "REMOTE_TOKEN"} {
+		if _, err := os.Stat(b.o.secretPath(n)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s was written without an import: %v", n, err)
+		}
+		if strings.Contains(b.readFile(".env"), n+"=") {
+			t.Errorf("%s is in .env without an import", n)
+		}
+	}
+	if !strings.Contains(b.out, "not set, because they are only ever imported (--import-env) and are not: REMOTE_CA, REMOTE_TOKEN") {
+		t.Errorf("plan output:\n%s", b.out)
+	}
+
+	dir := t.TempDir()
+	imp := filepath.Join(dir, "remote-auth.env")
+	ca := `-----BEGIN CERTIFICATE-----\nQUJDREVGR0hJSktMTU5PUA==\nUVJTVFVWV1hZWg==\n-----END CERTIFICATE-----` // a test fixture, not a certificate
+	tok := "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJlLWZpeHR1cmU"                                  // gitleaks:allow - a test fixture, not a credential
+	if err := os.WriteFile(imp, []byte("REMOTE_SERVER=https://10.0.0.9:6443\nREMOTE_TOKEN="+tok+"\nREMOTE_CA=\""+ca+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.o.ImportEnv = imp
+	var out bytes.Buffer
+	if err := Install(context.Background(), b.h, b.o, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	for n, want := range map[string]string{"REMOTE_TOKEN": tok, "REMOTE_CA": ca} {
+		got, err := os.ReadFile(b.o.secretPath(n))
+		if err != nil || string(got) != want {
+			t.Errorf("%s: %v %q", n, err, got)
+		}
+	}
+	env := b.readFile(".env")
+	if !strings.Contains(env, "\nREMOTE_CA=\""+ca+"\"\n") || !strings.Contains(env, "\nREMOTE_TOKEN="+tok+"\n") {
+		t.Errorf(".env rendering:\n%s", env)
+	}
+	noLeak(t, "install output", out.String(), map[string][]byte{"REMOTE_TOKEN": []byte(tok), "REMOTE_CA": []byte(ca)})
+
+	for _, bad := range []string{"REMOTE_TOKEN=has space and $dollar\n", "REMOTE_CA=\"-----BEGIN CERTIFICATE-----\\n$(id)\\n-----END CERTIFICATE-----\"\n"} {
+		b2 := newBoxWith(t, func(o *Options) {})
+		f := filepath.Join(t.TempDir(), "bad.env")
+		_ = os.WriteFile(f, []byte(bad), 0o600)
+		b2.o.ImportEnv = f
+		var o2 bytes.Buffer
+		err := Install(context.Background(), b2.h, b2.o, &o2)
+		if err == nil || strings.Contains(err.Error()+o2.String(), "$(id)") || strings.Contains(err.Error()+o2.String(), "dollar") {
+			t.Errorf("%q: got %v", bad, err)
+		}
+	}
+}
+
+func TestCheckKind(t *testing.T) {
+	for _, c := range []struct {
+		kind, v string
+		ok      bool
+	}{
+		{"token", "abcdefghijklmnop.qrs-_~+/=", true},
+		{"token", "short", false},
+		{"token", "with space in it here", false},
+		{"pem", `-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----`, true},
+		{"pem", `-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nREVG\n-----END CERTIFICATE-----\n`, true},
+		{"pem", "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----", false}, // real line breaks: not one line
+		{"pem", `-----BEGIN CERTIFICATE-----\n"x"\n-----END CERTIFICATE-----`, false},
+		{"password", "anything", true},
+	} {
+		if err := checkKind(c.kind, c.v); (err == nil) != c.ok {
+			t.Errorf("%s %q: %v", c.kind, c.v, err)
+		}
+	}
+}

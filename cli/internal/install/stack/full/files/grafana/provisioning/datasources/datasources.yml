@@ -4,8 +4,10 @@
 # Not monitoring/provisioning/datasources/datasources.yml, which is the dev
 # box's: it logs in to VictoriaMetrics with the dev login (an installed
 # VictoriaMetrics has no login of its own and publishes no port) and adds the
-# maintainer's remote cluster (OCI Prometheus, Loki, Tempo), which no other box
-# has. The uids match the dev box's, so the shipped dashboards find them.
+# maintainer's remote cluster (OCI Prometheus, Loki, Tempo). Those are the
+# opt-in oci-sources module (oci-datasources.yml beside this file), which only
+# a box that has such a cluster adds. The uids match the dev box's, so the
+# shipped dashboards find them.
 apiVersion: 1
 
 datasources:

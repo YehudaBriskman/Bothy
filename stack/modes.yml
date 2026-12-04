@@ -29,7 +29,10 @@
 #                       tmpfs_add, tmpfs_remove, env_remove, env_set (KEY=value), drop_keys,
 #                       labels_remove, labels_set, networks_remove (repo networks
 #                       the service must not join), healthcheck (set the compose
-#                       check, e.g. the one the image carries; never `disable`)
+#                       check, e.g. the one the image carries; never `disable`),
+#                       user (only "${PUID:-1000}:${PGID:-1000}", the installing
+#                       user), entrypoint (replaces it; the repo's command becomes
+#                       its arguments, so a wrapper runs the repo's step unchanged)
 #   unauthenticated_read  true when its edge routes serve data (logs, metrics) to
 #                       anyone who reaches the port (no login yet). The installer
 #                       refuses such a set on a non-loopback --bind unless the
@@ -47,7 +50,11 @@
 #   publish             host ports the module's services publish, rows like a mode's
 #                       (`--port` moves only the mode's first row; a module's rows
 #                       publish their default). env and default port are unique
-#                       across the whole catalogue
+#                       across the whole catalogue. `loopback: true` binds the row
+#                       to 127.0.0.1 whatever --bind says (a port for tools on the
+#                       machine, never the network); a module that runs nothing
+#                       may publish only such a row, for a service a module it
+#                       requires runs
 #   edge_files          static Traefik dynamic files ({from, to?}) copied into the
 #                       mode's edge dir and linted with the generated routes: http
 #                       only, no Host(), exact Path() at priority >= 2, entrypoints
@@ -121,6 +128,10 @@
 #                       once on the machine into <config dir>/secrets/<name> (0600),
 #                       renders it into <root>/stack/.env (0600) and never regenerates
 #                       it; a name shared by two modules is one value (same kind).
+#                       Two kinds are NEVER generated - a credential somebody else
+#                       issued: token (a bearer token) | pem (a certificate, its line
+#                       breaks written \n). They come only from --import-env; without
+#                       one they stay unset and the service reads empty.
 #                       BOTHY_* and the publish variables are the installer's own.
 #
 # The installer also writes BOTHY_CONFIG_DIR (the config dir) and PUID/PGID (the
@@ -553,9 +564,8 @@ modules:
   # Container actions. Every bothy-ops route is gated by a login (sso-viewer /
   # sso-operator on the dev box), so a set with no login module (standard) gets
   # NO route: nothing is offered unauthenticated. With `login` in the set (full)
-  # the repo's own route files join the edge as they are, gates and all.
-  # (bothy-admin.yml is not shipped: it needs the Keycloak admin client of
-  # apps/bothy-ops/compose.admin.yml.)
+  # the repo's own route files join the edge as they are, gates and all. The
+  # Settings admin reads (bothy-admin.yml) are the settings-admin module below.
   ops:
     description: Container actions (start, stop, restart) and the updater's web half, through the socket proxies. Routed only behind the login (sso-operator / sso-viewer) when one is installed.
     compose: apps/bothy-ops/compose.yml
@@ -620,16 +630,77 @@ modules:
           retries: 3
           start_period: 5s
 
+  # Settings > Users & roles, Credentials, Backups and Audit (#596): the dev
+  # box's edge/dynamic/bothy-admin.yml, served by bothy-ops' admin.py, behind
+  # the dev box's gate, `sso-operator` (stack/installed/traefik/bothy-admin.yml,
+  # held to the repo's by a test). GET only, one exact Path each. It runs nothing:
+  #   keycloak-init  after the repo's own seeding (run unchanged, as the
+  #                  wrapper's argument), makes the Keycloak client bothy-admin
+  #                  exactly as scripts/keycloak-admin-client.sh does on the dev
+  #                  box - a service account holding realm-management
+  #                  view-users and nothing else - and writes ITS secret, as
+  #                  Keycloak holds it, into keycloak-init/admin-client/ (0600
+  #                  in 0700, as the installing user). An existing client keeps
+  #                  its secret: a migrated box reads the checkout's, so
+  #                  `bothy migrate --back` finds the realm as it left it.
+  #   bothy-ops      reads that secret, read-only; reaches Keycloak by name
+  #                  on kcadminnet, a network that holds keycloak and bothy-ops
+  #                  and nothing else (bothy-ops never joins devnet, SECURITY.md
+  #                  rule 2), so Users works whatever --bind says; reads the
+  #                  notes editor's write log for Audit. Credentials and Backups
+  #                  are the host inventory (apps/bothy-ops/inventory.py,
+  #                  BOTHY_LAYOUT=installed), which the host layer's core group
+  #                  runs.
+  settings-admin:
+    description: Settings > Users & roles, Credentials, Backups and Audit, read-only, for the operator role, as on the dev box. keycloak-init makes the Keycloak client bothy-admin (view-users only); Credentials and Backups need the host layer's inventory timer (bothy host install).
+    requires: [ops, login]
+    modes: [full]
+    files:
+      - {from: stack/installed/keycloak/keycloak-init.sh, to: keycloak-init/init/keycloak-init.sh}
+    edge_files:
+      - {from: stack/installed/traefik/bothy-admin.yml}
+    # proved at every apply: without a login, the admin route answers 401
+    health:
+      http:
+        - {path: /-/api/admin/users, contains: "\"error\""}
+    overlays:
+      keycloak:
+        # kcadminnet: keycloak and bothy-ops only, so ops reaches Keycloak by
+        # name at its internal port, never through a published address
+        networks_add: [kcadminnet]
+      keycloak-init:
+        # the secret file is read by bothy-ops, which runs as the installing user
+        user: "${PUID:-1000}:${PGID:-1000}"
+        entrypoint: ["/bin/bash", "/bothy-init/keycloak-init.sh"]
+        env_set: [HOME=/tmp]
+        tmpfs_add: [/tmp]
+        volumes_add:
+          - ./init:/bothy-init:ro
+          - ./admin-client:/admin-client:rw
+      bothy-ops:
+        env_set:
+          - KEYCLOAK_URL=http://keycloak:8080
+          - KEYCLOAK_REALM=devbox
+          - KEYCLOAK_CLIENT_ID=bothy-admin
+          - KEYCLOAK_SECRET_FILE=/admin-client/keycloak-admin-client-secret
+          - ADMIN_LAYOUT=installed
+        networks_add: [kcadminnet]
+        volumes_add:
+          - ../keycloak-init/admin-client:/admin-client:ro
+          # the notes editor's write log (files-write), for Audit
+          - ../bothy-files/audit:/audit-files:ro
+
   # ── full ("Basecamp") ───────────────────────────────────────────────────────
   # Again the repo's own services, unchanged in their compose files. Secret
   # names are the dev box's .env names (scripts/bootstrap.sh), so `bothy install
   # --import-env <checkout>/.env` maps them one to one; so are the input names.
 
   # The box's database: Postgres 17 and its exporter (scraped by the metrics
-  # module through scrape.d/, when both are installed). No published port: only
-  # services of the stack reach it, by name, on devnet.
+  # module through scrape.d/, when both are installed). Services of the stack
+  # reach it by name, on devnet; tools on the machine itself through the
+  # postgres-port module (127.0.0.1 only), which full installs.
   postgres:
-    description: Postgres 17 for the stack's own services (Keycloak's database), with its Prometheus exporter. No published port.
+    description: Postgres 17 for the stack's own services (Keycloak's database), with its Prometheus exporter. Published only by postgres-port, on loopback.
     compose: data/postgres/compose.yml
     services: [postgres, postgres-exporter]
     memory_mib: 1152         # postgres 1024 + postgres-exporter 128 (compose limits)
@@ -716,6 +787,21 @@ modules:
           - --trusted-proxy-ip=192.168.0.0/16
           - --trusted-proxy-ip=10.0.0.0/8
 
+  # Postgres for the tools on THIS machine (#596): `psql -h 127.0.0.1` and a
+  # database MCP server (postgres-mcp, DATABASE_URI=...@127.0.0.1:5432), which
+  # the dev box's own tools use. It runs nothing: it publishes the postgres
+  # module's port on 127.0.0.1 ONLY (`loopback: true`), whatever --bind says -
+  # never on 0.0.0.0 or the box's address, so the network never sees it. In
+  # full's preset; opting out is `bothy module remove postgres-port` (or a
+  # custom set without it): a published port is a change to the compose file,
+  # which only the module set makes.
+  postgres-port:
+    description: Postgres on 127.0.0.1:5432 for tools on this machine (psql, a database MCP server). Loopback only, whatever --bind says; `bothy module remove postgres-port` closes it.
+    requires: [postgres]
+    modes: [full]
+    publish:
+      - {service: postgres, container: 5432, env: BOTHY_POSTGRES_PORT, default: 5432, loopback: true}
+
   # Grafana with the shipped dashboards, on its own port and its own login
   # (admin / GRAFANA_PASSWORD), reading VictoriaMetrics and Loki by name.
   dashboards:
@@ -743,6 +829,42 @@ modules:
         drop_keys: [env_file]
         # only the dev box's data source file reads them (VictoriaMetrics' login)
         env_remove: [DEV_LOGIN_USER, DEV_LOGIN_PASSWORD]
+
+  # A remote cluster's Prometheus, Loki and Tempo as three more Grafana data
+  # sources (#596): the dev box's "OCI Prometheus / OCI Loki / OCI Tempo"
+  # (monitoring/provisioning/datasources/datasources.yml), read through that
+  # cluster's API server's service proxy on :6443 with a token that may only
+  # `get` services/proxy of those three Services. Opt-in: only the box that
+  # owns such a cluster has one. The node address is an input with no default
+  # (--oci-node; the dev box's .env calls it OCI_NODE). The token and the
+  # cluster's CA are imported, never generated and never printed:
+  #   bothy module add oci-sources --oci-node ADDR --import-env monitoring/oci-auth.env
+  # (scripts/gen-oci-grafana-token.sh writes that file on the dev box). They
+  # are held 0600 in the config dir and reach Grafana as its environment, which
+  # its provisioning puts in secureJsonData - write-only in Grafana's API.
+  # Without an import the three sources exist and answer an auth error, as the
+  # dev box's do without the file; Grafana itself starts as usual.
+  oci-sources:
+    description: Grafana data sources for a remote cluster's Prometheus, Loki and Tempo (OCI Prometheus, OCI Loki, OCI Tempo), through its API server on --oci-node:6443 with a read-only token taken from --import-env (never generated, never printed).
+    requires: [dashboards]
+    inputs:
+      - name: OCI_NODE
+        flag: oci-node
+        kind: address
+        required: true
+        description: the remote cluster's node address; its API server answers on :6443, and the three data sources read through its service proxy.
+    secrets:
+      - {name: OCI_K8S_TOKEN, kind: token}
+      - {name: OCI_K8S_CA, kind: pem}
+    files:
+      - {from: stack/installed/grafana/oci-datasources.yml, to: grafana/provisioning/datasources/oci-datasources.yml}
+    overlays:
+      grafana:
+        # Grafana expands these in the provisioning file; unset reads empty
+        env_set:
+          - "OCI_K8S_SERVER=https://${OCI_NODE:?set it with --oci-node}:6443"
+          - "OCI_K8S_TOKEN=${OCI_K8S_TOKEN:-}"
+          - "OCI_K8S_CA=${OCI_K8S_CA:-}"
 
   # Headlamp, the read-only cluster browser, behind its own oauth2-proxy on port
   # 8110 (viewer role). Its kubeconfig is the one context the person named with

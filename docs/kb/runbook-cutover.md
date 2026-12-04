@@ -27,10 +27,17 @@
 - The notes in `~/claude-notes`. They are bound in place: editors write to the same folder, and it is never copied.
 - The minikube cluster `thales-scc`.
 
-**What the box loses** (dry-run section "ports"; #589):
+**What the box loses with v0.4.1** (dry-run section "ports"; #589):
 - Published ports `5432` (postgres on loopback: `just psql` and the f-postgres MCP server use it), `8428`, `3100`, `9100`, `8082` and `8100`.
 - Settings > Users & roles, Credentials, Backups and Audit (not routed in `full`).
 - Grafana's three `oci-*` data sources (`monitoring/oci-auth.env` is not carried).
+
+**With a release that carries #596** the box keeps the first three:
+- Postgres on `127.0.0.1:5432` (the `postgres-port` module: loopback only, whatever `--bind` says), for `psql -h 127.0.0.1` and the f-postgres MCP server. `just psql` itself runs `docker exec postgres`, a checkout container name; use `psql -h 127.0.0.1 -U <user> <db>`.
+- Settings > Users & roles, Credentials, Backups and Audit (the `settings-admin` module), behind the same `operator` gate as today. The Keycloak client `bothy-admin` keeps its secret (and gets `kc-admin-api`), so `--back` finds the realm as it left it. Credentials and Backups come from the inventory timer, then in the host layer's `core` group.
+- Grafana's three `oci-*` data sources: the migrate adds `oci-sources`, takes the node from `.env`'s `OCI_NODE` and imports the token and CA from `monitoring/oci-auth.env` (never printed).
+
+Only `8428`, `3100`, `9100`, `8082` and `8100` then close; the dry run's `ports` section names each one's users.
 
 **Downtime to expect** (rehearsal, 4 vCPU / 8 GiB guest, images already pulled):
 
@@ -49,7 +56,7 @@ The release's own images (4) are pulled **before** anything stops, so a slow net
 1. **The release: v0.4.1** (decided on #542). v0.4.0 needed two manual steps (the kubelet token's `chown` before, and `bothy host install --with updater,cluster` after); v0.4.1 replaces both: the first is a dry-run refusal that prints the command, the second is done by `migrate --host`.
 2. **The cluster namespaces.** The checkout's catalog names `thales-dev` and `thales-pre-prod`, but **`thales-dev` does not exist** in `thales-scc` today. migrate asks the cluster (`kubectl --context thales-scc get namespaces`, read only) and carries only `thales-pre-prod`, with a warning naming `thales-dev` (decision 1 on #542). No flag is needed; `--cluster-namespaces` still wins if given.
 3. **What relied on the closed ports:** `5432` (f-postgres MCP, `just psql`), `8428` (anything querying VictoriaMetrics directly; Grafana and the portal still do) and `3100`. Accept the loss, or plan a replacement.
-4. **The admin pages** (Settings > Users etc.) are gone in `full` (#589). Accept the loss, or wait.
+4. **The admin pages** (Settings > Users etc.) are gone in `full` with v0.4.1 (#589). Accept the loss, or take a release that carries #596: they are carried behind the same `operator` gate, and so are loopback Postgres and the OCI data sources.
 
 ## 1. Preflight (the day before, and again right before the window)
 
@@ -105,8 +112,8 @@ It changes nothing (rehearsal: a 1181-line snapshot identical before and after).
   - `KUBE_CONFIGMAP` from the catalog (`thales`);
   - `KUBE_NAMESPACES` "from the checkout's kube catalog, as the cluster (context thales-scc) has them" (`thales-pre-prod`), and under **warnings** a line naming `thales-dev` as not carried;
   - `NOTES_DIR` from the checkout's `NOTES_ROOT` (`~/claude-notes`).
-- **.env keys left in the checkout:** `GF_SMTP_*`, `ALERT_EMAIL_TO`, `OAUTH2_CLIENT_ID`/`_SECRET`, `WIKI_DB_PASSWORD`, `OCI_NODE`. Not `BOTHY_BACKUP_MIRROR`: it is carried (next).
-- **the host layer (--host):** `core`, then `group updater for bothy-inventory..., bothy-updater..., bothy-updates-discover...`, `group cluster for minikube.service, profile thales-scc`, and `backup mirror <path> (from the checkout's .env)` (#587, #588).
+- **.env keys left in the checkout:** `GF_SMTP_*`, `ALERT_EMAIL_TO`, `OAUTH2_CLIENT_ID`/`_SECRET`, `WIKI_DB_PASSWORD`, `OCI_NODE`. Not `BOTHY_BACKUP_MIRROR`: it is carried (next). With #596, `OCI_NODE` is an input of `oci-sources`, and the `not migrated / unsupported` list says `carried (settings-admin)`, `carried (oci-sources)` and the closed ports, each with what stops.
+- **the host layer (--host):** `core`, then `group updater for bothy-inventory..., bothy-updater..., bothy-updates-discover...` (with #596, `bothy-inventory` is in `core`), `group cluster for minikube.service, profile thales-scc`, and `backup mirror <path> (from the checkout's .env)` (#587, #588).
 - **Keycloak:** `the master admin "admin" signs in with DEV_LOGIN_PASSWORD ... (checked read only)` (1.6).
 - **live state:** each `copy` row with its size, and `bind notes` points at `~/claude-notes`. A `cannot read` refusal is 1.7.
 - **host units:** the user `bothy-collector.*` and the system units `stacks-backup.*`, `bothy-inventory.*`, `bothy-updater*`, `bothy-updates-discover.*` and `minikube.service`.
@@ -166,9 +173,11 @@ Expected:
 | 5.1 | the layout | `bothy --json update --check \| jq '{kind,current,latest}'` | `kind: installed`, `current: 0.4.1` |
 | 5.2 | host layer | `bothy host status; echo $?` | groups core, cluster, updater; every unit `file ok`; `backup mirror: <path>`; exit 0 |
 | 5.3 | containers | `docker ps --filter health=unhealthy; docker ps --format '{{.Names}}' \| rg -c '^bothy-'` | none unhealthy; the `bothy-*-1` set plus `thales-scc`, `bothy-sonarqube` and the MCP container |
-| 5.4 | ports | `for p in 80 3000 8090 8110; do curl -s -o /dev/null -w "$p %{http_code} %{size_download}\n" http://$BOX_IP:$p/; done` | `80 200 <the byte count from 1.10>`, `3000 302`, `8090 302`, `8110 302`; and `8428 3100 9100 8082` answer nothing (closed, as the dry run said) |
+| 5.4 | ports | `for p in 80 3000 8090 8110; do curl -s -o /dev/null -w "$p %{http_code} %{size_download}\n" http://$BOX_IP:$p/; done` | `80 200 <the byte count from 1.10>`, `3000 302`, `8090 302`, `8110 302`; and `8428 3100 9100 8082` answer nothing (closed, as the dry run said); with #596, `ss -Hltn 'sport = :5432'` shows `127.0.0.1:5432` only |
 | 5.5 | sign-in | a browser at `http://$BOX_IP/` | Keycloak login, then the Control page |
-| 5.6 | data | Grafana: folders and dashboards as before; Explore on Prometheus shows `up`; postgres reached through the stack (`docker exec bothy-postgres-1 psql -U <user> -l`) | same folders, the same databases |
+| 5.6 | data | Grafana: folders and dashboards as before; Explore on Prometheus shows `up`; postgres through the stack (`docker exec bothy-postgres-1 psql -U <user> -l`; with #596 also from the host, `psql -h 127.0.0.1`) | same folders, the same databases |
+| 5.6a | admin pages (#596) | Settings > Users & roles, Credentials, Backups, Audit as a user holding `operator`; then as one without it | the four pages fill (Credentials and Backups after the first `bothy-inventory` run); without `admin`, each request is refused (403) |
+| 5.6b | OCI (#596) | Grafana > Connections > Data sources > OCI Prometheus > Save & test | `Successfully queried the Prometheus API` |
 | 5.7 | notes editing | Files: open a note, Edit (as a user holding `editor`), save | the file changed in `~/claude-notes` (`git -C ~/claude-notes status`); Files lists one root, `notes` |
 | 5.8 | ConfigMap | Cluster > Config in `thales-pre-prod`: change one key and change it back | `kubectl --context thales-scc -n thales-pre-prod get cm thales -o jsonpath='{.data.<KEY>}'` follows |
 | 5.9 | pod logs | Grafana Explore, Loki: `{namespace="thales-pre-prod", job="kubernetes-pods"}` | lines from the last minute, labels `cluster="thales-scc"`, `k8s_container` |
@@ -243,7 +252,7 @@ Only after the soak, and in this order. **From here, rolling back means moving t
 | #590 Keycloak admin password drift is not checked by the dry run | the migrate fails after the stop and restores (about 170 s) | a dry-run refusal (1.6); an `up` failure names the service and its last log lines |
 | #587 `--host` installs only `core` | no pod logs, Settings > Updates says `checkout`, the inventory stops | migrate installs `updater` and `cluster` |
 | #588 `BOTHY_BACKUP_MIRROR` is not carried | no second backup copy | carried into `host.env`; `bothy host status` warns when there is none |
-| #589 the dry run does not list the lost admin pages, OCI data sources and closed ports' users | surprises after the window | 0.3, 0.4 (the parity work, #596) |
+| #589 the dry run does not list the lost admin pages, OCI data sources and closed ports' users | surprises after the window | 0.3, 0.4; with #596 the dry run lists each, and carries the admin pages, loopback Postgres and the OCI data sources |
 | #591 cluster-auth's Alloy reload; a repeated `--with` | pod logs silently off; a host group silently missing | the reload is retried; `--with` repeats are merged, other repeated flags refused |
 | #593 `install.sh` with a logged-out gh | a misleading refusal | names the logged-out gh; `bothy install` now refuses too, unless `--skip-attestation` |
 | #594 the dry run says Files is read-only in `full` | wrong text only | fixed |

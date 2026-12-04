@@ -80,7 +80,7 @@ func TestHostUnitsUserSystemSplit(t *testing.T) {
 			t.Errorf("default set has %s (group %s, system %v)", u.Name, u.Group, u.System)
 		}
 	}
-	if strings.Join(names, " ") != "bothy-backup.service bothy-backup.timer bothy-collector.service bothy-collector.timer" {
+	if strings.Join(names, " ") != "bothy-backup.service bothy-backup.timer bothy-collector.service bothy-collector.timer bothy-inventory.service bothy-inventory.timer" {
 		t.Errorf("core units: %v", names)
 	}
 	all, _ := RenderHostUnits(testParams(), HostGroups())
@@ -284,7 +284,7 @@ func TestHostInstallStatusRemove(t *testing.T) {
 	b := newBox(t)
 	putHostAsset(t, b.o.ChecksumsSrc, "2026.11.0")
 	ho := hostOpts(b)
-	b.systemdOK("bothy-backup.timer bothy-collector.timer")
+	b.systemdOK("bothy-backup.timer bothy-collector.timer bothy-inventory.timer")
 	var out bytes.Buffer
 	ctx := context.Background()
 	if err := HostInstall(ctx, b.h, ho, &out); err != nil {
@@ -485,7 +485,7 @@ func installHostLayer(t *testing.T, b *box) HostOptions {
 	t.Helper()
 	putHostAsset(t, b.o.ChecksumsSrc, "2026.11.0")
 	ho := hostOpts(b)
-	b.systemdOK("bothy-backup.timer bothy-collector.timer")
+	b.systemdOK("bothy-backup.timer bothy-collector.timer bothy-inventory.timer")
 	var out bytes.Buffer
 	if err := HostInstall(context.Background(), b.h, ho, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
@@ -642,7 +642,7 @@ func TestHostBackupMirror(t *testing.T) {
 	b := newBox(t)
 	putHostAsset(t, b.o.ChecksumsSrc, "2026.11.0")
 	ho := hostOpts(b)
-	b.systemdOK("bothy-backup.timer bothy-collector.timer")
+	b.systemdOK("bothy-backup.timer bothy-collector.timer bothy-inventory.timer")
 	ctx := context.Background()
 	mirror := filepath.Join(ho.Home, "mirror")
 	envOf := func() string {

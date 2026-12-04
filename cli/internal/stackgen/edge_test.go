@@ -119,7 +119,11 @@ func checkInstalledCompose(t *testing.T, p, s string, metaJSON []byte) {
 	pubSvc := map[string]bool{}
 	for _, r := range meta.Publish {
 		pubSvc[r.Service] = true
-		if strings.Count(s, fmt.Sprintf("${BOTHY_BIND:-127.0.0.1}:${%s:-%d}:%d", r.Env, r.Default, r.Container)) != 1 {
+		bind := "${BOTHY_BIND:-127.0.0.1}"
+		if r.Loopback {
+			bind = "127.0.0.1" // a port for this machine's tools: never --bind (#596)
+		}
+		if strings.Count(s, fmt.Sprintf("%s:${%s:-%d}:%d", bind, r.Env, r.Default, r.Container)) != 1 {
 			t.Errorf("%s does not publish row %+v exactly once", p, r)
 		}
 	}

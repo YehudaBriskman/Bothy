@@ -1051,3 +1051,60 @@ func TestMigrateHostGroupsAndMirror(t *testing.T) {
 		t.Errorf("again: %+v", hs)
 	}
 }
+
+// #589: the dry run names what the migrated box would lose, with the
+// consequence - the Settings admin pages (now carried), the OCI data sources
+// (one command after), each closed port's users, and the .env keys left behind.
+func TestMigrateDryRunNamesWhatIsLost(t *testing.T) {
+	b := newMigBox(t)
+	f, err := os.OpenFile(filepath.Join(b.from, ".env"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString("GF_SMTP_HOST=smtp.example.org\nOCI_NODE=192.0.2.20\nBOTHY_BACKUP_MIRROR=/mnt/mirror\n")
+	f.Close()
+	oci := filepath.Join(b.from, "monitoring", "oci-auth.env")
+	writeFile(t, oci, "OCI_K8S_SERVER=https://192.0.2.20:6443\nOCI_K8S_TOKEN=xxxxocitokenxxxxxxxxxxxx\nOCI_K8S_CA=\"-----BEGIN CERTIFICATE-----\\nQUJDRA==\\n-----END CERTIFICATE-----\\n\"\n", 0o600)
+	out, err := b.migrate(func(mo *MigrateOptions) { mo.DryRun = true })
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"Settings > Users & roles, Credentials, Backups and Audit: carried (settings-admin), behind the operator role",
+		"inventory timer (core: any --host)",
+		"Grafana's OCI data sources (OCI Prometheus, OCI Loki, OCI Tempo): carried (oci-sources)",
+		"imported from " + oci,
+		"OCI_K8S_TOKEN", "OCI_K8S_CA",
+		"plus oci-sources,cluster",
+		"8100  bothy-files            -> closed",
+		"        used by: the Files sandbox origin",
+		"close: anything on this machine that used them loses them",
+		".env GF_SMTP_HOST: Grafana's mail (alert e-mail) stops",
+		".env BOTHY_BACKUP_MIRROR: the backups' second copy",
+		"keycloak-init reads it from the adopted realm",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the dry run does not say %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "xxxxocitoken") || strings.Contains(out, "QUJDRA") || strings.Contains(out, "5432  postgres               -> closed") {
+		t.Errorf("the dry run printed the OCI token or CA, or called the loopback Postgres port closed\n%s", out)
+	}
+	if strings.Contains(out, ".env OCI_NODE:") {
+		t.Errorf("OCI_NODE is carried as an input now\n%s", out)
+	}
+}
+
+// Without OCI_NODE the OCI file is not carried, and the dry run says what to run.
+func TestMigrateDryRunOCINeedsTheNode(t *testing.T) {
+	b := newMigBox(t)
+	oci := filepath.Join(b.from, "monitoring", "oci-auth.env")
+	writeFile(t, oci, "OCI_K8S_TOKEN=xxxxocitokenxxxxxxxxxxxx\n", 0o600)
+	out, err := b.migrate(func(mo *MigrateOptions) { mo.DryRun = true })
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "OCI Tempo): NOT carried - .env has no OCI_NODE") || !strings.Contains(out, "--import-env "+oci) || strings.Contains(out, "oci-sources,") || strings.Contains(out, ",oci-sources") {
+		t.Errorf("want the OCI line NOT carried, with the command\n%s", out)
+	}
+}

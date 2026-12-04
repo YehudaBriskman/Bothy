@@ -227,7 +227,7 @@
     },
     {
       "name": "postgres",
-      "description": "Postgres 17 for the stack's own services (Keycloak's database), with its Prometheus exporter. No published port.",
+      "description": "Postgres 17 for the stack's own services (Keycloak's database), with its Prometheus exporter. Published only by postgres-port, on loopback.",
       "mem_mib": 1152,
       "requires": [],
       "provides": [],
@@ -246,6 +246,27 @@
       ]
     },
     {
+      "name": "postgres-port",
+      "description": "Postgres on 127.0.0.1:5432 for tools on this machine (psql, a database MCP server). Loopback only, whatever --bind says; `bothy module remove postgres-port` closes it.",
+      "mem_mib": 0,
+      "requires": [
+        "postgres"
+      ],
+      "provides": [],
+      "services": [],
+      "files": [],
+      "mkdirs": [],
+      "publish": [
+        {
+          "service": "postgres",
+          "container": 5432,
+          "env": "BOTHY_POSTGRES_PORT",
+          "default": 5432,
+          "loopback": true
+        }
+      ]
+    },
+    {
       "name": "settings",
       "description": "The settings and secrets store (SQLite, encrypted with the master key bothy install generated). Routed only behind the login (sso-viewer / sso-operator / sso-admin) when one is installed.",
       "mem_mib": 96,
@@ -260,6 +281,32 @@
       "mkdirs": [
         "bothy-settings/state",
         "traefik/dynamic"
+      ]
+    },
+    {
+      "name": "settings-admin",
+      "description": "Settings \u003e Users \u0026 roles, Credentials, Backups and Audit, read-only, for the operator role, as on the dev box. keycloak-init makes the Keycloak client bothy-admin (view-users only); Credentials and Backups need the host layer's inventory timer (bothy host install).",
+      "mem_mib": 0,
+      "requires": [
+        "ops",
+        "login"
+      ],
+      "provides": [],
+      "services": [],
+      "files": [
+        "keycloak-init/init/keycloak-init.sh",
+        "traefik/dynamic/bothy-admin.yml"
+      ],
+      "mkdirs": [
+        "bothy-files/audit",
+        "keycloak-init/admin-client",
+        "keycloak-init/init",
+        "traefik/dynamic"
+      ],
+      "overlays": [
+        "bothy-ops",
+        "keycloak",
+        "keycloak-init"
       ]
     },
     {
@@ -534,6 +581,13 @@
       "default": 8110
     },
     {
+      "service": "postgres",
+      "container": 5432,
+      "env": "BOTHY_POSTGRES_PORT",
+      "default": 5432,
+      "loopback": true
+    },
+    {
       "service": "keycloak",
       "container": 8080,
       "env": "BOTHY_KEYCLOAK_PORT",
@@ -557,6 +611,8 @@
     "grafana/provisioning",
     "grafana/provisioning/dashboards",
     "grafana/provisioning/datasources",
+    "keycloak-init/admin-client",
+    "keycloak-init/init",
     "keycloak/import",
     "loki/config",
     "traefik/dynamic",
@@ -574,9 +630,11 @@
     "grafana/dashboards/traefik.json",
     "grafana/provisioning/dashboards/provider.yml",
     "grafana/provisioning/datasources/datasources.yml",
+    "keycloak-init/init/keycloak-init.sh",
     "keycloak/import/realm-devbox.json",
     "loki/config/local-config.yaml",
     "traefik/dynamic/auth.yml",
+    "traefik/dynamic/bothy-admin.yml",
     "traefik/dynamic/bothy-files-write.yml",
     "traefik/dynamic/bothy-gates.yml",
     "traefik/dynamic/bothy-ops.yml",
@@ -591,6 +649,7 @@
     "devnet",
     "bothy-filesnet",
     "bothy-headlampnet",
+    "bothy-kcadminnet",
     "bothy-opsnet",
     "bothy-settingsnet"
   ],
@@ -623,6 +682,11 @@
       {
         "path": "/-/api/node/metrics",
         "contains": "node_memory_MemAvailable_bytes"
+      },
+      {
+        "path": "/-/api/admin/users",
+        "contains": "\"error\"",
+        "behind_login": true
       },
       {
         "path": "/oauth2/sign_in",
