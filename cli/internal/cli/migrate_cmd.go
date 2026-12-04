@@ -24,8 +24,8 @@ const migrateHelp = `bothy migrate - move a box that runs from a git checkout (`
 projects), every volume the installed stack adopts by name (nothing is copied),
 the .env secrets it imports and the inputs it takes (names only, never values),
 the live-state directories it copies and where to (scripts/lib/paths.tsv, the
-settings store and its master key, tokens), the notes folder it binds read-only in
-place (--notes-dir, default the checkout's NOTES_ROOT: never copied), the host units that run
+settings store and its master key, tokens), the notes folder it binds in
+place (--notes-dir, default the checkout's NOTES_ROOT: never copied; editors write to it in full), the host units that run
 from the checkout, Keycloak's realm, the ports that change hands, what is NOT
 migrated, and every reason the real run would refuse.
 

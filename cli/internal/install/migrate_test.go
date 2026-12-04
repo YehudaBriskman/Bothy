@@ -383,7 +383,8 @@ func TestMigrateDryRunChangesNothing(t *testing.T) {
 		"copy       BOTHY_OPS_AUDIT",
 		"copy       settings store",
 		"copy       master key",
-		"bind       notes                    " + filepath.Join(b.home, "claude-notes") + " -> /repos/notes in bothy-files, read-only (NOTES_DIR",
+		"bind       notes                    " + filepath.Join(b.home, "claude-notes") + " -> /repos/notes in bothy-files, writable by editors (NOTES_DIR", // full has files-write (#580)
+		"editors save into the folder itself",
 		"NOTES_DIR      from the checkout's NOTES_ROOT",
 		"copy       BOTHY_OPS_SECRETS", // the cluster tier's token, carried
 		"not moved  BOTHY_FILES_AUDIT",
@@ -402,6 +403,9 @@ func TestMigrateDryRunChangesNothing(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("the dry run does not say %q\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "read-only notes reader") || strings.Contains(out, "writes nothing") {
+		t.Error("the dry run of a full migrate still calls Files read-only (#541)")
 	}
 	if strings.Contains(out, "other-app") || strings.Contains(out, "shviltv") {
 		t.Error("the dry run lists something that is not the checkout's")
