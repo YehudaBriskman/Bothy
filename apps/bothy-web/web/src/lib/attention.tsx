@@ -18,7 +18,7 @@ import { useDataPrefs } from './usePrefs';
 import { useOperator } from './session';
 import { fetchUpdates, type UpdatesStatus } from './updates';
 import { fetchBackups } from './admin';
-import { KUBE_NAMESPACES } from './kube-actions';
+import { useKubeNamespaces } from './kube-catalog';
 import { readRaw, writeJson } from './prefs';
 import { apiFetch } from './http';
 import { createInboxStore, INBOX_URL, type InboxBackend, type InboxStore } from './inbox-store';
@@ -93,6 +93,8 @@ export function AttentionProvider({ children }: { children: ReactNode }) {
   const pollMs = prefs.pollSeconds * 1000;
   const auditedMs = Math.max(pollMs, AUDITED_MIN_MS);
   const cluster = usePolled(loadCluster, { enabled: true, everyMs: pollMs, tick });
+  // bothy-ops' scope, from its catalog (#582): which empty namespaces are news.
+  const scope = useKubeNamespaces();
   const edge = usePolled(loadEdge, { enabled: true, everyMs: pollMs, tick });
   const updates = usePolled(fetchUpdates, { enabled: gates.updates, everyMs: auditedMs, tick });
   const backups = usePolled(fetchBackups, { enabled: gates.backups, everyMs: auditedMs, tick });
@@ -124,11 +126,11 @@ export function AttentionProvider({ children }: { children: ReactNode }) {
       reporting: cluster.data.reporting,
       nodeReady: cluster.data.nodeReady,
       node: cluster.data.node,
-      emptyNamespaces: emptyNamespaces(KUBE_NAMESPACES, cluster.data.podsByNs, cluster.data.namespaces),
+      emptyNamespaces: emptyNamespaces(scope ?? [], cluster.data.podsByNs, cluster.data.namespaces),
     } : null,
     updates: us?.facts ?? null,
     backups: bs?.facts ?? null,
-  }), [attentionNodes, routeProblems, data.ports, cluster.data, us, bs]);
+  }), [attentionNodes, routeProblems, data.ports, cluster.data, scope, us, bs]);
 
   const degraded = useMemo(() => [
     ...new Set(data.errors.map((e) => e.src.split(' ')[0])),

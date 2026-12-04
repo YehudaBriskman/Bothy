@@ -801,7 +801,8 @@ modules:
   #   victoriametrics  scrapes kube-state-metrics (NodePort 30808) and the kubelet
   #                    (10250, with a token), every series cluster=<network>
   #   bothy-ops        its kube verbs, against https://<address>:8443, in the
-  #                    --cluster-namespaces only (when ops is in the set); and the
+  #                    --cluster-namespaces only, editing --cluster-configmap
+  #                    only (when ops is in the set); and the
   #                    settings store's socket directory, read-only, so the
   #                    ConfigMap lock switches work (when settings is too)
   #   headlamp         the cluster, read-only, instead of --kube-context's (when k8s-ui is)
@@ -827,7 +828,7 @@ modules:
   # The network must exist when the stack starts: before `minikube delete`,
   # `bothy module remove cluster` (the same rule as the dev box's overlays).
   cluster:
-    description: The Kubernetes tier - VictoriaMetrics scrapes the cluster (kube-state-metrics, kubelet), bothy-ops gets its kube verbs (in --cluster-namespaces) and ConfigMap editing, Headlamp shows it and Alloy ships its pod logs, over the cluster's own Docker network. Tokens come from `bothy host install --with cluster`. The cluster's memory is not counted - it is yours.
+    description: The Kubernetes tier - VictoriaMetrics scrapes the cluster (kube-state-metrics, kubelet), bothy-ops gets its kube verbs (in --cluster-namespaces) and editing of --cluster-configmap, Headlamp shows it and Alloy ships its pod logs, over the cluster's own Docker network. Tokens come from `bothy host install --with cluster`. The cluster's memory is not counted - it is yours.
     requires: [metrics]
     inputs:
       - name: KUBE_NETWORK
@@ -848,6 +849,14 @@ modules:
         flag: cluster-namespaces
         kind: namespaces
         description: the namespaces bothy-ops' kube verbs act in, comma-separated (for example app-dev,app-staging). Without it bothy-ops acts on no namespace.
+      # The one ConfigMap bothy-ops may read and edit in those namespaces (#582).
+      # Optional, with NO default - the dev box's `thales` is its own: without it
+      # no ConfigMap is editable (the Config tab answers 403) and the account's
+      # Role has no configmaps rule (scripts/cluster-auth.sh).
+      - name: KUBE_CONFIGMAP
+        flag: cluster-configmap
+        kind: k8s-name
+        description: the ConfigMap bothy-ops may read and edit in each of --cluster-namespaces (for example app-config). Without it no ConfigMap is editable.
     networks:
       cluster: {input: KUBE_NETWORK}
     files:
@@ -860,8 +869,9 @@ modules:
         volumes_add: [./kube-auth:/etc/kube-auth:ro]
         networks_add: [cluster]
       bothy-ops:
-        # KUBE_NAMESPACES present-and-empty is NO namespace (guard.py), never the dev box's
-        env_set: ["KUBE_API=https://${KUBE_NODE:?set it with bothy install --cluster-address}:8443", "KUBE_NAMESPACES=${KUBE_NAMESPACES:-}"]
+        # KUBE_NAMESPACES present-and-empty is NO namespace (guard.py), never the dev box's;
+        # KUBE_CONFIGMAP present-and-empty is NO ConfigMap, never the catalog's `thales` (#582)
+        env_set: ["KUBE_API=https://${KUBE_NODE:?set it with bothy install --cluster-address}:8443", "KUBE_NAMESPACES=${KUBE_NAMESPACES:-}", "KUBE_CONFIGMAP=${KUBE_CONFIGMAP:-}"]
         volumes_add:
           - ./kube:/secrets:ro          # token + ca.crt, as KUBE_TOKEN_FILE / KUBE_CA_FILE name them
           # The settings store's socket directory (apps/bothy-ops/cmlocks.py): which

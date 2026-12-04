@@ -65,17 +65,6 @@ export interface KubeCatalog {
   jobTemplates: string[];
 }
 
-/**
- * The namespaces a ROW CONTROL is drawn for, before any catalog has loaded.
- *
- * This one list stays a literal, and it is not the catalog: it decides whether a
- * Services-table row gets a cluster button at all, on a page that has no reason
- * to fetch the catalog for rows it will never offer one on. It mirrors
- * guard.NAMESPACES and checks/wiring.py asserts the two agree. The page and the
- * dialog use the catalog's own `namespaces`.
- */
-export const KUBE_NAMESPACES: readonly string[] = ['thales-dev', 'thales-pre-prod'];
-
 export const LOG_TAIL_MAX = 500;
 export const FOLLOW_SECONDS = 120;
 
@@ -124,11 +113,19 @@ export function confirmNameOf(spec: KubeActionSpec, req: Record<string, unknown>
  * service would refuse every action on them, and a button whose only outcome is
  * a refusal is worse than no button (the same call ActionCell makes for a node
  * with no container).
+ *
+ * `namespaces` is the CATALOG's (GET /-/api/kube/catalog, #582), never a list
+ * held here: an installed box acts in its own --cluster-namespaces, so a copy of
+ * the dev box's two drew buttons there that could only be refused. Null - the
+ * catalog not read (yet, or at all) - is no scope: no button.
  */
-export function kubeTargetOf(node: { kube?: { namespace?: string | null; deployment?: string | null } | null }): KubeTarget | null {
+export function kubeTargetOf(
+  node: { kube?: { namespace?: string | null; deployment?: string | null } | null },
+  namespaces: readonly string[] | null,
+): KubeTarget | null {
   const ns = node.kube?.namespace;
   const dep = node.kube?.deployment;
-  if (!ns || !dep || !KUBE_NAMESPACES.includes(ns)) return null;
+  if (!ns || !dep || !namespaces?.includes(ns)) return null;
   return { namespace: ns, deployment: dep };
 }
 

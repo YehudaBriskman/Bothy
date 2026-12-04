@@ -13,7 +13,7 @@
 #
 # ── the grant, rule by rule, and the catalog actions that declared it ──────
 #
-#   configmaps              get, patch resourceNames thales
+#   configmaps              get, patch resourceNames __CONFIGMAP__
 #                           <- configmap, patch-key, patch-key-and-restart
 #   events                  list
 #                           <- events, namespace-events
@@ -113,10 +113,10 @@ metadata:
   labels:
     app.kubernetes.io/part-of: bothy
 rules:
-  - apiGroups: [""]
-    resources: ["configmaps"]
-    resourceNames: ["thales"]
-    verbs: ["get", "patch"]
+  - apiGroups: [""]  # __CONFIGMAP_RULE__
+    resources: ["configmaps"]  # __CONFIGMAP_RULE__
+    resourceNames: ["__CONFIGMAP__"]  # __CONFIGMAP_RULE__
+    verbs: ["get", "patch"]  # __CONFIGMAP_RULE__
   - apiGroups: [""]
     resources: ["events"]
     verbs: ["list"]

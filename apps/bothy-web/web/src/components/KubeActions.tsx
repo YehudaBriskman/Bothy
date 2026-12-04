@@ -27,7 +27,7 @@ import {
   type RestartResult, type RollbackResult, type RolloutStatusResult, type ScaleResult, type SetImageResult,
 } from '../lib/kube-actions';
 import { stripAnsi } from '../lib/ansi';
-import { useKubeCatalog, useKubeRead, useKubeRoles } from '../lib/kube-catalog';
+import { useKubeCatalog, useKubeNamespaces, useKubeRead, useKubeRoles } from '../lib/kube-catalog';
 import { ago, gate, imageAllowed, podStatus, shortImage } from '../lib/cluster';
 import { usePortal } from '../lib/data';
 import type { PortalNode } from '../lib/discover';
@@ -46,7 +46,7 @@ export function KubeActionCell({ node }: { node: PortalNode }) {
   const [open, setOpen] = useState(false);
   // See the dialog below: mounted from the first open, not on every row.
   const [mounted, setMounted] = useState(false);
-  const target = kubeTargetOf(node);
+  const target = kubeTargetOf(node, useKubeNamespaces());
   const { refresh } = usePortal();
   if (!target) return null;
   const label = `Cluster actions for ${target.namespace}/${target.deployment}`;

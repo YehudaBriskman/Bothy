@@ -602,6 +602,22 @@ func TestHostEnvCollectorContext(t *testing.T) {
 	}
 }
 
+// #582: the `k8s-name` input kind (--cluster-configmap) - one Kubernetes name,
+// the rule guard.configmaps_from_env and cluster-auth.sh re-check.
+func TestCheckInputK8sName(t *testing.T) {
+	for _, v := range []string{"thales", "app-config", "a", "a1", strings.Repeat("a", 63)} {
+		if err := CheckInput("k8s-name", v); err != nil {
+			t.Errorf("%q refused: %v", v, err)
+		}
+	}
+	for _, v := range []string{"", "App", "app config", "app,config", "kube-root-ca.crt", "a/b", "-a", "a-", "a_b",
+		"$(x)", "a&b", strings.Repeat("a", 64)} {
+		if err := CheckInput("k8s-name", v); err == nil {
+			t.Errorf("%q accepted", v)
+		}
+	}
+}
+
 // #576: the `namespaces` input kind - the same rule as guard.parse_namespaces.
 func TestCheckInputNamespaces(t *testing.T) {
 	for _, v := range []string{"app-dev", "app-dev,app-staging", "default", "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p"} {

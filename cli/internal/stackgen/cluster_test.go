@@ -66,7 +66,7 @@ func TestFullPlusCluster(t *testing.T) {
 		env []string
 	}{
 		"victoriametrics": {"./victoriametrics/kube-auth:/etc/kube-auth:ro", []string{"KUBE_NODE: ${KUBE_NODE:?set it with bothy install --cluster-address}", "KUBE_NETWORK: ${KUBE_NETWORK:?set it with bothy install --cluster-network}"}},
-		"bothy-ops":       {"./bothy-ops/kube:/secrets:ro", []string{"KUBE_API: https://${KUBE_NODE:?set it with bothy install --cluster-address}:8443", "KUBE_NAMESPACES: ${KUBE_NAMESPACES:-}"}},
+		"bothy-ops":       {"./bothy-ops/kube:/secrets:ro", []string{"KUBE_API: https://${KUBE_NODE:?set it with bothy install --cluster-address}:8443", "KUBE_NAMESPACES: ${KUBE_NAMESPACES:-}", "KUBE_CONFIGMAP: ${KUBE_CONFIGMAP:-}"}},
 		"headlamp":        {"./headlamp/kube:/secrets:ro", nil},
 		// #576: pod logs through the API server, with the minted reader token
 		"alloy": {"./alloy/kube-logs:/etc/kube-logs:ro", []string{"KUBE_NODE: ${KUBE_NODE:?set it with bothy install --cluster-address}", "KUBE_NETWORK: ${KUBE_NETWORK:?set it with bothy install --cluster-network}"}},
@@ -139,7 +139,7 @@ func TestFullPlusCluster(t *testing.T) {
 		in = append(in, i.Name+":"+i.Kind+":"+map[bool]string{true: "required", false: "optional"}[i.Required])
 	}
 	if got := strings.Join(in, ","); !strings.Contains(got, "KUBE_NETWORK:docker-network:required") || !strings.Contains(got, "KUBE_NODE:address:required") ||
-		!strings.Contains(got, "KUBE_NAMESPACES:namespaces:optional") {
+		!strings.Contains(got, "KUBE_NAMESPACES:namespaces:optional") || !strings.Contains(got, "KUBE_CONFIGMAP:k8s-name:optional") {
 		t.Errorf("inputs: %s", got)
 	}
 	// the scrape file reads the inputs from VictoriaMetrics' environment

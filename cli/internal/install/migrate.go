@@ -418,10 +418,19 @@ func (m *migration) readCluster(ctx context.Context, h Host) {
 	// in, carried as --cluster-namespaces. A flag wins; a file that does not
 	// read or holds a value the input refuses leaves it unset (the input is
 	// optional: kube verbs off, nothing else lost) rather than guessing.
+	cat := readCheckoutCatalog(m.mo.From)
 	if m.mo.Inputs["KUBE_NAMESPACES"] == "" {
-		if ns := checkoutNamespaces(m.mo.From); ns != "" {
+		if ns := cat.namespaces(); ns != "" {
 			m.mo.Inputs["KUBE_NAMESPACES"] = ns
 			m.inputs["KUBE_NAMESPACES"] = "the checkout's kube catalog (" + kubeCatalogFile + ")"
+		}
+	}
+	// The editable ConfigMap (#582), from the same file and by the same rule:
+	// exactly one valid name, else unset (no ConfigMap editable, nothing else lost).
+	if m.mo.Inputs["KUBE_CONFIGMAP"] == "" {
+		if cm := cat.configmap(); cm != "" {
+			m.mo.Inputs["KUBE_CONFIGMAP"] = cm
+			m.inputs["KUBE_CONFIGMAP"] = "the checkout's kube catalog (" + kubeCatalogFile + ")"
 		}
 	}
 	if m.mo.Inputs["KUBE_NETWORK"] != "" && m.mo.Inputs["KUBE_NODE"] != "" {
@@ -466,24 +475,43 @@ func (m *migration) readCluster(ctx context.Context, h Host) {
 // catalog.toml, and CI's --check holds it to them.
 const kubeCatalogFile = "apps/bothy-web/web/src/lib/kube-catalog.dev.json"
 
-// checkoutNamespaces is the checkout's kube scope as a --cluster-namespaces
-// value, or "" when it cannot be read or is not a valid one.
-func checkoutNamespaces(from string) string {
+// checkoutCatalog is the part of the checkout's kube catalog migrate carries.
+// A file that does not read or parse is the zero value: nothing carried.
+type checkoutCatalog struct {
+	Namespaces []string `json:"namespaces"`
+	ConfigMaps []string `json:"configmaps"`
+}
+
+func readCheckoutCatalog(from string) checkoutCatalog {
+	var doc checkoutCatalog
 	b, err := os.ReadFile(filepath.Join(from, filepath.FromSlash(kubeCatalogFile)))
-	if err != nil {
+	if err != nil || json.Unmarshal(b, &doc) != nil {
+		return checkoutCatalog{}
+	}
+	return doc
+}
+
+// namespaces is the checkout's kube scope as a --cluster-namespaces value, or
+// "" when there is none or it is not a valid one.
+func (c checkoutCatalog) namespaces() string {
+	if len(c.Namespaces) == 0 {
 		return ""
 	}
-	var doc struct {
-		Namespaces []string `json:"namespaces"`
-	}
-	if json.Unmarshal(b, &doc) != nil || len(doc.Namespaces) == 0 {
-		return ""
-	}
-	v := strings.Join(doc.Namespaces, ",")
+	v := strings.Join(c.Namespaces, ",")
 	if CheckInput("namespaces", v) != nil {
 		return ""
 	}
 	return v
+}
+
+// configmap is the checkout's editable ConfigMap as a --cluster-configmap
+// value: the catalog's one name, or "" when it lists none, several (the input
+// is one name, and picking one would be a guess) or an invalid one.
+func (c checkoutCatalog) configmap() string {
+	if len(c.ConfigMaps) != 1 || CheckInput("k8s-name", c.ConfigMaps[0]) != nil {
+		return ""
+	}
+	return c.ConfigMaps[0]
 }
 
 func (m *migration) checkoutVar(k, def string) string {

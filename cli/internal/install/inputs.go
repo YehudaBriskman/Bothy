@@ -99,6 +99,12 @@ func CheckInput(kind, v string) error {
 		}
 	case "namespaces":
 		return checkNamespaces(v)
+	case "k8s-name":
+		// guard.configmaps_from_env and scripts/cluster-auth.sh (a sed
+		// replacement) re-check the same rule
+		if !k8sNameRe.MatchString(v) {
+			return fmt.Errorf("is not a Kubernetes name (lower-case letters, digits and '-', at most 63)")
+		}
 	default:
 		return fmt.Errorf("has an unknown kind %q", kind)
 	}

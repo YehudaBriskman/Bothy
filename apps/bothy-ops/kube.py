@@ -1223,7 +1223,11 @@ def load() -> guard.Catalog:
                 read_template(ns, name)
             except KubeError as e:
                 raise guard.CatalogError(f"job template {ns}/{name}: {e}") from None
-    return catalog
+    # The editable ConfigMap (#582): an installed box's --cluster-configmap, or
+    # none; a checkout (KUBE_CONFIGMAP absent) keeps catalog.toml's list. After
+    # load_catalog, which refuses a configmap action on an EMPTY list: on a box
+    # with no ConfigMap the actions stay declared and check_target answers 403.
+    return guard.with_configmaps(catalog, guard.configmaps_from_env(catalog.policy.configmaps))
 
 
 def catalog_doc() -> dict:

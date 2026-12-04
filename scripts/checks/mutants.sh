@@ -534,6 +534,24 @@ mutant "a pattern stops being a bounded range" \
   'pattern = "[0-9]+"' \
   -- python3 apps/bothy-ops/checks/wiring.py
 
+# #582: an installed box's editable ConfigMap is --cluster-configmap, and a value
+# that is not one Kubernetes name is NO ConfigMap. Without the name check an
+# empty KUBE_CONFIGMAP (the input not given) would allow a ConfigMap named "",
+# and a hand-edited `a,b` or `kube-root-ca.crt` would be taken as given.
+mutant "KUBE_CONFIGMAP is taken without the name check" \
+  apps/bothy-ops/guard.py \
+  'if not names.K8S_NAME.fullmatch(name):' \
+  'if False:' \
+  -- python3 apps/bothy-ops/checks/test_guard_kube.py
+
+# And the UI half: the cluster card's namespaces are the catalog's. A copy of the
+# dev box's two coming back draws an installed box rows it cannot act on.
+mutant "the cluster card holds the dev box's namespaces again" \
+  apps/bothy-web/web/src/components/control-home/ClusterCard.tsx \
+  'const scope = useKubeNamespaces();' \
+  "const scope = ['thales-dev', 'thales-pre-prod'];" \
+  -- python3 apps/bothy-ops/checks/wiring.py
+
 # ── the v1 control-plane API (read-only slice) ──────────────────────────────
 # T3: the gate that refuses every method but GET. Without it a POST to a read path is served as a
 # read - and, in a later slice, would reach whatever the write handler is. Anchored on the guard.

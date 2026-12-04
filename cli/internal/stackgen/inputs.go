@@ -41,7 +41,9 @@ type InputRow struct {
 //	              install root or config dir, anything inside or above them
 //	namespaces    a comma list of Kubernetes namespace names (#576), at most 16,
 //	              none repeated and none of Kubernetes' or Bothy's own
-var InputKinds = map[string]bool{"address": true, "email": true, "kube-context": true, "docker-network": true, "directory": true, "namespaces": true}
+//	k8s-name      one Kubernetes object name (#582: the editable ConfigMap),
+//	              lower-case letters, digits and '-', at most 63
+var InputKinds = map[string]bool{"address": true, "email": true, "kube-context": true, "docker-network": true, "directory": true, "namespaces": true, "k8s-name": true}
 
 var flagNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 
@@ -86,7 +88,7 @@ func (ms *Modes) validateInputs() error {
 			case secret[in.Name]:
 				return fmt.Errorf("%s is also declared as a secret: a value is one or the other", who)
 			case !InputKinds[in.Kind]:
-				return fmt.Errorf("%s: kind %q is not one of address, email, kube-context, docker-network, directory, namespaces", who, in.Kind)
+				return fmt.Errorf("%s: kind %q is not one of address, email, kube-context, docker-network, directory, namespaces, k8s-name", who, in.Kind)
 			case !flagNameRe.MatchString(in.Flag) || ReservedFlags[in.Flag]:
 				return fmt.Errorf("%s: flag %q must be lower-case words joined by '-' and not one of the installer's own flags", who, in.Flag)
 			case strings.TrimSpace(in.Description) == "":

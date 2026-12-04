@@ -8,8 +8,8 @@
 # Every verb the generated Role grants must be yes; the refusals must be no.
 
 # ── __NAMESPACE__: granted ──
-probe yes get configmaps/thales __NAMESPACE__
-probe yes patch configmaps/thales __NAMESPACE__
+probe yes get configmaps/__CONFIGMAP__ __NAMESPACE__  # __CONFIGMAP_RULE__
+probe yes patch configmaps/__CONFIGMAP__ __NAMESPACE__  # __CONFIGMAP_RULE__
 probe yes list events __NAMESPACE__
 probe yes list limitranges __NAMESPACE__
 probe yes list persistentvolumeclaims __NAMESPACE__

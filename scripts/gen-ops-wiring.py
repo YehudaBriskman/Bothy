@@ -32,7 +32,11 @@ chance to get the Role wrong. Now the copies are OUTPUTS:
   scripts/lib/bothy-kube-probes.namespace.sh  __NAMESPACE__: an installed box's
                                               scripts/cluster-auth.sh renders them
                                               for each --cluster-namespaces entry
-                                              (#576), with sed, on the host
+                                              (#576), with sed, on the host. The
+                                              ConfigMap is __CONFIGMAP__ there and
+                                              its lines are tagged, so the host
+                                              names --cluster-configmap or, with
+                                              none, drops the rule (#582)
   apps/bothy-web/web/src/lib/kube-catalog.dev.json
                                               what GET /-/api/kube/catalog serves,
                                               for `vite dev` and the web checks
@@ -71,6 +75,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # guard.NAMESPACES reads an installed box's KUBE_NAMESPACES (#576). The files
 # this writes are the repository's, so they are always the dev box's scope.
 os.environ.pop("KUBE_NAMESPACES", None)
+os.environ.pop("KUBE_CONFIGMAP", None)  # and its ConfigMap (#582), likewise
 OPS = os.path.join(ROOT, "apps", "bothy-ops")
 sys.path.insert(0, OPS)
 sys.path.insert(0, os.path.join(ROOT, "apps", "bothy-common"))
@@ -88,6 +93,14 @@ COLL_PROBES = "scripts/lib/bothy-collector-probes.sh"
 RBAC_NS = "k8s/rbac/bothy-kube.namespace.yaml"
 PROBES_NS = "scripts/lib/bothy-kube-probes.namespace.sh"
 NS_PLACEHOLDER = "__NAMESPACE__"
+# The editable ConfigMap there is the `cluster` module's --cluster-configmap
+# (#582), which has no default. Every line of the configmaps rule (and its
+# can-i rows) carries CM_TAG, so cluster-auth.sh either names the ConfigMap and
+# strips the tag, or deletes the tagged lines: with no ConfigMap the account has
+# NO configmaps rule at all. Never an empty resourceNames - in RBAC that is
+# every name, which is the opposite of none.
+CM_PLACEHOLDER = "__CONFIGMAP__"
+CM_TAG = "# __CONFIGMAP_RULE__"
 OUTPUTS = (EDGE, RBAC, PROBES, DEVJSON, COLL_RBAC, COLL_PROBES, RBAC_NS, PROBES_NS)
 
 READS = "apps/bothy-collector/reads.toml"
@@ -327,7 +340,7 @@ def _q(s: str) -> str:
     return json.dumps(s)
 
 
-def gen_rbac(cat: guard.Catalog, namespaces: tuple[str, ...] = guard.DEFAULT_NAMESPACES) -> str:
+def gen_rbac(cat: guard.Catalog, namespaces: tuple[str, ...] = guard.DEFAULT_NAMESPACES, cm_tag: str = "") -> str:
     rules = merged_rules(cat)
     width = max(len(r[1]) for r in rules) + 2
     table = []
@@ -348,10 +361,12 @@ def gen_rbac(cat: guard.Catalog, namespaces: tuple[str, ...] = guard.DEFAULT_NAM
                    f"  name: bothy-kube\n  namespace: {ns}\n  labels:\n    app.kubernetes.io/part-of: bothy\n"
                    "rules:\n")
         for grp, res, verbs, _ in rules:
-            out.append(f"  - apiGroups: [{_q(grp)}]\n    resources: [{_q(res)}]\n")
+            lines = [f"  - apiGroups: [{_q(grp)}]", f"    resources: [{_q(res)}]"]
             if res == "configmaps":
-                out.append("    resourceNames: [" + ", ".join(_q(c) for c in cat.policy.configmaps) + "]\n")
-            out.append("    verbs: [" + ", ".join(_q(v) for v in verbs) + "]\n")
+                lines.append("    resourceNames: [" + ", ".join(_q(c) for c in cat.policy.configmaps) + "]")
+            lines.append("    verbs: [" + ", ".join(_q(v) for v in verbs) + "]")
+            tag = f"  {cm_tag}" if cm_tag and res == "configmaps" else ""
+            out.append("".join(line + tag + "\n" for line in lines))
         out.append("---\napiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n"
                    f"  name: bothy-kube\n  namespace: {ns}\n  labels:\n    app.kubernetes.io/part-of: bothy\n"
                    "roleRef:\n  apiGroup: rbac.authorization.k8s.io\n  kind: Role\n  name: bothy-kube\n"
@@ -413,7 +428,7 @@ def _row(expect: str, verb: str, res: str, ns: str) -> str:
     return f"probe {expect} {verb} {base} {ns}" + (f" --{sub}" if sub else "")
 
 
-def gen_probes(cat: guard.Catalog, namespaces: tuple[str, ...] = guard.DEFAULT_NAMESPACES) -> str:
+def gen_probes(cat: guard.Catalog, namespaces: tuple[str, ...] = guard.DEFAULT_NAMESPACES, cm_tag: str = "") -> str:
     rows = ["# shellcheck shell=bash",
             f"# {STAMP}",
             "#",
@@ -428,9 +443,10 @@ def gen_probes(cat: guard.Catalog, namespaces: tuple[str, ...] = guard.DEFAULT_N
         for grp, res, verbs, _ in merged_rules(cat):
             targets = ([f"{_can_i_resource(grp, res)}/{c}" for c in cat.policy.configmaps]
                        if res == "configmaps" else [_can_i_resource(grp, res)])
+            tag = f"  {cm_tag}" if cm_tag and res == "configmaps" else ""
             for t in targets:
                 for v in verbs:
-                    rows.append(_row("yes", v, t, ns))
+                    rows.append(_row("yes", v, t, ns) + tag)
         rows.append(f"# ── {ns}: refused ──")
         for v, r, n in MUST_NOT:
             rows.append(_row("no", v, r, n.format(ns=ns)))
@@ -701,10 +717,12 @@ def gen_collector_probes(rows: list[dict[str, str]]) -> str:
 
 def render() -> dict[str, str]:
     cat = load()
+    # the installed template's ConfigMap is the host's to name (#582)
+    ns_cat = guard.with_configmaps(load(), (CM_PLACEHOLDER,))
     rows = load_reads()
     return {EDGE: gen_edge(cat), RBAC: gen_rbac(cat), PROBES: gen_probes(cat), DEVJSON: gen_devjson(cat),
             COLL_RBAC: gen_collector_rbac(rows), COLL_PROBES: gen_collector_probes(rows),
-            RBAC_NS: gen_rbac(cat, (NS_PLACEHOLDER,)), PROBES_NS: gen_probes(cat, (NS_PLACEHOLDER,))}
+            RBAC_NS: gen_rbac(ns_cat, (NS_PLACEHOLDER,), CM_TAG), PROBES_NS: gen_probes(ns_cat, (NS_PLACEHOLDER,), CM_TAG)}
 
 
 def write(files: dict[str, str], root: str) -> None:

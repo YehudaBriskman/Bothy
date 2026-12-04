@@ -1,11 +1,11 @@
-// The cluster at a glance: the node, the pods, the restarts, and the two
-// namespaces bothy-ops acts on, each linking to its own view of /control/cluster.
+// The cluster at a glance: the node, the pods, the restarts, and the
+// namespaces bothy-ops acts on (its catalog's, #582), each linking to its own view of /control/cluster.
 // Read from kube-state-metrics through Prometheus - see sources.ts for why not
 // the kube reads.
 
 import { Link } from 'react-router-dom';
 import { ShipWheel } from 'lucide-react';
-import { KUBE_NAMESPACES } from '../../lib/kube-actions';
+import { useKubeNamespaces } from '../../lib/kube-catalog';
 import type { CollectorProject } from '../../lib/projects';
 import type { Source } from './usePolled';
 import type { ClusterMetrics } from './sources';
@@ -20,6 +20,8 @@ export function ClusterCard({ src, projects, pick }: { src: Source<ClusterMetric
   // unmonitored", which a card that just said "no data" would blur.
   const declared = projects.filter((p) => p.kind === 'cluster');
   const declaredLive = declared.some((p) => p.state === 'live' || p.state === 'degraded');
+  // The catalog's scope (#582): an installed box's own --cluster-namespaces.
+  const scope = useKubeNamespaces();
 
   return (
     <Card id="ch-cluster" title="Cluster" icon={ShipWheel} to="/control/cluster" toLabel="Cluster" pick={pick}>
@@ -54,7 +56,7 @@ export function ClusterCard({ src, projects, pick }: { src: Source<ClusterMetric
           </dl>
           <h3 className="eyebrow ch-sub-h">Acted on by BothyBox</h3>
           <ul className="ch-rows">
-            {KUBE_NAMESPACES.map((ns) => {
+            {(scope ?? []).map((ns) => {
               const exists = c.namespaces.includes(ns);
               const pods = c.podsByNs[ns] ?? 0;
               const live = c.livePodsByNs[ns] ?? 0;
@@ -72,6 +74,7 @@ export function ClusterCard({ src, projects, pick }: { src: Source<ClusterMetric
               );
             })}
           </ul>
+          {scope?.length === 0 && <p className="ch-empty">None: this box acts in no namespace.</p>}
           {src.state === 'error' && <SourceNote state="error" what="a fresh reading" />}
         </>
       )}

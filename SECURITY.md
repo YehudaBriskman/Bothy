@@ -466,6 +466,13 @@ Cluster page (`/control/cluster`). Since 2026-09-17 that is 29 actions:
 | ConfigMap `thales` | `configmap` | `patch-key`, `patch-key-and-restart` (type the KEY) |
 | Views | `services`, `routes`, `ingresses`, `persistentvolumeclaims`, `networkpolicies`, `resourcequotas`, `limitranges`, `namespace-events` (polled) | - |
 
+That scope is the dev box's. On an installed box (the `cluster` module) the
+namespaces are `--cluster-namespaces` and the one ConfigMap is
+`--cluster-configmap` (#582). Neither has a default: without the first, bothy-ops
+acts in no namespace; without the second, no ConfigMap is editable and the Role
+that `scripts/cluster-auth.sh` renders has no `configmaps` rule at all (never an
+empty `resourceNames`, which RBAC reads as every name).
+
 It is built so that any one lock failing still leaves the other two:
 
 | Lock | What it enforces | Where |
