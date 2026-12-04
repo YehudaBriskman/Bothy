@@ -213,8 +213,15 @@ install_binary() {
   say "  $name matches checksums.txt"
 
   if [ -z "$RELEASE_URL" ] && command -v gh >/dev/null 2>&1; then
-    gh attestation verify "$work/$name" -R "$SLUG" >/dev/null 2>&1 \
-      || die "the sha256 matched but gh attestation verify did not - not installing. Run it by hand to see why."
+    # gh refuses every API call without a login, and verify reads the
+    # attestation API, so a logged-out gh fails here for a reason that has
+    # nothing to do with the file. Name that case; it still refuses (#541:
+    # a fresh guest with gh installed and no login hit the generic message).
+    if ! gh attestation verify "$work/$name" -R "$SLUG" >/dev/null 2>&1; then
+      gh auth token >/dev/null 2>&1 \
+        || die "the sha256 matched, but gh is not logged in, so gh attestation verify cannot read the attestation - not installing. Run \`gh auth login\` (or set GH_TOKEN) and run this again."
+      die "the sha256 matched but gh attestation verify did not - not installing. Run it by hand to see why."
+    fi
     say "  build provenance verified (gh attestation verify)"
   else
     say "  attestation check skipped (needs gh and the default download source)"
