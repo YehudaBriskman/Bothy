@@ -201,7 +201,7 @@ var liveStateDest = map[string]struct {
 	"BOTHY_OPS_SECRETS":        {why: "the kube token and CA go with the cluster tier (copied when the cluster overlay is carried); the Keycloak admin client belongs to the Users & roles page, which full does not ship"},
 	"BOTHY_HEADLAMP_SECRETS":   {why: "Headlamp on an installed box reads <config>/kube/kubeconfig, written from --kube-context (or the cluster tier's, copied when the overlay is carried)"},
 	"BOTHY_MONITORING_SECRETS": {why: "the installed metrics have no login and no remote (OCI) source (kube-auth/ is copied when the cluster overlay is carried)"},
-	"BOTHY_FILES_AUDIT":        {why: "the installed notes reader writes nothing, so it keeps no log; the checkout's stays where it is"},
+	"BOTHY_FILES_AUDIT":        {why: "the checkout's write log stays where it is; an installed box that writes the notes (full's files-write) starts its own in <root>/stack/bothy-files/audit"},
 }
 
 // clusterStateDest: with the cluster overlay carried, the checkout's cluster
@@ -739,7 +739,7 @@ func (m *migration) readState() {
 			src = v // --notes-dir wins
 		}
 		row := stateRow{Name: "notes", Src: src, Bind: true,
-			Why: "bound read-only into the installed notes reader (--notes-dir), not copied: the one folder you edit stays the only copy, and --back leaves it as it is"}
+			Why: "bound in place into the installed notes reader (--notes-dir; read-only, or writable by editors where the set has files-write, as full does), not copied: the one folder you edit stays the only copy, and --back leaves it as it is"}
 		if fi, err := os.Stat(src); err == nil && fi.IsDir() {
 			if err := CheckInput("directory", src); err != nil {
 				m.refuse("the notes folder %s %v: pass --notes-dir", src, err)
@@ -1096,7 +1096,11 @@ func (m *migration) print(p func(string, ...any)) {
 	for _, r := range m.state {
 		switch {
 		case r.Bind && r.exists:
-			p("  bind       %-24s %s -> /repos/notes in bothy-files, read-only (NOTES_DIR; %d file(s), %d bytes): %s", r.Name, r.Src, r.files, r.bytes, r.Why)
+			access := "read-only"
+			if m.st.hasModule("files-write") {
+				access = "writable by editors"
+			}
+			p("  bind       %-24s %s -> /repos/notes in bothy-files, %s (NOTES_DIR; %d file(s), %d bytes): %s", r.Name, r.Src, access, r.files, r.bytes, r.Why)
 		case r.Bind:
 			p("  nothing    %-24s %s does not exist: the installed reader serves its own empty folder", r.Name, r.Src)
 		case r.Dst == "":
@@ -1164,7 +1168,11 @@ func (m *migration) print(p func(string, ...any)) {
 		p("  - paths.tsv row %s: this binary does not know where it belongs", u)
 	}
 	p("  - containers and images are not moved: the installed stack runs the release's images by digest")
-	p("  - Files on the installed box is a read-only notes reader (no write routes, no sandbox origin)")
+	if m.st.hasModule("files-write") {
+		p("  - Files on the installed box serves the notes folder only (no home, projects or stacks roots, no config forms, no sandbox origin); editors save into the folder itself, with snapshots in <root>/stack/bothy-files/trash")
+	} else {
+		p("  - Files on the installed box is a read-only notes reader (no write routes, no sandbox origin)")
+	}
 	for _, n := range m.notes {
 		p("  - %s", n)
 	}
@@ -1720,7 +1728,7 @@ func migrateBack(ctx context.Context, h Host, mo MigrateOptions, out io.Writer) 
 		p("  - verify: each is running (healthy where it has a check) and %s answers the same %d bytes (sha256 %s)", rec.Portal.URL, rec.Portal.Bytes, rec.Portal.SHA256[:12])
 	}
 	if rec.NotesBound != "" {
-		p("  - the notes folder %s: nothing to do (it was bound read-only, never copied or moved)", rec.NotesBound)
+		p("  - the notes folder %s: nothing to do (it was bound in place, never copied or moved; edits made through the installed box are already in it)", rec.NotesBound)
 	}
 	p("  Changes made on the installed box to COPIED state (audit lines, Settings, tokens) stay in %s; data in the adopted volumes is shared and stays as it is.", mo.DataDir)
 	if mo.DryRun {
