@@ -373,6 +373,13 @@ restore_state() {
     def=$(awk -F'\t' -v k="$v" '$1 == k { print $2 }' "$root/scripts/lib/paths.tsv")
     [ -n "$d" ] && [ -n "$def" ] && [ "$d" != "$root/$def" ] && moved+=("$def=$d")
   done
+  # installed: a stack dir a directory input relocated (backup.tsv's 4th column,
+  # its value in the stack's .env - the notes folder bothy migrate binds, #580)
+  # goes back to THAT folder, the one the box mounts, not to the empty stack dir
+  local rl
+  while IFS= read -r rl; do
+    [ -n "$rl" ] && moved+=("stack/${rl%%=*}=${rl#*=}")
+  done <<<"$(bk_relocated_dirs 2>/dev/null)"
   members=$(tar -tzf "$src" 2>/dev/null) || die "$src is not a readable tar.gz"
   [ -n "$members" ] || die "$src is empty"
   while IFS= read -r m; do
@@ -386,13 +393,13 @@ restore_state() {
   # where a member lands
   dest_of() {
     local mm=$1 pr
+    for pr in ${moved[@]+"${moved[@]}"}; do
+      case "$mm" in "${pr%%=*}"/*) printf '%s/%s' "${pr#*=}" "${mm#"${pr%%=*}"/}"; return ;; esac
+    done
     case "$mm" in
       stack/*) printf '%s/%s' "$stack_t" "$mm"; return ;;
       bothy/*) printf '%s/%s' "$state_t" "$mm"; return ;;
     esac
-    for pr in ${moved[@]+"${moved[@]}"}; do
-      case "$mm" in "${pr%%=*}"/*) printf '%s/%s' "${pr#*=}" "${mm#"${pr%%=*}"/}"; return ;; esac
-    done
     printf '%s/%s' "$apps_t" "$mm"
   }
   say "file:     $src ($(du -h "$src" | cut -f1), $(printf '%s\n' "$members" | grep -vc '/$') files)"
@@ -444,7 +451,7 @@ restore_state() {
   done
   if [ -n "$stack_t" ] && printf '%s\n' "$members" | grep -c '^stack/' >/dev/null; then
     mkdir -p "$stack_t"
-    tar -xzpf "$src" -C "$stack_t" --wildcards 'stack/*' 2>/dev/null || true
+    tar -xzpf "$src" -C "$stack_t" ${excl[@]+"${excl[@]}"} --wildcards 'stack/*' 2>/dev/null || true
   fi
   if printf '%s\n' "$members" | grep -q '^bothy/tokens/'; then
     chmod 700 "$state_t/bothy/tokens"

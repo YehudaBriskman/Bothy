@@ -127,19 +127,91 @@ func TestFullStack(t *testing.T) {
 		}
 	}
 	for _, hr := range m.Verify.HTTP {
-		want := strings.HasPrefix(hr.Path, "/-/api/prom/") || strings.HasPrefix(hr.Path, "/-/api/loki/")
+		want := strings.HasPrefix(hr.Path, "/-/api/prom/") || strings.HasPrefix(hr.Path, "/-/api/loki/") || hr.Path == "/-/api/files/write"
 		if hr.BehindLogin != want {
 			t.Errorf("health %s behind_login=%v", hr.Path, hr.BehindLogin)
 		}
 	}
 	// the routes standard had to omit, behind the login's gates; nothing ungated reaches ops or settings
-	for _, f := range []string{"auth.yml", "bothy-gates.yml", "bothy-ops.yml", "bothy-updates.yml", "bothy-settings.yml"} {
+	for _, f := range []string{"auth.yml", "bothy-gates.yml", "bothy-ops.yml", "bothy-updates.yml", "bothy-settings.yml", "bothy-files-write.yml"} {
 		if _, ok := set.Files["traefik/dynamic/"+f]; !ok {
 			t.Errorf("full's edge lacks %s", f)
 		}
 	}
 	checkGatedBackends(t, set, "bothy-ops", "bothy-settings", "bothy-files", "victoriametrics", "loki")
 	checkGolden(t, "full-routes.golden.yml", set.Files["traefik/dynamic/routes.yml"])
+	checkGolden(t, "full-files-write.golden.yml", set.Files["traefik/dynamic/bothy-files-write.yml"])
+	checkFilesWritable(t, set)
+}
+
+// checkFilesWritable (#580): in a set with the login, the notes are writable
+// and the write routes are exactly /write and /delete, each behind the
+// editor gate AFTER the identity-header strip; the undo net and the write
+// log are real stack dirs in the backup set; nothing else of the dev box's
+// write surface (config forms, raw, archive) is routed.
+func checkFilesWritable(t *testing.T, set *SetOut) {
+	t.Helper()
+	c := string(set.Compose)
+	for _, must := range []string{
+		"${NOTES_DIR:-./bothy-files/notes}:/repos/notes:rw",
+		"./bothy-files/trash:/var/lib/bothy/trash:rw",
+		"./bothy-files/audit:/audit:rw",
+		"POLICY_FILE: /etc/bothy-files/policy-write.toml",
+	} {
+		if !strings.Contains(c, must) {
+			t.Errorf("full's compose lacks %q", must)
+		}
+	}
+	if strings.Contains(c, "/repos/notes:ro") || strings.Contains(c, "      - /var/lib/bothy/trash\n") || strings.Contains(c, "      - /audit\n") {
+		t.Error("full still mounts the notes read-only, or the undo net / write log on tmpfs")
+	}
+	pol := string(set.Files["bothy-files/policy/policy-write.toml"])
+	if !strings.Contains(pol, "[roots.notes]\npath = \"/repos/notes\"\nwritable = true\n") || strings.Count(pol, "[roots.") != 1 {
+		t.Error("the write policy must declare exactly one root, notes, writable = true")
+	}
+	var doc struct {
+		HTTP struct {
+			Routers map[string]struct {
+				Rule        string   `yaml:"rule"`
+				Middlewares []string `yaml:"middlewares"`
+			} `yaml:"routers"`
+		} `yaml:"http"`
+	}
+	if err := yaml.Unmarshal(set.Files["traefik/dynamic/bothy-files-write.yml"], &doc); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"bothy-files-write": "Path(`/-/api/files/write`)", "bothy-files-delete": "Path(`/-/api/files/delete`)"}
+	if len(doc.HTTP.Routers) != len(want) {
+		t.Errorf("write routers: %v", doc.HTTP.Routers)
+	}
+	for n, rule := range want {
+		r := doc.HTTP.Routers[n]
+		if r.Rule != rule || strings.Join(r.Middlewares, ",") != "bothy-files-strip,files-deidentify,sso-editor,sso-errors" {
+			t.Errorf("router %s: %q %v, want %q behind strip, deidentify, sso-editor, sso-errors", n, r.Rule, r.Middlewares, rule)
+		}
+	}
+	for p, b := range set.Files {
+		if strings.HasPrefix(p, "traefik/dynamic/") {
+			for _, bad := range []string{"`/-/api/config", "`/-/api/files/raw`", "`/-/api/files/archive`"} {
+				if strings.Contains(string(b), bad) {
+					t.Errorf("%s routes %s (a rule, not a comment)", p, bad)
+				}
+			}
+		}
+	}
+	backed := map[string]bool{}
+	for _, b := range set.Meta.Backup {
+		backed[b.Dir] = true
+		// the notes follow --notes-dir: the backup reads the folder NOTES_DIR names
+		if want := map[bool]string{true: "NOTES_DIR"}[b.Dir == "bothy-files/notes"]; b.Input != want {
+			t.Errorf("backup row %s: input %q, want %q", b.Dir, b.Input, want)
+		}
+	}
+	for _, d := range []string{"bothy-files/notes", "bothy-files/trash", "bothy-files/audit"} {
+		if !backed[d] {
+			t.Errorf("%s is not in the backup set", d)
+		}
+	}
 }
 
 // checkGatedBackends: every router (generated or an edge file) that reaches one

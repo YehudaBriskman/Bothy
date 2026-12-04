@@ -71,7 +71,7 @@ func TestSetChangesRefreshTheHostLayer(t *testing.T) {
 	}
 	tsv, hs := b.hostFiles()
 	full, _ := LoadStackSet("full", b.receipt().Modules)
-	if tsv != string(backupTSV(full)) || !strings.Contains(tsv, "postgres\tvolume\tpostgres_postgres_data") || !strings.Contains(tsv, "files\tdir\tbothy-files/notes") {
+	if tsv != string(backupTSV(full)) || !strings.Contains(tsv, "postgres\tvolume\tpostgres_postgres_data") || !strings.Contains(tsv, "files\tdir\tbothy-files/notes\tNOTES_DIR\n") || !strings.Contains(tsv, "files-write\tdir\tbothy-files/trash\n") {
 		t.Errorf("backup.tsv after standard -> full:\n%s", tsv)
 	}
 	if !sameStrings(hs.Modules, b.receipt().Modules) || hs.UserUnitDir != "/nonexistent" || len(hs.Groups) != 1 {

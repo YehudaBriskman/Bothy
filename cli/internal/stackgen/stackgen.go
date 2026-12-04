@@ -181,6 +181,11 @@ type BackupRow struct {
 	Module string `json:"module"`
 	Volume string `json:"volume,omitempty"` // the Docker volume name
 	Dir    string `json:"dir,omitempty"`    // under the stack dir
+	// Input names the directory input that may put Dir elsewhere: the dir is
+	// mounted ${INPUT:-./<dir>}, so when the stack's .env sets INPUT the data is
+	// in THAT folder and the backup reads it there (#580; bothy migrate binds
+	// the checkout's notes this way). Derived from the mount, never declared.
+	Input string `json:"input,omitempty"`
 }
 
 // Health: what must be true, read as BYTES (not a status code), after an apply.
@@ -673,6 +678,8 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 	// overlaying module's: its mkdirs, and it must declare a named one.
 	ovVol := map[string]map[string]string{} // service -> volume entry -> overlaying module
 	overlaid := map[string][]string{}       // module -> services it overlays in this set
+	dirInput := map[string]string{}         // stack dir -> the directory input that can relocate it
+	ovSame := map[string]bool{}             // service\x00volume entry: an overlay's replacement of an owner's mount
 	for _, mn := range set {
 		mod := ms.Modules[mn]
 		for _, s := range sortedOverlayKeys(mod.Overlays) {
@@ -683,9 +690,9 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 			if sv.module == mn {
 				return nil, fmt.Errorf("module %s: overlay names its own service %q (use overrides)", mn, s)
 			}
-			before := map[string]bool{}
+			before, beforeSrc := map[string]bool{}, map[string]string{} // target -> source
 			for _, v := range strList(sv.def["volumes"]) {
-				before[v] = true
+				before[v], beforeSrc[volTarget(v)] = true, volSource(v)
 			}
 			def, err := applyOverride(sv.def, mod.Overlays[s])
 			if err != nil {
@@ -697,6 +704,12 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 						ovVol[s] = map[string]string{}
 					}
 					ovVol[s][v] = mn
+					if src, ok := beforeSrc[volTarget(v)]; ok && src == volSource(v) {
+						// the owner's folder at the same target, mounted differently
+						// (a :ro bind made :rw, or made the person's choice through a
+						// path input): still the owner's data - its mkdir, its backup row
+						ovSame[s+"\x00"+v] = true
+					}
 				}
 			}
 			sv.def = def
@@ -809,9 +822,10 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				if !ok {
 					return nil, fmt.Errorf("service %s: only short-form volumes are supported", s)
 				}
-				vm := d.module // whose mount this is: the owner's, or an overlay's
+				vm := d.module                 // whose mount this is: the owner's, or an overlay's
+				remount := ovSame[s+"\x00"+vs] // an overlay re-mounting the owner's own folder
 				om := ovVol[s][vs]
-				if om != "" {
+				if om != "" && !remount {
 					vm = om
 				}
 				// A checkout live-state path is written ${BOTHY_X:-./rel} (scripts/lib/
@@ -820,13 +834,17 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 				// the generated stack is what it was before the variable existed.
 				vs = stripLiveVar(vs)
 				// ${INPUT:-./rel}:/target:ro - a directory input of the mount's
-				// module replaces its own folder; read-only, always.
+				// module replaces its own folder; read-only, except (#580) when
+				// ANOTHER module's overlay re-mounts that same folder :rw (the
+				// owner's input, the owner's default): the write grant is then a
+				// reviewed module of its own (files-write, which requires a
+				// login), never the input's.
 				if m := inputBindRe.FindStringSubmatch(vs); m != nil {
 					if !ms.moduleHasInput(vm, m[1], "directory") {
 						return nil, fmt.Errorf("service %s: volume %q: %s is not a directory input of module %s", s, vs, m[1], vm)
 					}
-					if !strings.HasSuffix(m[3], ":ro") || strings.Contains(m[2], "..") {
-						return nil, fmt.Errorf("service %s: volume %q: a bind chosen by an input must be ./relative by default and mounted read-only (:ro)", s, vs)
+					if strings.Contains(m[2], "..") || (m[4] != "ro" && !(m[4] == "rw" && remount)) {
+						return nil, fmt.Errorf("service %s: volume %q: a bind chosen by an input must be ./relative by default and mounted read-only (:ro); only another module's overlay of the same folder may make it :rw", s, vs)
 					}
 					rel := path.Join(s, strings.TrimPrefix(m[2], "./"))
 					mkdirs[rel] = true
@@ -834,6 +852,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 						modMkdirs[vm] = map[string]bool{}
 					}
 					modMkdirs[vm][rel] = true
+					dirInput[rel] = m[1]
 					nv = append(nv, "${"+m[1]+":-./"+rel+"}"+m[3])
 					continue
 				}
@@ -1110,7 +1129,7 @@ func GenSet(fsys fs.FS, ms *Modes, mode string, names []string) (*SetOut, error)
 			if !modMkdirs[mn][d] {
 				return nil, fmt.Errorf("module %s: backup names dir %q, which none of its services mounts (have: %s)", mn, d, strings.Join(sortedKeys(modMkdirs[mn]), ", "))
 			}
-			meta.Backup = append(meta.Backup, BackupRow{Module: mn, Dir: d})
+			meta.Backup = append(meta.Backup, BackupRow{Module: mn, Dir: d, Input: dirInput[d]})
 		}
 		for _, br := range mod.Health.Bytes {
 			if view.behindLogin(br.Path) {
@@ -1276,11 +1295,23 @@ func netNames(v any) []string {
 	return out
 }
 
+// volSource is the host side of a short-form volume, with a path input's
+// ${NAME:-./rel} read as its stack-dir default.
+func volSource(v string) string {
+	if m := inputBindRe.FindStringSubmatch(v); m != nil {
+		return m[2]
+	}
+	if i := strings.LastIndex(v, ":"+volTarget(v)); i >= 0 {
+		return v[:i]
+	}
+	return v
+}
+
 // liveVarRe matches a leading ${BOTHY_NAME:-default} mount source.
 var liveVarRe = regexp.MustCompile(`^\$\{BOTHY_[A-Z0-9_]+:-([^}$]*)\}`)
 
 // stripLiveVar replaces a leading ${BOTHY_X:-default} with its default.
-var inputBindRe = regexp.MustCompile(`^\$\{([A-Z][A-Z0-9_]*):-(\./[^}$:]*)\}(:/[^:]+:ro)$`)
+var inputBindRe = regexp.MustCompile(`^\$\{([A-Z][A-Z0-9_]*):-(\./[^}$:]*)\}(:/[^:]+:(ro|rw))$`)
 
 func (ms *Modes) moduleHasInput(module, name, kind string) bool {
 	for _, in := range ms.Modules[module].Inputs {

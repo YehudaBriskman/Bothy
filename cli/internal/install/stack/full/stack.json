@@ -88,6 +88,30 @@
       ]
     },
     {
+      "name": "files-write",
+      "description": "Edit the notes in Files - write and delete for the editor role, behind the login; every overwrite is snapshotted first, and the snapshots are backed up.",
+      "mem_mib": 0,
+      "requires": [
+        "notes",
+        "login"
+      ],
+      "provides": [],
+      "services": [],
+      "files": [
+        "bothy-files/policy/policy-write.toml",
+        "traefik/dynamic/bothy-files-write.yml"
+      ],
+      "mkdirs": [
+        "bothy-files/audit",
+        "bothy-files/policy",
+        "bothy-files/trash",
+        "traefik/dynamic"
+      ],
+      "overlays": [
+        "bothy-files"
+      ]
+    },
+    {
       "name": "k8s-ui",
       "description": "Headlamp, a read-only Kubernetes browser on port 8110 behind the login (viewer role), for the context named with --kube-context.",
       "mem_mib": 320,
@@ -518,8 +542,10 @@
   ],
   "mkdirs": [
     "alloy/alloy",
+    "bothy-files/audit",
     "bothy-files/notes",
     "bothy-files/policy",
+    "bothy-files/trash",
     "bothy-ops/audit",
     "bothy-ops/state/inventory",
     "bothy-ops/state/tokens",
@@ -539,6 +565,7 @@
   ],
   "files": [
     "alloy/alloy/config.alloy",
+    "bothy-files/policy/policy-write.toml",
     "bothy-files/policy/policy.toml",
     "grafana/dashboards/box-health.json",
     "grafana/dashboards/cadvisor.json",
@@ -550,6 +577,7 @@
     "keycloak/import/realm-devbox.json",
     "loki/config/local-config.yaml",
     "traefik/dynamic/auth.yml",
+    "traefik/dynamic/bothy-files-write.yml",
     "traefik/dynamic/bothy-gates.yml",
     "traefik/dynamic/bothy-ops.yml",
     "traefik/dynamic/bothy-settings.yml",
@@ -577,6 +605,11 @@
       }
     ],
     "http": [
+      {
+        "path": "/-/api/files/write",
+        "contains": "\"error\"",
+        "behind_login": true
+      },
       {
         "path": "/-/api/loki/labels",
         "contains": "\"status\":\"success\"",
@@ -704,7 +737,16 @@
     },
     {
       "module": "files",
-      "dir": "bothy-files/notes"
+      "dir": "bothy-files/notes",
+      "input": "NOTES_DIR"
+    },
+    {
+      "module": "files-write",
+      "dir": "bothy-files/trash"
+    },
+    {
+      "module": "files-write",
+      "dir": "bothy-files/audit"
     },
     {
       "module": "logs",

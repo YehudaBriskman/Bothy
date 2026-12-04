@@ -254,3 +254,32 @@ bk_mirror_copy() {
   if [ "$(bk_sha256 "$src")" != "$(bk_sha256 "$tmp")" ]; then rm -f "$tmp"; return 2; fi
   chmod 600 "$tmp" && mv -f "$tmp" "$dir/$base"
 }
+
+# A declared stack dir that a DIRECTORY INPUT can relocate (#580): backup.tsv's
+# 4th column names the input (files: bothy-files/notes  NOTES_DIR), and when the
+# stack's .env ($BOTHY_ENV_FILE) sets it, the data is in THAT folder - the
+# person's own notes, bound in place of the stack dir (bothy migrate). Prints
+# "<dir>=<folder>" per relocated dir; a value that is not a clean absolute path
+# of safe characters, or not a directory, is reported on stderr and skipped
+# (the caller then falls back to the stack dir, which is what the box mounts
+# only when the input is unset - so a skipped one is worth a FAIL).
+bk_relocated_dirs() {
+  [ "${BOTHY_LAYOUT:-}" = installed ] && [ -f "${BOTHY_BACKUP_TSV:-}" ] || return 0
+  local _mod _kind _name _in _v
+  while IFS="$(printf '\t')" read -r _mod _kind _name _in; do
+    case "$_mod" in ''|'#'*) continue ;; esac
+    [ "$_kind" = dir ] && [ -n "$_in" ] || continue
+    case "$_in" in *[!A-Z0-9_]*) continue ;; esac
+    [ -f "${BOTHY_ENV_FILE:-}" ] || continue
+    _v=$(sed -n "s/^$_in=//p" "$BOTHY_ENV_FILE" | tail -1)
+    _v=${_v#\'}; _v=${_v%\'}
+    [ -n "$_v" ] || continue
+    case "$_v" in
+      /*[!A-Za-z0-9_./@+-]*|*/../*|*/..|*//*) echo "BAD $_name: $_in=$_v is not a path this script will archive" >&2; continue ;;
+      /?*) ;;
+      *) echo "BAD $_name: $_in=$_v is not absolute" >&2; continue ;;
+    esac
+    [ -d "$_v" ] || { echo "BAD $_name: $_in=$_v is not a directory" >&2; continue; }
+    printf '%s=%s\n' "$_name" "$_v"
+  done < "$BOTHY_BACKUP_TSV"
+}

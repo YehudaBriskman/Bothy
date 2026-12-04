@@ -1,0 +1,40 @@
+# The notes WRITE routes of an installed box (#580). Shipped by the files-write
+# module, which requires a login, so this file never reaches an edge that has no
+# forwardAuth gate to put in front of it (mini and standard: no write route at
+# all, as TestFilesModuleIsReadOnlyAndRoutedReadOnly holds).
+#
+# The dev box's edge/dynamic/bothy-files.yml routes /write and /delete the same
+# way - exact Path(), the strip, the identity-header strip, the EDITOR role
+# gate, the sign-in rewrite. The same role as the dev box on purpose (#580):
+# the Reader offers Edit to `editor`, so a different gate here would show Edit
+# to people whose save is refused. Read stays on the generated bothy-files-read
+# router, behind sso-viewer (the files module's gate).
+#
+# Order matters and is the dev box's: files-deidentify deletes any identity
+# header the CLIENT sent BEFORE the gate runs, so the only X-Auth-Request-* the
+# service can see (it names the audit line from it) is the one oauth2-proxy
+# produced. Authorisation is the gate, which reads the signed session cookie and
+# never a header; a request without the editor role never reaches the service.
+#
+# Not routed, on purpose: /-/api/config/* (nothing on an installed box is a
+# patchable compose file), /raw and /archive (served only from the dev box's
+# :8100 sandbox origin, which an installed box does not publish).
+#
+# WARNING - the edge directory is rendered as a Go template: never write a
+# doubled brace here, not even in a comment.
+http:
+  routers:
+    bothy-files-write:
+      rule: "Path(`/-/api/files/write`)"
+      entryPoints: [web]
+      priority: 110
+      service: bothy-files
+      middlewares: [bothy-files-strip, files-deidentify, sso-editor, sso-errors]
+    # Its own router, like the dev box's: removing a file is a write, gated by the
+    # same role today, but splitting it later must be one word, not a refactor.
+    bothy-files-delete:
+      rule: "Path(`/-/api/files/delete`)"
+      entryPoints: [web]
+      priority: 110
+      service: bothy-files
+      middlewares: [bothy-files-strip, files-deidentify, sso-editor, sso-errors]
