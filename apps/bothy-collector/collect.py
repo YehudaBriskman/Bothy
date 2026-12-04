@@ -834,9 +834,13 @@ K8S_SKIP_NS = {
 # it kubectl follows whatever `current-context` is - and a bare `minikube start`
 # (no -p) builds a new empty cluster and steals that context, after which the
 # portal would silently describe the wrong cluster, or none. A constant, not an
-# environment variable: the other consumers (bothy-ops' RBAC, the scrape config,
-# `just doctor`) all name `thales-scc` literally too.
-K8S_CONTEXT = "thales-scc"
+# environment variable ON THE DEV BOX: the other consumers there (bothy-ops'
+# RBAC, the scrape config, `just doctor`) all name `thales-scc` literally too.
+# An INSTALLED box's cluster is the person's (#576): `bothy host install --with
+# cluster --cluster-profile P` writes BOTHY_COLLECTOR_K8S_CONTEXT=P into host.env,
+# and scripts/cluster-auth.sh names the collector's kubeconfig context P. Still
+# one named context, never `current-context`.
+K8S_CONTEXT = os.environ.get("BOTHY_COLLECTOR_K8S_CONTEXT") or "thales-scc"
 K8S_TIMEOUT = float(os.environ.get("BOTHY_COLLECTOR_K8S_TIMEOUT") or os.environ.get("PORTAL_COLLECTOR_K8S_TIMEOUT", "4"))
 
 # The collector's OWN cluster credential: ServiceAccount bothy/bothy-collector,

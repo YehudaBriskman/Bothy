@@ -1,0 +1,62 @@
+# The pod-log reader of an INSTALLED box (#576): the stack's own Alloy, with the
+# `cluster` module, reads every pod's log THROUGH THE API SERVER
+# (loki.source.kubernetes, stack/installed/alloy/kubernetes.alloy) and ships it to
+# the stack's Loki. Applied, and its token written, by scripts/cluster-auth.sh on
+# the host.
+#
+# NOT the dev box's way. The dev box runs Alloy IN the cluster (alloy.yaml: a
+# DaemonSet that tails the node's /var/log/pods and pushes to the host's
+# published Loki :3100). An installed box's Loki publishes no port, and a pod
+# has no stable way to reach a container on the cluster's network - so the
+# reader moves to the stack, and the cost is this grant: `pods/log` (read) on
+# top of the DaemonSet's get/list/watch pods. Read-only, nothing else: no
+# secrets, no exec, no write verb.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bothy-pod-logs
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: bothy
+# Used from OUTSIDE, by the stack's Alloy; no pod runs as this account.
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: bothy-pod-logs
+  labels:
+    app.kubernetes.io/part-of: bothy
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: bothy-pod-logs
+  labels:
+    app.kubernetes.io/part-of: bothy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: bothy-pod-logs
+subjects:
+  - kind: ServiceAccount
+    name: bothy-pod-logs
+    namespace: monitoring
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: bothy-pod-logs-token
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: bothy
+  annotations:
+    kubernetes.io/service-account.name: bothy-pod-logs
+type: kubernetes.io/service-account-token

@@ -27,7 +27,35 @@ var (
 	emailRe     = regexp.MustCompile(`^[^@\s'"$\x60\\]+@[^@\s'"$\x60\\]+$`)
 	kubeCtxRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,252}$`)
 	dockerNetRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+	k8sNameRe   = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 )
+
+// The `namespaces` kind (#576): the same rule as bothy-ops' guard.parse_namespaces,
+// which re-checks what compose hands it.
+const maxNamespaces = 16
+
+// neverNamespaces are Kubernetes' own and Bothy's own: bothy-ops never acts there.
+var neverNamespaces = map[string]bool{"kube-system": true, "kube-public": true, "kube-node-lease": true, "bothy": true, "monitoring": true}
+
+func checkNamespaces(v string) error {
+	seen := map[string]bool{}
+	parts := strings.Split(v, ",")
+	if len(parts) > maxNamespaces {
+		return fmt.Errorf("names more than %d namespaces", maxNamespaces)
+	}
+	for i, p := range parts {
+		switch {
+		case !k8sNameRe.MatchString(p):
+			return fmt.Errorf("entry %d is not a Kubernetes namespace name (lower-case letters, digits and '-'; comma-separated, no spaces)", i+1)
+		case neverNamespaces[p]:
+			return fmt.Errorf("names %s, which is Kubernetes' or Bothy's own", p)
+		case seen[p]:
+			return fmt.Errorf("names %s twice", p)
+		}
+		seen[p] = true
+	}
+	return nil
+}
 
 // CheckInput says what is wrong with a value of a kind, without repeating it
 // (an address is not a secret, but a typo'd password pasted into the wrong flag
@@ -69,6 +97,8 @@ func CheckInput(kind, v string) error {
 		if fi, err := os.Stat(v); err != nil || !fi.IsDir() {
 			return fmt.Errorf("is not an existing directory")
 		}
+	case "namespaces":
+		return checkNamespaces(v)
 	default:
 		return fmt.Errorf("has an unknown kind %q", kind)
 	}

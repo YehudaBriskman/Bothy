@@ -407,6 +407,16 @@ func (ms *Modes) Dependants(set []string, name string) []string {
 
 var netKeyRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 
+// runsService: some module of the catalogue runs this service.
+func (ms *Modes) runsService(s string) bool {
+	for _, n := range ms.ModuleNames() {
+		if containsStr(ms.Modules[n].Services, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // validateOverlays: an overlay names a service ANOTHER module runs (a stale
 // name is an error, like a stale override), and a module's external network is
 // named by one of its own inputs of kind docker-network.

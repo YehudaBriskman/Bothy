@@ -72,6 +72,8 @@ func newMigBox(t *testing.T) *migBox {
 	writeFile(t, filepath.Join(b.from, ".git", "HEAD"), "ref: refs/heads/main\n", 0o644)
 	writeFile(t, filepath.Join(b.from, "apps", "bothy-ops", "updates.toml"), "# catalog\n", 0o644)
 	writeFile(t, filepath.Join(b.from, "justfile"), "up:\n", 0o644)
+	// the checkout's kube catalog (#576): its scope becomes --cluster-namespaces
+	writeFile(t, filepath.Join(b.from, filepath.FromSlash(kubeCatalogFile)), `{"namespaces": ["thales-dev", "thales-pre-prod"], "actions": []}`+"\n", 0o644)
 	var env strings.Builder
 	for _, k := range sortedKeys(checkoutEnv) {
 		fmt.Fprintf(&env, "%s=%s\n", k, checkoutEnv[k])
@@ -373,6 +375,7 @@ func TestMigrateDryRunChangesNothing(t *testing.T) {
 		"import     DEV_LOGIN_PASSWORD GRAFANA_PASSWORD",
 		"BOX_IP         from .env",
 		"KUBE_NETWORK   from the node container thales-scc",
+		"KUBE_NAMESPACES from the checkout's kube catalog (" + kubeCatalogFile + ")",
 		"cluster overlay: carried as the cluster module, network thales-scc, node 192.168.49.2",
 		".env keys full does not use (left in the checkout): SOME_DEV_ONLY_KEY",
 		"copy       BOTHY_OPS_AUDIT",
@@ -434,7 +437,8 @@ func TestMigrateAdoptsVerifiesAndRecords(t *testing.T) {
 	if r.MigratedFrom != b.from || r.Status != "complete" || !contains(r.Modules, "cluster") {
 		t.Errorf("receipt: migrated_from %q status %q modules %v", r.MigratedFrom, r.Status, r.Modules)
 	}
-	if r.Inputs["KUBE_NETWORK"] != "thales-scc" || r.Inputs["KUBE_NODE"] != "192.168.49.2" || r.Inputs["BOX_IP"] != "192.0.2.10" {
+	if r.Inputs["KUBE_NETWORK"] != "thales-scc" || r.Inputs["KUBE_NODE"] != "192.168.49.2" || r.Inputs["BOX_IP"] != "192.0.2.10" ||
+		r.Inputs["KUBE_NAMESPACES"] != "thales-dev,thales-pre-prod" {
 		t.Errorf("inputs: %v", r.Inputs)
 	}
 	for _, s := range []string{"POSTGRES_PASSWORD", "GRAFANA_PASSWORD", "OAUTH2_COOKIE_SECRET"} {
@@ -786,5 +790,33 @@ func TestCheckInputDirectory(t *testing.T) {
 		if err := CheckInput("directory", v); (err == nil) != ok {
 			t.Errorf("CheckInput(directory, %q) = %v, want ok=%v", v, err, ok)
 		}
+	}
+}
+
+// #576: the checkout's kube scope is read from its kube catalog, never
+// hard-coded; a missing or invalid one leaves the optional input unset.
+func TestCheckoutNamespaces(t *testing.T) {
+	dir := t.TempDir()
+	if got := checkoutNamespaces(dir); got != "" {
+		t.Errorf("no catalog: %q", got)
+	}
+	f := filepath.Join(dir, filepath.FromSlash(kubeCatalogFile))
+	for body, want := range map[string]string{
+		`{"namespaces": ["app-dev", "app-qa"]}`:  "app-dev,app-qa",
+		`{"namespaces": []}`:                     "",
+		`{"namespaces": ["kube-system"]}`:        "",
+		`{"namespaces": ["app-dev", "app-dev"]}`: "",
+		`{"namespaces": ["App"]}`:                "",
+		`not json`:                               "",
+		`{"actions": []}`:                        "",
+	} {
+		writeFile(t, f, body, 0o644)
+		if got := checkoutNamespaces(dir); got != want {
+			t.Errorf("%s: got %q, want %q", body, got, want)
+		}
+	}
+	// the real checkout's catalog is a valid value (the dev box's scope)
+	if got := checkoutNamespaces(filepath.Join("..", "..", "..")); got != "thales-dev,thales-pre-prod" {
+		t.Errorf("this repository's kube catalog: %q", got)
 	}
 }

@@ -38,6 +38,11 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$root/scripts/lib/env.sh"
 ctx="${KUBE_CONTEXT:-thales-scc}"
 out="$BOTHY_OPS_SECRETS"
+# The Roles and their can-i rows. An installed box's scripts/cluster-auth.sh
+# points these at the same generated files rendered for its --cluster-namespaces
+# (#576); unset, they are the dev box's.
+rbac="${BOTHY_KUBE_RBAC:-$root/k8s/rbac/bothy-kube.yaml}"
+probes="${BOTHY_KUBE_PROBES:-$root/scripts/lib/bothy-kube-probes.sh}"
 sa="system:serviceaccount:bothy:bothy-kube"
 kc=(kubectl --context "$ctx")
 
@@ -55,7 +60,7 @@ fi
 # The RBAC is additive and idempotent, and a token for an account whose Role is
 # missing would be a credential that authenticates and can do nothing - which
 # reads, from the page, exactly like a broken service.
-"${kc[@]}" apply -f "$root/k8s/rbac/bothy-kube.yaml"
+"${kc[@]}" apply -f "$rbac"
 
 if [ "${1:-}" = "--rotate" ]; then
   "${kc[@]}" -n bothy delete secret bothy-kube-token --ignore-not-found
@@ -100,15 +105,22 @@ echo
 echo "what $sa may do (the rows are GENERATED from apps/bothy-ops/catalog.toml"
 echo "into scripts/lib/bothy-kube-probes.sh - every granted verb, then the refusals):"
 fail=0
+served="$("${kc[@]}" api-resources -o name 2>/dev/null || true)"
 probe() { # expect verb resource namespace-or-dash
   local got scope sub label
   if [ "$4" = "-" ]; then scope=(); else scope=(-n "$4"); fi
   sub=(); label="$3"
   if [ -n "${5:-}" ]; then sub=(--subresource="${5#--}"); label="$3 ${5}"; fi
   got="$("${kc[@]}" auth can-i "$2" "$3" ${sub[@]+"${sub[@]}"} ${scope[@]+"${scope[@]}"} --as="$sa" 2>/dev/null || true)"
+  # A granted verb on a kind this cluster does not serve (OpenShift's routes on
+  # a plain minikube, #576) is granted by the Role and unusable: not a failure.
+  if [ "$1" = yes ] && [ "$got" != yes ] && [ -n "$served" ] && ! printf '%s\n' "$served" | grep -qx "${3%%/*}"; then
+    printf '  %-4s %-16s %-36s %-16s %s\n' "n/a" "$2" "$label" "$4" "not served by this cluster"
+    return 0
+  fi
   printf '  %-4s %-16s %-36s %-16s %s\n' "$got" "$2" "$label" "$4" "$([ "$got" = "$1" ] && echo ok || echo 'UNEXPECTED')"
   [ "$got" = "$1" ] || fail=1
 }
 # shellcheck source=scripts/lib/bothy-kube-probes.sh
-. "$root/scripts/lib/bothy-kube-probes.sh"
+. "$probes"
 exit $fail

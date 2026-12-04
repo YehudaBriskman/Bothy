@@ -343,6 +343,39 @@ for ns in ("", None, 3, ["thales-dev"], {"a": 1}):
     refuses(guard.check_namespace, ns, label=f"namespace {ns!r} refused", status=400)
 
 print()
+print("── scope on an installed box: KUBE_NAMESPACES (#576) ────────────")
+ok(guard.namespaces_from_env({}) == guard.DEFAULT_NAMESPACES,
+   "no KUBE_NAMESPACES (every checkout): the dev box's two, as before")
+ok(guard.namespaces_from_env({"KUBE_NAMESPACES": ""}) == (),
+   "KUBE_NAMESPACES present and empty (no --cluster-namespaces): NO namespace, never the dev box's")
+ok(guard.namespaces_from_env({"KUBE_NAMESPACES": "app-dev,app-staging"}) == ("app-dev", "app-staging"),
+   "a comma list, in order")
+ok(guard.namespaces_from_env({"KUBE_NAMESPACES": " app-dev , default "}) == ("app-dev", "default"),
+   "spaces around an entry are trimmed")
+for bad in ("App", "app-dev,app-dev", "kube-system", "app,kube-public", "kube-node-lease", "bothy", "monitoring",
+            "a/b", "a.b", "app-dev,", "-a", ",".join(f"n{i}" for i in range(17)), "a" * 64):
+    ok(guard.namespaces_from_env({"KUBE_NAMESPACES": bad}) == (),
+       f"KUBE_NAMESPACES={bad[:40]!r} breaks the rule: NO namespace, not a partial list")
+ok(guard.namespaces_from_env({"KUBE_NAMESPACES": ",".join(f"n{i}" for i in range(16))}) is not None
+   and len(guard.namespaces_from_env({"KUBE_NAMESPACES": ",".join(f"n{i}" for i in range(16))})) == 16,
+   "sixteen namespaces are allowed")
+_saved = guard.NAMESPACES
+try:
+    guard.NAMESPACES = ("app-dev",)
+    ok(guard.check_namespace("app-dev") == "app-dev", "an installed scope allows its own namespace")
+    for ns in ("thales-dev", "thales-pre-prod", "kube-system"):
+        refuses(guard.check_namespace, ns, label=f"an installed scope refuses {ns!r}", status=403)
+    guard.NAMESPACES = ()
+    try:
+        guard.check_namespace("app-dev")
+        ok(False, "an empty scope refuses everything")
+    except guard.Refused as e:
+        ok(e.status == 403 and "--cluster-namespaces" in str(e),
+           f"an empty scope refuses everything, and says how to give one: {e}")
+finally:
+    guard.NAMESPACES = _saved
+
+print()
 print("── names: one path segment, and never more ──────────────────────")
 for n in ("frontend", "algorithm", "a", "a-b-c", "x" * 63, "frontend-5d8f7c9b4-abcde", "0abc"):
     ok(guard.valid_name(n) == n, f"{n[:30]!r} allowed")

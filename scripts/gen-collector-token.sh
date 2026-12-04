@@ -144,6 +144,7 @@ echo
 echo "what $sa may do (the rows are GENERATED from apps/bothy-collector/reads.toml"
 echo "into scripts/lib/bothy-collector-probes.sh - every declared read, then the refusals):"
 fail=0
+served="$(kubectl --context "$ctx" api-resources -o name 2>/dev/null || true)"
 probe() { # expect verb resource[/subresource] namespace | -A | -
   local got res="$3" sub=() scope=()
   case "$4" in
@@ -153,6 +154,12 @@ probe() { # expect verb resource[/subresource] namespace | -A | -
   esac
   case "$3" in */*) res="${3%%/*}"; sub=(--subresource="${3#*/}") ;; esac
   got="$(kubectl --context "$ctx" auth can-i "$2" "$res" ${sub[@]+"${sub[@]}"} ${scope[@]+"${scope[@]}"} --as="$sa" 2>/dev/null || true)"
+  # A granted read of a kind this cluster does not serve (OpenShift's routes on
+  # a plain minikube, #576) is granted and unusable: not a failure.
+  if [ "$1" = yes ] && [ "$got" != yes ] && [ -n "$served" ] && ! printf '%s\n' "$served" | grep -qx "$res"; then
+    printf '  %-4s %-16s %-40s %-16s %s\n' "n/a" "$2" "$3" "$4" "not served by this cluster"
+    return 0
+  fi
   printf '  %-4s %-16s %-40s %-16s %s\n' "$got" "$2" "$3" "$4" "$([ "$got" = "$1" ] && echo ok || echo 'UNEXPECTED')"
   [ "$got" = "$1" ] || fail=1
 }

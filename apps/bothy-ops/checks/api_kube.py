@@ -573,6 +573,22 @@ ok(st == 200 and ctype.startswith("application/json") and d == guard.catalog_jso
 ok(d.get("namespaces") == ["thales-dev", "thales-pre-prod"] and d.get("jobTemplates") == ["migrate", "seed-identity", "seed-reference"]
    and set(d.get("configmapKeys", {})) == set(kube.CATALOG.policy.configmap_keys),
    "it carries the namespaces, templates and editable keys")
+# #576: an installed box's --cluster-namespaces have no job templates in the
+# image; the service still starts, the catalog serves the box's scope, and
+# run-template there is the truthful 404.
+_saved_ns = guard.NAMESPACES
+try:
+    guard.NAMESPACES = ("app-dev",)
+    _cat = kube.load()
+    ok(isinstance(_cat, guard.Catalog), "an installed scope without shipped templates still loads the catalog")
+    ok(guard.catalog_json(_cat)["namespaces"] == ["app-dev"], "the catalog serves the installed scope")
+    try:
+        kube.read_template("app-dev", "migrate")
+        ok(False, "run-template in an installed namespace has no template")
+    except kube.KubeError as e:
+        ok(e.status == 404, f"run-template in an installed namespace: 404 not shipped ({e})")
+finally:
+    guard.NAMESPACES = _saved_ns
 # 22 since 2026-10-07; the number is held here rather than the names, because the
 # names are a product decision that will move and the COUNT is what a reader of
 # SECURITY.md is given. scripts/checks/doc-facts.sh holds the document to it.

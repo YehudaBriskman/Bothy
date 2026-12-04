@@ -28,6 +28,11 @@ chance to get the Role wrong. Now the copies are OUTPUTS:
   scripts/lib/bothy-kube-probes.sh            the can-i rows `just kube-token` prints:
                                               every granted verb must be yes, and
                                               the forbidden list must be no
+  k8s/rbac/bothy-kube.namespace.yaml          the same, for ONE namespace named
+  scripts/lib/bothy-kube-probes.namespace.sh  __NAMESPACE__: an installed box's
+                                              scripts/cluster-auth.sh renders them
+                                              for each --cluster-namespaces entry
+                                              (#576), with sed, on the host
   apps/bothy-web/web/src/lib/kube-catalog.dev.json
                                               what GET /-/api/kube/catalog serves,
                                               for `vite dev` and the web checks
@@ -63,6 +68,9 @@ import tempfile
 import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# guard.NAMESPACES reads an installed box's KUBE_NAMESPACES (#576). The files
+# this writes are the repository's, so they are always the dev box's scope.
+os.environ.pop("KUBE_NAMESPACES", None)
 OPS = os.path.join(ROOT, "apps", "bothy-ops")
 sys.path.insert(0, OPS)
 sys.path.insert(0, os.path.join(ROOT, "apps", "bothy-common"))
@@ -75,7 +83,12 @@ PROBES = "scripts/lib/bothy-kube-probes.sh"
 DEVJSON = "apps/bothy-web/web/src/lib/kube-catalog.dev.json"
 COLL_RBAC = "k8s/rbac/bothy-collector.yaml"
 COLL_PROBES = "scripts/lib/bothy-collector-probes.sh"
-OUTPUTS = (EDGE, RBAC, PROBES, DEVJSON, COLL_RBAC, COLL_PROBES)
+# One namespace, as a template (#576): scripts/cluster-auth.sh replaces the
+# placeholder with each of an installed box's --cluster-namespaces.
+RBAC_NS = "k8s/rbac/bothy-kube.namespace.yaml"
+PROBES_NS = "scripts/lib/bothy-kube-probes.namespace.sh"
+NS_PLACEHOLDER = "__NAMESPACE__"
+OUTPUTS = (EDGE, RBAC, PROBES, DEVJSON, COLL_RBAC, COLL_PROBES, RBAC_NS, PROBES_NS)
 
 READS = "apps/bothy-collector/reads.toml"
 
@@ -314,7 +327,7 @@ def _q(s: str) -> str:
     return json.dumps(s)
 
 
-def gen_rbac(cat: guard.Catalog) -> str:
+def gen_rbac(cat: guard.Catalog, namespaces: tuple[str, ...] = guard.DEFAULT_NAMESPACES) -> str:
     rules = merged_rules(cat)
     width = max(len(r[1]) for r in rules) + 2
     table = []
@@ -330,7 +343,7 @@ def gen_rbac(cat: guard.Catalog) -> str:
             line += piece
         table.append(line.rstrip())
     out = [RBAC_HEAD.format(stamp=STAMP, table="\n".join(table))]
-    for ns in guard.NAMESPACES:
+    for ns in namespaces:
         out.append("---\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n"
                    f"  name: bothy-kube\n  namespace: {ns}\n  labels:\n    app.kubernetes.io/part-of: bothy\n"
                    "rules:\n")
@@ -400,7 +413,7 @@ def _row(expect: str, verb: str, res: str, ns: str) -> str:
     return f"probe {expect} {verb} {base} {ns}" + (f" --{sub}" if sub else "")
 
 
-def gen_probes(cat: guard.Catalog) -> str:
+def gen_probes(cat: guard.Catalog, namespaces: tuple[str, ...] = guard.DEFAULT_NAMESPACES) -> str:
     rows = ["# shellcheck shell=bash",
             f"# {STAMP}",
             "#",
@@ -410,7 +423,7 @@ def gen_probes(cat: guard.Catalog) -> str:
             "# `pods/exec`: can-i reads that as a pod named exec, and answers for `get pods`.",
             "# Every verb the generated Role grants must be yes; the refusals must be no.",
             ""]
-    for ns in guard.NAMESPACES:
+    for ns in namespaces:
         rows.append(f"# ── {ns}: granted ──")
         for grp, res, verbs, _ in merged_rules(cat):
             targets = ([f"{_can_i_resource(grp, res)}/{c}" for c in cat.policy.configmaps]
@@ -690,7 +703,8 @@ def render() -> dict[str, str]:
     cat = load()
     rows = load_reads()
     return {EDGE: gen_edge(cat), RBAC: gen_rbac(cat), PROBES: gen_probes(cat), DEVJSON: gen_devjson(cat),
-            COLL_RBAC: gen_collector_rbac(rows), COLL_PROBES: gen_collector_probes(rows)}
+            COLL_RBAC: gen_collector_rbac(rows), COLL_PROBES: gen_collector_probes(rows),
+            RBAC_NS: gen_rbac(cat, (NS_PLACEHOLDER,)), PROBES_NS: gen_probes(cat, (NS_PLACEHOLDER,))}
 
 
 def write(files: dict[str, str], root: str) -> None:

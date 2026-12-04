@@ -1,0 +1,85 @@
+// Every pod's log -> Loki, on an INSTALLED box with the `cluster` module (#576).
+// Copied beside config.alloy (<root>/stack/alloy/alloy/kubernetes.alloy); the
+// module's overlay of `alloy` runs the DIRECTORY, so the two files are one
+// configuration and this one writes through config.alloy's loki.write.
+//
+// THROUGH THE API SERVER (loki.source.kubernetes), not by tailing the node's
+// files as the dev box's in-cluster DaemonSet does (k8s/monitoring/alloy.yaml):
+// an installed box's Loki publishes no port a pod could push to, and the stack's
+// Alloy can already reach Loki. The credential is ServiceAccount
+// monitoring/bothy-pod-logs (k8s/monitoring/pod-logs-rbac.yaml: get/list/watch
+// pods, get pods/log, nothing else), minted ON THE HOST by scripts/cluster-auth.sh
+// into ./kube-logs. Until that has run, the token file is missing and this half
+// logs errors; the containers half is unaffected.
+//
+// LABELS: the DaemonSet's, so a query works on either box -
+//   cluster        the cluster's Docker network (--cluster-network)
+//   namespace, pod
+//   k8s_container  NOT `container`: the docker half owns `container`, and the
+//                  portal's log panels query {container="<docker name>"}. A pod's
+//                  `postgres` container must not pour into the box's postgres.
+//   job            kubernetes-pods
+// `instance`, which this component adds, is dropped: namespace/pod/k8s_container
+// already say where.
+
+discovery.kubernetes "pods" {
+	role              = "pod"
+	api_server        = "https://" + sys.env("KUBE_NODE") + ":8443"
+	bearer_token_file = "/etc/kube-logs/token"
+
+	tls_config {
+		ca_file = "/etc/kube-logs/ca.crt"
+	}
+}
+
+discovery.relabel "pods" {
+	targets = discovery.kubernetes.pods.targets
+
+	rule {
+		source_labels = ["__meta_kubernetes_namespace"]
+		target_label  = "namespace"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_name"]
+		target_label  = "pod"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_container_name"]
+		target_label  = "k8s_container"
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "kubernetes-pods"
+	}
+}
+
+loki.source.kubernetes "pods" {
+	targets    = discovery.relabel.pods.output
+	forward_to = [loki.process.pods.receiver]
+
+	client {
+		api_server        = "https://" + sys.env("KUBE_NODE") + ":8443"
+		bearer_token_file = "/etc/kube-logs/token"
+
+		tls_config {
+			ca_file = "/etc/kube-logs/ca.crt"
+		}
+	}
+}
+
+loki.process "pods" {
+	forward_to = [loki.write.default.receiver]
+
+	stage.static_labels {
+		values = {
+			cluster = sys.env("KUBE_NETWORK"),
+		}
+	}
+
+	stage.label_drop {
+		values = ["instance", "container"]
+	}
+}
