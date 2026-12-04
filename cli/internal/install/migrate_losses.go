@@ -70,6 +70,9 @@ func (m *migration) losses() []string {
 	// .env keys left behind, by consequence
 	var keys []string
 	for _, k := range m.otherKeys {
+		if k == "BOTHY_BACKUP_MIRROR" && m.mirror != "" {
+			continue // carried into the host layer's host.env (--host), as "the host layer" section says
+		}
 		if c := envKeyConsequence(k); c != "" {
 			keys = append(keys, k+": "+c)
 		}

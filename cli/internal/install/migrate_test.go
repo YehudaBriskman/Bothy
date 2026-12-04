@@ -1015,6 +1015,10 @@ func TestMigrateHostGroupsAndMirror(t *testing.T) {
 	if strings.Contains(out, "left in the checkout): BOTHY_BACKUP_MIRROR") {
 		t.Errorf("the mirror is said to be left behind:\n%s", out)
 	}
+	// #541 final rehearsal: "not migrated / unsupported" said the mirror stops while it was carried.
+	if strings.Contains(out, ".env BOTHY_BACKUP_MIRROR:") {
+		t.Errorf("the mirror is listed as lost although --host carries it:\n%s", out)
+	}
 
 	b.mo.DryRun = false
 	if out, err := b.migrate(func(mo *MigrateOptions) { mo.WithHost = true }); err != nil {
