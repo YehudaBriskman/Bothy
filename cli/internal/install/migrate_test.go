@@ -72,8 +72,9 @@ func newMigBox(t *testing.T) *migBox {
 	writeFile(t, filepath.Join(b.from, ".git", "HEAD"), "ref: refs/heads/main\n", 0o644)
 	writeFile(t, filepath.Join(b.from, "apps", "bothy-ops", "updates.toml"), "# catalog\n", 0o644)
 	writeFile(t, filepath.Join(b.from, "justfile"), "up:\n", 0o644)
-	// the checkout's kube catalog (#576): its scope becomes --cluster-namespaces
-	writeFile(t, filepath.Join(b.from, filepath.FromSlash(kubeCatalogFile)), `{"namespaces": ["thales-dev", "thales-pre-prod"], "actions": []}`+"\n", 0o644)
+	// the checkout's kube catalog (#576): its scope becomes --cluster-namespaces,
+	// its one ConfigMap --cluster-configmap (#582)
+	writeFile(t, filepath.Join(b.from, filepath.FromSlash(kubeCatalogFile)), `{"namespaces": ["thales-dev", "thales-pre-prod"], "actions": [], "configmaps": ["thales"]}`+"\n", 0o644)
 	var env strings.Builder
 	for _, k := range sortedKeys(checkoutEnv) {
 		fmt.Fprintf(&env, "%s=%s\n", k, checkoutEnv[k])
@@ -376,6 +377,7 @@ func TestMigrateDryRunChangesNothing(t *testing.T) {
 		"BOX_IP         from .env",
 		"KUBE_NETWORK   from the node container thales-scc",
 		"KUBE_NAMESPACES from the checkout's kube catalog (" + kubeCatalogFile + ")",
+		"KUBE_CONFIGMAP from the checkout's kube catalog (" + kubeCatalogFile + ")",
 		"cluster overlay: carried as the cluster module, network thales-scc, node 192.168.49.2",
 		".env keys full does not use (left in the checkout): SOME_DEV_ONLY_KEY",
 		"copy       BOTHY_OPS_AUDIT",
@@ -438,7 +440,7 @@ func TestMigrateAdoptsVerifiesAndRecords(t *testing.T) {
 		t.Errorf("receipt: migrated_from %q status %q modules %v", r.MigratedFrom, r.Status, r.Modules)
 	}
 	if r.Inputs["KUBE_NETWORK"] != "thales-scc" || r.Inputs["KUBE_NODE"] != "192.168.49.2" || r.Inputs["BOX_IP"] != "192.0.2.10" ||
-		r.Inputs["KUBE_NAMESPACES"] != "thales-dev,thales-pre-prod" {
+		r.Inputs["KUBE_NAMESPACES"] != "thales-dev,thales-pre-prod" || r.Inputs["KUBE_CONFIGMAP"] != "thales" {
 		t.Errorf("inputs: %v", r.Inputs)
 	}
 	for _, s := range []string{"POSTGRES_PASSWORD", "GRAFANA_PASSWORD", "OAUTH2_COOKIE_SECRET"} {
@@ -465,6 +467,10 @@ func TestMigrateAdoptsVerifiesAndRecords(t *testing.T) {
 	notes := filepath.Join(b.home, "claude-notes")
 	if env, _ := os.ReadFile(filepath.Join(stack, ".env")); !strings.Contains(string(env), "NOTES_DIR="+notes+"\n") {
 		t.Errorf("the installed .env does not bind the notes folder:\n%s", env)
+	}
+	// #582: the editable ConfigMap reaches bothy-ops through the installed .env
+	if env, _ := os.ReadFile(filepath.Join(stack, ".env")); !strings.Contains(string(env), "KUBE_CONFIGMAP=thales\n") {
+		t.Errorf("the installed .env does not carry the checkout's ConfigMap:\n%s", env)
 	}
 	if ents, _ := os.ReadDir(filepath.Join(stack, "bothy-files", "notes")); len(ents) != 0 {
 		t.Errorf("the notes were copied: %v", ents)
@@ -797,6 +803,7 @@ func TestCheckInputDirectory(t *testing.T) {
 // hard-coded; a missing or invalid one leaves the optional input unset.
 func TestCheckoutNamespaces(t *testing.T) {
 	dir := t.TempDir()
+	checkoutNamespaces := func(d string) string { return readCheckoutCatalog(d).namespaces() }
 	if got := checkoutNamespaces(dir); got != "" {
 		t.Errorf("no catalog: %q", got)
 	}
@@ -817,6 +824,34 @@ func TestCheckoutNamespaces(t *testing.T) {
 	}
 	// the real checkout's catalog is a valid value (the dev box's scope)
 	if got := checkoutNamespaces(filepath.Join("..", "..", "..")); got != "thales-dev,thales-pre-prod" {
+		t.Errorf("this repository's kube catalog: %q", got)
+	}
+}
+
+// #582: the checkout's editable ConfigMap is its catalog's ONE name; none,
+// several or an invalid one leaves the optional input unset.
+func TestCheckoutConfigMap(t *testing.T) {
+	dir := t.TempDir()
+	if got := readCheckoutCatalog(dir).configmap(); got != "" {
+		t.Errorf("no catalog: %q", got)
+	}
+	f := filepath.Join(dir, filepath.FromSlash(kubeCatalogFile))
+	for body, want := range map[string]string{
+		`{"configmaps": ["app-config"]}`:       "app-config",
+		`{"configmaps": []}`:                   "",
+		`{"configmaps": ["one", "two"]}`:       "",
+		`{"configmaps": ["Bad_Name"]}`:         "",
+		`{"configmaps": ["kube-root-ca.crt"]}`: "",
+		`{"namespaces": ["app-dev"]}`:          "",
+		`not json`:                             "",
+	} {
+		writeFile(t, f, body, 0o644)
+		if got := readCheckoutCatalog(dir).configmap(); got != want {
+			t.Errorf("%s: got %q, want %q", body, got, want)
+		}
+	}
+	// the real checkout's catalog names the dev box's ConfigMap
+	if got := readCheckoutCatalog(filepath.Join("..", "..", "..")).configmap(); got != "thales" {
 		t.Errorf("this repository's kube catalog: %q", got)
 	}
 }

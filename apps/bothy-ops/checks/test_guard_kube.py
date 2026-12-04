@@ -376,6 +376,38 @@ finally:
     guard.NAMESPACES = _saved
 
 print()
+print("── the editable ConfigMap on an installed box: KUBE_CONFIGMAP (#582) ──")
+_cms = CAT.policy.configmaps
+ok(guard.configmaps_from_env(_cms, {}) == ("thales",),
+   "no KUBE_CONFIGMAP (every checkout): catalog.toml's `thales`, as before")
+ok(guard.configmaps_from_env(_cms, {"KUBE_CONFIGMAP": ""}) == (),
+   "KUBE_CONFIGMAP present and empty (no --cluster-configmap): NO ConfigMap, never the catalog's")
+ok(guard.configmaps_from_env(_cms, {"KUBE_CONFIGMAP": "app-config"}) == ("app-config",),
+   "--cluster-configmap app-config: that one, and the catalog's `thales` is gone")
+ok(guard.configmaps_from_env(_cms, {"KUBE_CONFIGMAP": " app-config "}) == ("app-config",), "spaces are trimmed")
+for bad in ("App", "a,b", "kube-root-ca.crt", "a/b", "-a", "a-", "a_b", "a" * 64, "$(x)"):
+    ok(guard.configmaps_from_env(_cms, {"KUBE_CONFIGMAP": bad}) == (),
+       f"KUBE_CONFIGMAP={bad[:40]!r} is not one name: NO ConfigMap")
+_cm_action = CAT["configmap"]
+_installed = guard.with_configmaps(guard.load_catalog(RAW), ("app-config",))
+ok(_installed.policy.configmaps == ("app-config",) and CAT.policy.configmaps == ("thales",),
+   "with_configmaps replaces one catalog's list and leaves another's alone")
+ok(guard.check_target(_cm_action, {"namespace": "thales-dev", "configmap": "app-config"}, _installed.policy)
+   == ("thales-dev", "app-config"), "an installed ConfigMap is in scope")
+refuses(guard.check_target, _cm_action, {"namespace": "thales-dev", "configmap": "thales"}, _installed.policy,
+        label="an installed box refuses the dev box's `thales`", status=403)
+ok(guard.catalog_json(_installed)["configmaps"] == ["app-config"], "GET /kube/catalog serves the installed name")
+_none = guard.with_configmaps(guard.load_catalog(RAW), ())
+try:
+    guard.check_target(_cm_action, {"namespace": "thales-dev", "configmap": "thales"}, _none.policy)
+    ok(False, "no ConfigMap refuses every configmap action")
+except guard.Refused as e:
+    ok(e.status == 403 and "--cluster-configmap" in str(e),
+       f"no ConfigMap refuses every configmap action, and says how to give one: {e}")
+ok(guard.catalog_json(_none)["configmaps"] == [] and "patch-key" in _none,
+   "no ConfigMap: the catalog serves an empty list and keeps the actions declared")
+
+print()
 print("── names: one path segment, and never more ──────────────────────")
 for n in ("frontend", "algorithm", "a", "a-b-c", "x" * 63, "frontend-5d8f7c9b4-abcde", "0abc"):
     ok(guard.valid_name(n) == n, f"{n[:30]!r} allowed")

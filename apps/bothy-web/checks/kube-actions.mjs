@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { withDeclared } from './projects-mod.mjs';
 import {
-  KUBE_NAMESPACES, kubeTargetOf, confirmSatisfied, confirmNameOf, confirmLevelOf, allowedFor, kubeRefusalOf,
+  kubeTargetOf, confirmSatisfied, confirmNameOf, confirmLevelOf, allowedFor, kubeRefusalOf,
   followUrl, specOf, findSpec, boundsOf, targetField, queryOf,
 } from './kube-actions-mod.mjs';
 
@@ -72,7 +72,7 @@ check('a string 0 escalates too',
 check('only logs streams', CATALOG.actions.filter((a) => a.stream).map((a) => a.id), ['logs']);
 check('nothing that reads a secret, execs or tunnels',
   ids.filter((i) => /secret|exec|attach|port-?forward|shell|impersonate/.test(i)), []);
-check('two namespaces, and the row scope agrees', [CATALOG.namespaces, KUBE_NAMESPACES], [['thales-dev', 'thales-pre-prod'], ['thales-dev', 'thales-pre-prod']]);
+check('two namespaces on the dev box', CATALOG.namespaces, ['thales-dev', 'thales-pre-prod']);
 check('scale bounds come from the catalog', boundsOf(specOf(CATALOG, 'scale'), 'replicas'), { min: 0, max: 3 });
 check('unknown id is null, not a throw', findSpec(CATALOG, 'exec'), null);
 check('logs takes previous and container', ['previous', 'container'].every((p) => p in specOf(CATALOG, 'logs').params), true);
@@ -90,13 +90,22 @@ check('delete-completed-pods confirms with the namespace',
   confirmNameOf(specOf(CATALOG, 'delete-completed-pods'), { namespace: 'thales-dev' }), 'thales-dev');
 
 // ── scope ─────────────────────────────────────────────────────────────────────
-check('in scope', kubeTargetOf({ kube: { namespace: 'thales-dev', deployment: 'frontend' } }),
+// The row scope is the CATALOG's namespaces (#582), passed in - never a list
+// kube-actions.ts holds.
+const SCOPE = CATALOG.namespaces;
+check('in scope', kubeTargetOf({ kube: { namespace: 'thales-dev', deployment: 'frontend' } }, SCOPE),
   { namespace: 'thales-dev', deployment: 'frontend' });
 for (const ns of ['kube-system', 'thales', 'monitoring', 'default', 'THALES-DEV', '']) {
-  check(`out of scope: ${JSON.stringify(ns)}`, kubeTargetOf({ kube: { namespace: ns, deployment: 'x' } }), null);
+  check(`out of scope: ${JSON.stringify(ns)}`, kubeTargetOf({ kube: { namespace: ns, deployment: 'x' } }, SCOPE), null);
 }
-check('no kube field', kubeTargetOf({}), null);
-check('no deployment', kubeTargetOf({ kube: { namespace: 'thales-dev', deployment: null } }), null);
+check('no kube field', kubeTargetOf({}, SCOPE), null);
+check('no deployment', kubeTargetOf({ kube: { namespace: 'thales-dev', deployment: null } }, SCOPE), null);
+check('catalog not read yet: no button', kubeTargetOf({ kube: { namespace: 'thales-dev', deployment: 'frontend' } }, null), null);
+check('an installed box\'s scope draws its own rows',
+  [kubeTargetOf({ kube: { namespace: 'app-dev', deployment: 'api' } }, ['app-dev']),
+    kubeTargetOf({ kube: { namespace: 'thales-dev', deployment: 'frontend' } }, ['app-dev'])],
+  [{ namespace: 'app-dev', deployment: 'api' }, null]);
+check('an empty scope draws none', kubeTargetOf({ kube: { namespace: 'thales-dev', deployment: 'frontend' } }, []), null);
 
 // ── confirm levels ───────────────────────────────────────────────────────────
 check('click needs nothing typed', confirmSatisfied('click', '', 'frontend'), true);

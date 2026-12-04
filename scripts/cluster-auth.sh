@@ -19,7 +19,10 @@
 #      (KUBE_NAMESPACES; the generated k8s/rbac/bothy-kube.namespace.yaml,
 #      rendered here for each, #576). Without the input, or with a namespace the
 #      cluster lacks, it is skipped and the kube verbs answer 503, as on a
-#      checkout without `just kube-token`.
+#      checkout without `just kube-token`. The one ConfigMap its Role may read
+#      and patch is --cluster-configmap (KUBE_CONFIGMAP, #582); without it the
+#      Role has no configmaps rule at all (the template's tagged lines are
+#      dropped - never an empty resourceNames, which RBAC reads as every name).
 #   3. pod logs (#576): with the `logs` module in the set, the stack's Alloy
 #      reads every pod's log through the API server. Its half of the config
 #      (stack/installed/alloy/kubernetes.alloy) is copied in HERE, after its
@@ -34,7 +37,7 @@
 #
 # Environment (host.env plus the unit): BOTHY_STACK_DIR, BOTHY_ENV_FILE,
 # BOTHY_COLLECTOR_SECRETS, KUBE_CONTEXT (the profile), MINIKUBE_PROFILE.
-# KUBE_NODE, KUBE_NETWORK and KUBE_NAMESPACES are the module's inputs, read
+# KUBE_NODE, KUBE_NETWORK, KUBE_NAMESPACES and KUBE_CONFIGMAP are the module's inputs, read
 # (never sourced) from the stack's .env.
 set -euo pipefail
 
@@ -52,6 +55,18 @@ envval() { # KEY -> its value in the stack's .env (one layer of quotes stripped)
 KUBE_NODE="$(envval KUBE_NODE)"
 KUBE_NETWORK="$(envval KUBE_NETWORK)"
 KUBE_NAMESPACES="$(envval KUBE_NAMESPACES)"
+KUBE_CONFIGMAP="$(envval KUBE_CONFIGMAP)"
+# The installer checked it (kind k8s-name); a hand-edited .env is read the way
+# bothy-ops reads it (guard.configmaps_from_env): not one name is no ConfigMap.
+if [ -n "$KUBE_CONFIGMAP" ] && ! [[ "$KUBE_CONFIGMAP" =~ ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$ ]]; then
+  echo "cluster-auth: KUBE_CONFIGMAP in $BOTHY_ENV_FILE is not a Kubernetes name - no ConfigMap is granted" >&2
+  KUBE_CONFIGMAP=""
+fi
+if [ -n "$KUBE_CONFIGMAP" ]; then
+  cm_sed="s/__CONFIGMAP__/$KUBE_CONFIGMAP/g; s/  # __CONFIGMAP_RULE__\$//"
+else
+  cm_sed="/# __CONFIGMAP_RULE__\$/d; s/__CONFIGMAP__/(none)/g"
+fi
 if [ -z "$KUBE_NODE" ] || [ -z "$KUBE_NETWORK" ]; then
   echo "cluster-auth: $BOTHY_ENV_FILE has no KUBE_NODE/KUBE_NETWORK - the stack has no cluster module." >&2
   echo "  bothy module add cluster --cluster-network NET --cluster-address ADDR" >&2
@@ -107,9 +122,9 @@ else
     trap 'rm -rf "$work"' EXIT
     for ns in $nslist; do
       # the installer checked each one (a Kubernetes name, no '/', '&' or '\')
-      sed "s/__NAMESPACE__/$ns/g" "$code/k8s/rbac/bothy-kube.namespace.yaml" >> "$work/rbac.yaml"
+      sed -e "s/__NAMESPACE__/$ns/g" -e "$cm_sed" "$code/k8s/rbac/bothy-kube.namespace.yaml" >> "$work/rbac.yaml"
       printf -- '---\n' >> "$work/rbac.yaml"
-      sed "s/__NAMESPACE__/$ns/g" "$code/scripts/lib/bothy-kube-probes.namespace.sh" >> "$work/probes.sh"
+      sed -e "s/__NAMESPACE__/$ns/g" -e "$cm_sed" "$code/scripts/lib/bothy-kube-probes.namespace.sh" >> "$work/probes.sh"
     done
     BOTHY_KUBE_RBAC="$work/rbac.yaml" BOTHY_KUBE_PROBES="$work/probes.sh" bash "$code/scripts/gen-kube-token.sh"
   fi

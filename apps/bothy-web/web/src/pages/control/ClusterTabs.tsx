@@ -575,6 +575,21 @@ export function ConfigTab({ ns, catalog, roles }: { ns: string; catalog: KubeCat
   };
   const spec = confirm ? findSpec(catalog, confirm.restart ? 'patch-key-and-restart' : 'patch-key') : null;
 
+  // An installed box names its ConfigMap with the cluster module's
+  // --cluster-configmap (#582); without it the catalog lists none and the
+  // service refuses every ConfigMap action, so the tab says so instead of
+  // drawing an empty table under a nameless heading.
+  if (catalog.configmaps.length === 0) {
+    return (
+      <div className="cl-stack">
+        <p className="sa-note">
+          No ConfigMap is editable on this box. Name one with the cluster module&apos;s{' '}
+          <span className="mono">--cluster-configmap</span> input.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="cl-stack">
       {catalog.configmaps.length > 1 && (

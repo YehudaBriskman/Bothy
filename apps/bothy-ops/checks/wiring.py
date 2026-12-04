@@ -484,11 +484,16 @@ ts = open(ts_path, encoding="utf-8").read()
 ok(re.search(r"\{\s*id:\s*'rollout-restart'", ts) is None and "KUBE_CATALOG: readonly" not in ts,
    "kube-actions.ts carries no hand-copied catalog entries")
 ok("/-/api/kube" in ts, "kube-actions.ts talks to /-/api/kube")
-# The one literal the UI keeps: the Services-table row button is drawn without
-# fetching the catalog, so it needs the scope synchronously.
-m = re.search(r"KUBE_NAMESPACES: readonly string\[\] = \[([^\]]*)\]", ts)
-ok(m is not None and tuple(re.findall(r"'([^']+)'", m.group(1))) == guard.NAMESPACES,
-   "KUBE_NAMESPACES == guard.NAMESPACES")
+# #582: the namespaces too. The Services row button, the Control landing's
+# cluster card and its attention list read the catalog's `namespaces`, so an
+# installed box draws its own --cluster-namespaces. No copy of the dev box's
+# scope may come back anywhere in the UI's source (the .dev mocks aside).
+_web = os.path.join(REPO, "apps/bothy-web/web/src")
+_lit = [os.path.relpath(os.path.join(d, f), REPO) for d, _, fs in os.walk(_web) for f in fs
+        if f.endswith((".ts", ".tsx")) and ".dev." not in f
+        and re.search(r"KUBE_NAMESPACES|\[\s*'thales-dev'\s*,\s*'thales-pre-prod'\s*\]",
+                      open(os.path.join(d, f), encoding="utf-8").read())]
+ok(not _lit, f"no UI source holds the namespace scope as a literal: {_lit}")
 
 print()
 if fails:

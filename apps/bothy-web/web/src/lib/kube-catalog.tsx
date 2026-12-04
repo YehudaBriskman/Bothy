@@ -35,6 +35,23 @@ export function useKubeCatalog(): CatalogState {
   return state;
 }
 
+/**
+ * The namespaces bothy-ops acts in - the catalog's own `namespaces` (#582) - or
+ * null until the catalog has been read. For the places that only need the scope
+ * (the Services row button, the Control landing's cluster card and attention
+ * list): the catalog is fetched once per tab (loadCatalog shares one request),
+ * and a failed read is no scope rather than a retry loop per table row.
+ */
+export function useKubeNamespaces(): readonly string[] | null {
+  const [ns, setNs] = useState<readonly string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadCatalog().then((c) => { if (live) setNs(c.namespaces); }, () => { if (live) setNs(null); });
+    return () => { live = false; };
+  }, []);
+  return ns;
+}
+
 /** Roles for DRAWING. The dev override matches lib/session.ts's key. */
 export function useKubeRoles(): { roles: string[]; loading: boolean; me: Me | null } {
   const { me, loading } = useOperator();

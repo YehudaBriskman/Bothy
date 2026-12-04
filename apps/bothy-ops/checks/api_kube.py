@@ -589,6 +589,17 @@ try:
         ok(e.status == 404, f"run-template in an installed namespace: 404 not shipped ({e})")
 finally:
     guard.NAMESPACES = _saved_ns
+# #582: the editable ConfigMap is the installed box's --cluster-configmap
+# (KUBE_CONFIGMAP); unset on a checkout, the catalog's `thales` exactly.
+ok(d.get("configmaps") == ["thales"] and "KUBE_CONFIGMAP" not in os.environ,
+   "a checkout (no KUBE_CONFIGMAP) serves the catalog's thales")
+for _env, _want in (("app-config", ["app-config"]), ("", [])):
+    os.environ["KUBE_CONFIGMAP"] = _env
+    try:
+        ok(guard.catalog_json(kube.load())["configmaps"] == _want,
+           f"KUBE_CONFIGMAP={_env!r}: kube.load() serves {_want}")
+    finally:
+        del os.environ["KUBE_CONFIGMAP"]
 # 22 since 2026-10-07; the number is held here rather than the names, because the
 # names are a product decision that will move and the COUNT is what a reader of
 # SECURITY.md is given. scripts/checks/doc-facts.sh holds the document to it.

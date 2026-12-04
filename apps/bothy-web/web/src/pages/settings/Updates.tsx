@@ -2269,7 +2269,7 @@ function Apply({ d }: { d: UpdatesStatus | null }) {
             </p>
             <p>
               Open tabs are told to reload when the page they loaded is no longer the one being served. The same
-              path runs from a shell: <span className="mono">bothy upgrade</span>.
+              path runs from a shell: <span className="mono">just upgrade</span>.
             </p>
           </InfoHint>
         </div></div>

@@ -40,7 +40,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from bothy_common import names
 from bothy_common.http import Refused
@@ -233,6 +233,37 @@ def namespaces_from_env(env: "Mapping[str, str] | None" = None) -> tuple[str, ..
 
 
 NAMESPACES: tuple[str, ...] = namespaces_from_env()
+
+# ── the editable ConfigMap on an INSTALLED box (#582) ───────────────────────
+#
+# catalog.toml's `configmaps` is the dev box's (`thales`). An installed box's
+# cluster is the person's, so the name is the `cluster` module's input
+# --cluster-configmap, handed to bothy-ops as KUBE_CONFIGMAP - the same switch as
+# KUBE_NAMESPACES above: ABSENT (every checkout) is the catalog's list, exactly
+# as before; present and empty is NO ConfigMap (the input was not given); a value
+# that is not one Kubernetes name is NO ConfigMap too (a hand edit nobody
+# validated). Applied to the catalog's policy by kube.load(), so `GET
+# /kube/catalog`, check_target and the Config tab all read the one tuple. The
+# Role's resourceNames follow the same value on the host (scripts/cluster-auth.sh).
+CONFIGMAP_ENV = "KUBE_CONFIGMAP"
+
+
+def configmaps_from_env(catalog_default: tuple[str, ...],
+                        env: "Mapping[str, str] | None" = None) -> tuple[str, ...]:
+    env = os.environ if env is None else env
+    raw = env.get(CONFIGMAP_ENV)
+    if raw is None:
+        return catalog_default
+    name = raw.strip()
+    if not names.K8S_NAME.fullmatch(name):
+        return ()
+    return (name,)
+
+
+def with_configmaps(catalog: "Catalog", cms: tuple[str, ...]) -> "Catalog":
+    """The catalog with its ConfigMap allowlist replaced (the policy is frozen)."""
+    catalog.policy = replace(catalog.policy, configmaps=cms)
+    return catalog
 
 ROLES = ("viewer", "operator")
 CONFIRMS = ("none", "click", "type-name")
@@ -877,6 +908,9 @@ def check_target(action: Action, req: dict, policy: Policy) -> tuple[str, str]:
     if action.target == "template" and name not in policy.job_templates:
         raise Refused(f"template {name!r} does not exist - bothy-ops runs "
                       + ", ".join(policy.job_templates) + " only", status=404)
+    if action.target == "configmap" and not policy.configmaps:
+        raise Refused(f"configmap {name!r} is out of scope - no ConfigMap is editable on this box "
+                      "(the cluster module has no --cluster-configmap)", status=403)
     if action.target == "configmap" and name not in policy.configmaps:
         raise Refused(f"configmap {name!r} is out of scope - bothy-ops reads "
                       + ", ".join(policy.configmaps) + " only", status=403)
