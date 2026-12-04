@@ -28,6 +28,11 @@ device as `$BACKUP_ROOT`, and green once the newest copy there is under 48 hours
 The mirror holds plain credentials (`.env`, the Postgres dump): treat the device
 like the box.
 
+On an **installed** box the backup reads the host layer's `host.env`, not `.env`:
+set the mirror with `bothy host install --backup-mirror DIR` (remembered; `none`
+clears it). `bothy migrate --host` carries a checkout's `BOTHY_BACKUP_MIRROR` there
+by itself, and `bothy host status` warns while an installed box has no mirror.
+
 One night is about 430 MB, nearly all of it VictoriaMetrics; with the keep counts
 above the whole of `~/backups` settles around 1.3-1.5 GB. The run itself takes
 ~30 seconds.
