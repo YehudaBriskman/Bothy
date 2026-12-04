@@ -765,6 +765,15 @@ func (m *migration) readState() {
 			} else if st.IsDir() {
 				r.files, r.bytes = treeSize(r.Src, r.Skip)
 			}
+			// A file the copy cannot read fails it AFTER the checkout has
+			// stopped (#541: the checkout's kubelet token is 600 and owned by
+			// uid 65534, written so by gen-kube-prom-token.sh). Refuse now,
+			// while nothing has changed.
+			if !r.Bind && r.Dst != "" {
+				if p, err := firstUnreadable(r.Src, r.Skip); p != "" {
+					m.refuse("cannot read %s (%v): the copy of %s would fail after the checkout has stopped. Make it yours first, for example `sudo chown \"$USER\" %s` (bothy does not run sudo)", p, err, r.Name, p)
+				}
+			}
 		}
 	}
 	// the master key: a different one already held would make the copied database unreadable
@@ -815,6 +824,39 @@ func treeSize(root string, skip map[string]bool) (files int, bytes int64) {
 		return nil
 	})
 	return
+}
+
+// firstUnreadable names the first file or directory under root (or root
+// itself, a file) that this user cannot open, walking what the copy walks.
+func firstUnreadable(root string, skip map[string]bool) (string, error) {
+	var bad string
+	var why error
+	_ = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			bad, why = p, err
+			return filepath.SkipAll
+		}
+		if skip[e.Name()] && p != root {
+			if e.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if e.Type().IsRegular() {
+			f, err := os.Open(p)
+			if err != nil {
+				bad, why = p, err
+				return filepath.SkipAll
+			}
+			f.Close()
+		}
+		return nil
+	})
+	var pe *fs.PathError
+	if errors.As(why, &pe) {
+		why = pe.Err // the path is already named
+	}
+	return bad, why
 }
 
 // readUnits finds the units that run from the checkout: a unit file (or the

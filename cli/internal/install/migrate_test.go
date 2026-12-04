@@ -640,8 +640,17 @@ func TestMigrateRefuses(t *testing.T) {
 				c.State = "exited"
 			}
 		}, "no container of the checkout is running"},
+		// #541: on the live box the kubelet token is 600 and owned by uid 65534
+		"unreadable state": {func(b *migBox, _ *MigrateOptions) {
+			if err := os.Chmod(filepath.Join(b.from, "monitoring", "kube-auth", "token"), 0); err != nil {
+				t.Fatal(err)
+			}
+		}, "kube-auth/token (permission denied): the copy of BOTHY_MONITORING_SECRETS would fail after the checkout has stopped. Make it yours first, for example `sudo chown \"$USER\""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "unreadable state" && os.Geteuid() == 0 {
+				t.Skip("root reads a mode-0 file")
+			}
 			b := newMigBox(t)
 			mo := b.mo
 			tc.set(b, &mo)
