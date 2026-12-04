@@ -634,6 +634,100 @@ The VM was destroyed afterwards. The scripts are in `~/lab/build-541/scripts` (o
 
 **The end-to-end verdict:** with the shipped v0.4.0, the migrate of a box shaped like the live one **does not pass unaided**. It fails (and restores) at the nobody-owned kubelet token, and it needs `bothy host install --with updater,cluster` afterwards for pod logs and the updater. With the two manual steps it passes every check, the way back passes twice, and a forced failure restores. #592 turns the first manual step into a dry-run refusal. #587 is the second.
 
+## Final cutover rehearsal with v0.4.1, #541 (2026-12-04)
+
+Goal: run [`docs/kb/runbook-cutover.md`](../../kb/runbook-cutover.md) **as written** (origin/main at 376c05c, then 6e8956a once
+#601 pinned v0.4.1) with the **published release v0.4.1**, and note every place the text had to be departed from.
+- The binary came from `sh scripts/install.sh` after `git pull` (pin #601). Its three checks passed.
+- The images came from ghcr.io and the upstream registries, by digest. The host asset came from the release.
+- No local manifest, no `--skip-attestation`.
+
+**Guest:** lab-full (4 vCPU, 8 GiB), Ubuntu 24.04. Each tool has the live box's version, at its path:
+- Docker 29.6.1 and Compose v5.3.1 (docker-ce);
+- `just` 1.56;
+- minikube v1.38.1, kubectl v1.36.2 and helm v4.2.3, under `~/.local/share/mise/installs/<tool>/latest`, so 1.8 is exercised;
+- gh 2.96 at `/usr/bin/gh`.
+
+**Shaped like the live box** (read-only inspection: containers, volume names, `.env` and `oci-auth.env` key names, unit names
+and states, notes layout, the cluster's namespaces and ConfigMap keys; no value was read or copied):
+- **Checkout:** `~/stacks` on main, clean. Brought up with `just bootstrap`, the five cluster token recipes, `just up` (312 s,
+  builds included), `just up-headlamp`, and `just admin-client` (the fixed script).
+- **Containers:** the same 22 running as on the box, plus `bothy-sonarqube` and a random-named one.
+- **Token:** the kubelet token is `nobody 600`, as on the box.
+- **`.env`:** exactly the live key set (27 keys, including `BOTHY_BACKUP_MIRROR` and `OCI_NODE`), with values generated in the guest.
+- **`monitoring/oci-auth.env`:** the live key set and value shapes: a server URL, a JWT-shaped token, and a quoted PEM with literal
+  `\n`. The CA was self-signed in the guest.
+- **Cluster:** `thales-scc` (k8s v1.35.1) with only `thales-pre-prod`, ConfigMap `thales`, and a deployment `backend` that logs every 5 s.
+- **Units:** the live box's system units with the live enabled states (`stacks-backup`, `bothy-inventory`, `bothy-updater{,.path,-auto}`,
+  `bothy-updates-discover`, `minikube.service`), the user `bothy-collector.timer`, and `just install-updater`.
+- **Notes:** `~/claude-notes`, a git repo with the live layout.
+- **Data:**
+  - a postgres row and a Grafana folder;
+  - Keycloak users: the owner (viewer, editor, operator, admin), an editor and a viewer;
+  - a note written through Files by the editor;
+  - `LOG_LEVEL` changed by the owner;
+  - `just backup` with the mirror.
+
+**Lab-only adaptations** (none changes what the runbook runs):
+- **gh.** The guest has no GitHub login and must not get the box's token. `/usr/bin/gh` was a shim: `gh attestation verify FILE
+  -R REPO` ran the **real** gh 2.96 with the bundle from GitHub's public attestations API (the same verification), and
+  `gh auth token` answered as logged in. Both `install.sh` and `bothy migrate`/`install` verified the attestation through it.
+- **`rg` and `fd`** were installed, as the box has them.
+
+Downtime was measured inside the guest with the #541 probe: the portal (status and bytes), Grafana (`/api/health`) and Keycloak
+(realm discovery), polled once a second.
+
+| # | Runbook step | Result | Time | Downtime (longest; window) | Evidence |
+|---|---|---|---|---|---|
+| 1 | 1.1-1.10 preflight | **PASS, one fix** | | none | Checkout clean on `main`; no updater job; `just backup` and the mirror; minikube Running with only `thales-pre-prod`; 1.8's tools under the mise install dirs; portal 5193 bytes; Settings > Users 200 (the fixed admin client). **1.9 as typed from the raw file found nothing:** in `rg`, the table's `\|` is a literal pipe. On the live box (read only) that pattern matches 0 files and `$HOME/stacks|~/stacks` matches 26. The runbook now uses `-e`. |
+| 2 | install the binary | **PASS** | | none | `git pull` brought #601; `--dry-run` said `version v0.4.1`; `checksums.txt matches the pin`, the archive matches it, `build provenance verified (gh attestation verify)`; `bothy 0.4.1 (commit 376c05c27d86)`. |
+| 3 | dry run | **PASS, text corrected** | 0 s | none | A snapshot (1191 lines) is identical before and after. Refused for the token and the two updater units, and printed the `chown` and `disable --now` lines. Every section matched, except that the runbook expected 8 secrets (10 with `OCI_K8S_*`) and an older "keys left" list. "not migrated" also said `.env BOTHY_BACKUP_MIRROR: ... stops` while the host-layer section said the mirror is carried: fixed in #602. |
+| 4 | 4.1 | **PASS** | | none | After the `chown` and `disable --now`: `dry run: nothing was changed`, no refusal. |
+| 5 | 4.2 migrate | **PASS** | 136 s | portal 24 s, Grafana 41 s, Keycloak 67 s | The attestation was verified; 4 images pulled before the stop; the fresh backup was used; `up` took 1 m 25 s. The host layer installed core, cluster and updater, and the mirror went into `host.env`. 5 volumes mounted by `bothy-*`, `secrets 10 imported, each equal`, issuer `http://10.0.2.15:8090/realms/devbox`. |
+| 6 | 4.3 minikube unit | **PASS** | 51 s | none | `bothy-minikube` active, node Ready; the PATH line holds the mise install dirs. cluster-auth's first run said `cannot ask Docker` (a lab artifact: the guest's user manager predated the user joining `docker`; on the box it holds the group) and `.reload-pending`. The retry printed `Alloy reloaded (pod logs)` and `done` (#591 works). The runbook now says how to retry without waiting an hour. |
+| 7 | 5.1-5.14 and the extra checks | **PASS** | | | See "checks" below. |
+| 8 | 6 `migrate --back`, then the sudo lines | **PASS** | 88 s | portal 23 s, Grafana 22 s, Keycloak 59 s | 14 host user units removed and the collector unit put back; 19 containers running (6 recreated with `just up-apps`); realm clients as before; portal the same 5193 bytes. `just doctor`: no faults. 1.10 again: 5193 bytes, Settings > Users 200. The snapshot diff against step 3 shows only the expected changes: audit logs, `projects.json`, the chowned token, the kept install root, the disabled `bothy-minikube.service` file, and one anonymous volume. |
+| 9 | the checkout as before | **PASS** | | | Sign-in for 3 users, the row and folder, the note (editor 200, viewer 403), `LOG_LEVEL` edited, pod logs in Loki, Headlamp, Settings > Users, Credentials, Backups and Audit 200 (viewer 403), `psql -h 127.0.0.1`. |
+| 10 | migrate again (final): 4.1, 4.2, 4.3 | **PASS** | 119 s | portal 21 s (flapping over 71 s), Grafana 33 s, Keycloak 64 s | As in step 5. The host groups were remembered. Every check passed again. `bothy host status` exit 0. |
+
+**Checks on the installed box** (after step 5, and again after step 10):
+- 5.1: `kind: installed`, `current: 0.4.1`.
+- 5.2: groups core, cluster and updater; 15 units `file ok`; the mirror line; exit 0.
+- 5.3: none unhealthy.
+- 5.4: `80 200 5193`, `3000 302`, `8090 302`, `8110 302`; 8428, 3100, 9100 and 8082 do not answer; `127.0.0.1:5432` only.
+- **Sign-in:** owner, editor and viewer, 200.
+- 5.6: the row in `bothy-postgres-1` and through `psql -h 127.0.0.1`; the Grafana folder; Grafana sees VictoriaMetrics (10 targets up).
+- 5.6a: Users, Credentials, Backups and Audit 200 for the owner, 403 for the viewer.
+- 5.6b: the three `oci-*` data sources are provisioned. Save & test cannot succeed: there is no OCI cluster in the lab.
+- 5.7: the editor's note write is 200 and lands in `~/claude-notes` (`git status` shows it); Files roots `notes:rw` only.
+- 5.8: the owner's `patch-key LOG_LEVEL` is 200, and kubectl follows; viewer and editor 403.
+- 5.9: `{namespace="thales-pre-prod", job="kubernetes-pods"}`: 12 lines in the last minute, `cluster="thales-scc"`, `k8s_container`.
+- 5.10: `kube-state-metrics`, `kubelet` and `kubelet-cadvisor` at 1.
+- 5.11: the viewer signs in to Headlamp; `/config` lists `thales-scc`.
+- 5.12: `layout: installed`.
+- 5.13: `stack/bothy-files/notes is read from ~/claude-notes`, `mirror: 4 file(s)`, `done`; 83 (then 99) notes entries in the state archive; the new files are in the mirror.
+- 5.14: only disabled or `static` checkout units. The runbook expected "disabled" only; it now names `static` too.
+
+**Memory** (installed full + cluster, idle): guest `used` 2737 MiB of 7941; minikube node 1010 MiB, keycloak 546, grafana 265,
+victoriametrics 87, alloy 76, loki 54, postgres 52, headlamp 48.
+
+**Departures from the runbook as written**, each corrected in the runbook:
+1. **1.9:** the `\|` alternation is literal in `rg`, so the check was silently empty. 5.13's `rg 'notes\|mirror\|done'` has the same trap.
+   Both now use `-e`, and section 1 says how to read a `\|` in a table.
+2. **Section 3's expected values:** 10 secrets, not 8. The "keys left in the checkout" list now also has `GRAFANA_ADMIN_EMAIL`,
+   `GRAFANA_USER`, `POSTGRES_DB` and `POSTGRES_USER` (defaults on the box, as `full` uses them), and `OCI_NODE` is an input now.
+   The `then:` line now names `plus oci-sources,cluster`.
+3. **5.14:** the `.service` units are `static`, not `disabled`.
+4. **Stale text:** v0.4.1 was "planned" and "not rehearsed"; the "loses" section was conditional on #596, which v0.4.1 carries;
+   "144 s" is now 119-136 s; the downtime table gains the v0.4.1 rows.
+
+There were no manual steps beyond the printed `sudo` lines. Nothing failed on the box itself.
+
+**The end-to-end verdict:** v0.4.1 migrates a box shaped like the live one unaided. Every check passes. `--back` restores the
+checkout exactly, Settings > Users included. The final migrate passes. The runbook needed the text corrections above, and the
+dry run had one wrong line (#602), not a behaviour change. The VM was destroyed afterwards. The guest scripts are in
+`~/lab/build-final/scripts`, outside the repo.
+
 ## Follow-up spikes these results raise (2026-11-16; S5d, S6b and S16 have since been run, see above)
 
 | ID | Question | Why |
