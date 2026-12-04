@@ -74,7 +74,9 @@ What the installer actually does, and the list is short on purpose:
    beside `BOTHY_PIN_VERSION` and `BOTHY_PIN_SHA`);
 2. downloads the archive for this OS and architecture and refuses it unless it
    matches its line in that file - then, when `gh` is installed, checks its
-   build provenance with `gh attestation verify`;
+   build provenance with `gh attestation verify`. That needs `gh` to be logged
+   in (`gh auth login` or `GH_TOKEN`); an installed but logged-out `gh` is
+   refused with a message that says so;
 3. puts the one file the archive holds at `~/.local/bin/bothy`;
 4. prints `bothy install` - **and does not run it.**
 
