@@ -306,6 +306,13 @@ jobs:
         if: always()
         run: bash scripts/checks/backup-installed.sh
 
+      # #591: cluster-auth.sh on a fixture (stub kubectl and docker). A Docker
+      # it cannot ask is a failure that leaves the pod-log reload pending, and
+      # the next run retries it although nothing changed.
+      - name: cluster-auth.sh keeps a reload it could not send
+        if: always()
+        run: bash scripts/checks/cluster-auth.sh
+
       # Docker joins a container to its networks only when it is created, so a
       # network new to edge/compose.yml never reached the running Traefik and
       # Settings > Locks answered 502 for a day (#547). `just doctor` now names a

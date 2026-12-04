@@ -182,7 +182,7 @@ func run(args []string, io IO) error {
 func splitArgs(args []string) (words []string, flags map[string]string, err error) {
 	flags = map[string]string{}
 	boolFlags := map[string]bool{"json": true, "help": true, "h": true, "use": true, "write": true,
-		"dry-run": true, "purge": true, "allow-downgrade": true, "check": true, "require-attestation": true, "this-release": true, "yes": true, "local": true, "expose-unauthenticated": true, "host": true,
+		"dry-run": true, "purge": true, "allow-downgrade": true, "check": true, "require-attestation": true, "skip-attestation": true, "this-release": true, "yes": true, "local": true, "expose-unauthenticated": true, "host": true,
 		"back": true, "rollback": true, "allow-dirty": true, "without-cluster": true}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -199,7 +199,9 @@ func splitArgs(args []string) (words []string, flags map[string]string, err erro
 			return nil, nil, usagef("bad flag %q", a)
 		}
 		if k, v, has := strings.Cut(name, "="); has {
-			flags[k] = v
+			if err := setFlag(flags, k, v); err != nil {
+				return nil, nil, err
+			}
 			continue
 		}
 		if boolFlags[name] {
@@ -213,9 +215,28 @@ func splitArgs(args []string) (words []string, flags map[string]string, err erro
 			continue
 		}
 		i++
-		flags[name] = args[i]
+		if err := setFlag(flags, name, args[i]); err != nil {
+			return nil, nil, err
+		}
 	}
 	return words, flags, nil
+}
+
+// setFlag records a value flag. A repeated one used to keep only its last
+// value, silently (#591: `--with updater --with cluster` installed cluster
+// only). --with is a list, so its repeats are merged; any other repeated
+// value flag is refused, since which one was meant is a guess.
+func setFlag(flags map[string]string, k, v string) error {
+	old, seen := flags[k]
+	switch {
+	case !seen || old == noValue:
+		flags[k] = v
+	case k == "with":
+		flags[k] = old + "," + v
+	case old != v:
+		return usagef("--%s is given twice (%q and %q): give it once", k, old, v)
+	}
+	return nil
 }
 
 func mustOp(id string) catalog.Op {

@@ -127,19 +127,3 @@ func TestMigrateReconcilesTheAdoptedRealm(t *testing.T) {
 		t.Errorf("redirects after again: %v", kc.clients["oauth2-proxy"].RedirectURIs)
 	}
 }
-
-func TestMigrateRealmAdminRefusedRestores(t *testing.T) {
-	b := newMigBox(t)
-	b.freshBackup()
-	b.kc.admin = "changed-in-keycloak"
-	out, err := b.migrate()
-	if err == nil || !strings.Contains(out, "FAILED at realm: Keycloak refused the admin \"admin\"") {
-		t.Fatalf("want a realm failure: %v\n%s", err, out)
-	}
-	if b.runningNames() != checkoutRunning {
-		t.Errorf("not restored: %s", b.runningNames())
-	}
-	if strings.Contains(out, checkoutEnv["DEV_LOGIN_PASSWORD"]) {
-		t.Errorf("printed the password")
-	}
-}

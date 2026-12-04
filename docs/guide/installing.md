@@ -80,6 +80,12 @@ What the installer actually does, and the list is short on purpose:
 3. puts the one file the archive holds at `~/.local/bin/bothy`;
 4. prints `bothy install` - **and does not run it.**
 
+`bothy install` (and `bothy migrate`) apply the same rule to the release they
+install: a release download whose attestation cannot be checked (no `gh`, a
+logged-out or too-old `gh`) is refused before anything changes, unless you pass
+`--skip-attestation`. A local `--checksums` file has nothing to attest and is not
+refused for it.
+
 It never uses sudo, refuses to run under sudo, refuses a `--bin-dir` outside
 `$HOME`, and writes one path. `sh install.sh --dry-run` names it and touches
 nothing. `scripts/bothy.sh`, the installer's name until #543, still works: it

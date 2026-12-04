@@ -17,7 +17,9 @@ const migrateHelp = `bothy migrate - move a box that runs from a git checkout (`
 
   bothy migrate --from DIR [--dry-run] [--mode full] [--host] [--bind ADDR] [--port N]
                 [--allow-dirty] [--without-cluster] [--INPUT VALUE ...]
-                [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC] [--require-attestation]
+                [--cluster-profile NAME] [--backup-mirror DIR]
+                [--root DIR] [--config-dir DIR] [--manifest SRC] [--checksums SRC]
+                [--skip-attestation | --require-attestation]
   bothy migrate --back --from DIR [--dry-run] [--root DIR] [--config-dir DIR]
 
 --dry-run reads and changes nothing. It prints what runs (the checkout's compose
@@ -53,6 +55,17 @@ cluster module: --cluster-network and --cluster-address are read from it, its ku
 token, CA and kubeconfig are copied. --without-cluster leaves it behind.
 --host also installs the host layer (` + "`bothy host install`" + `); a checkout user unit
 with the same name is moved into <root>/migration/units and put back by --back.
+The host layer gets the groups that do the jobs of the checkout's own units: the
+updater group where the checkout has the updater's units, the cluster group
+(its profile from the carried cluster overlay, or --cluster-profile) where it
+has minikube.service; groups an earlier ` + "`bothy host install`" + ` chose are kept. The
+checkout's BOTHY_BACKUP_MIRROR (its .env) becomes the host layer's backup
+mirror (--backup-mirror overrides it), so backups keep their second copy.
+The Keycloak master admin (KEYCLOAK_ADMIN_USER, DEV_LOGIN_PASSWORD) is signed
+in to on the running checkout first, read only: the installed keycloak-init
+needs it, so a password changed in Keycloak is a refusal, not a failed install.
+Like ` + "`bothy install`" + `, it refuses a release download whose attestation cannot
+be checked, before anything stops, unless --skip-attestation.
 `
 
 func cmdMigrate(args []string, flags map[string]string, g globals, io IO) error {
@@ -106,7 +119,16 @@ func cmdMigrate(args []string, flags map[string]string, g globals, io IO) error 
 		}
 		o.WaitTimeout = n
 	}
-	ho, err := hostOptions(o, map[string]string{}, io)
+	if err := attestFlags(&o, flags); err != nil {
+		return err
+	}
+	hf := map[string]string{}
+	for _, k := range []string{"cluster-profile", "backup-mirror"} {
+		if v, ok := flags[k]; ok {
+			hf[k] = v
+		}
+	}
+	ho, err := hostOptions(o, hf, io)
 	if err != nil {
 		return err
 	}

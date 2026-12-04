@@ -369,7 +369,7 @@ func applySetChange(ctx context.Context, h Host, o Options, rec *Receipt, sc set
 			// same version, other bytes (#569): a rebuilt or local manifest
 			return fmt.Errorf("the release manifest %s says release %s, as the box does, but it is not the manifest this box was installed from (sha256 %s, the receipt has %s): a module change never changes the release. Use the manifest the box was installed from", o.ManifestSrc, mm.Version, shortSHA(msha), shortSHA(rec.ManifestSHA256))
 		}
-		if err := checkAttestation(ctx, h, o.ChecksumsSrc, cb, out, o.RequireAttestation); err != nil {
+		if err := checkAttestation(ctx, h, o.ChecksumsSrc, cb, out, o.attestPolicy()); err != nil {
 			return err
 		}
 		m = mm

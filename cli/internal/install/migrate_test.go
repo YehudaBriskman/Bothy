@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -50,6 +52,10 @@ type migBox struct {
 	ranJust    []string
 	pendingRec bool
 	kc         *fakeKeycloak
+	// the live cluster's namespaces (`kubectl get namespaces -o name`), as
+	// the live box's: thales-dev is in the catalog, not in the cluster
+	namespaces string
+	kubeErr    bool
 }
 
 func writeFile(t *testing.T, p, s string, perm os.FileMode) {
@@ -65,7 +71,8 @@ func writeFile(t *testing.T, p, s string, perm os.FileMode) {
 func newMigBox(t *testing.T) *migBox {
 	t.Helper()
 	b := &migBox{fbox: newFbox(t, "full"), home: t.TempDir(), cs: map[string]*fakeContainer{},
-		userUnits: map[string]string{}, sysUnits: map[string]string{}}
+		userUnits: map[string]string{}, sysUnits: map[string]string{},
+		namespaces: "namespace/default\nnamespace/kube-system\nnamespace/thales-pre-prod\n"}
 	b.o.Inputs = nil
 	b.from = filepath.Join(b.home, "stacks")
 	// the checkout tree
@@ -271,6 +278,12 @@ func (b *migBox) Run(ctx context.Context, name string, args ...string) ([]byte, 
 			return []byte("running healthy\n"), nil
 		}
 		return []byte(c.State + "\n"), nil
+	case name == "kubectl":
+		rec()
+		if b.kubeErr {
+			return []byte("The connection to the server was refused"), fmt.Errorf("exit 1")
+		}
+		return []byte(b.namespaces), nil
 	case name == "just" || name == "env":
 		rec()
 		b.ranJust = append(b.ranJust, k)
@@ -376,7 +389,7 @@ func TestMigrateDryRunChangesNothing(t *testing.T) {
 		"import     DEV_LOGIN_PASSWORD GRAFANA_PASSWORD",
 		"BOX_IP         from .env",
 		"KUBE_NETWORK   from the node container thales-scc",
-		"KUBE_NAMESPACES from the checkout's kube catalog (" + kubeCatalogFile + ")",
+		"KUBE_NAMESPACES from the checkout's kube catalog, as the cluster (context thales-scc) has them",
 		"KUBE_CONFIGMAP from the checkout's kube catalog (" + kubeCatalogFile + ")",
 		"cluster overlay: carried as the cluster module, network thales-scc, node 192.168.49.2",
 		".env keys full does not use (left in the checkout): SOME_DEV_ONLY_KEY",
@@ -444,7 +457,7 @@ func TestMigrateAdoptsVerifiesAndRecords(t *testing.T) {
 		t.Errorf("receipt: migrated_from %q status %q modules %v", r.MigratedFrom, r.Status, r.Modules)
 	}
 	if r.Inputs["KUBE_NETWORK"] != "thales-scc" || r.Inputs["KUBE_NODE"] != "192.168.49.2" || r.Inputs["BOX_IP"] != "192.0.2.10" ||
-		r.Inputs["KUBE_NAMESPACES"] != "thales-dev,thales-pre-prod" || r.Inputs["KUBE_CONFIGMAP"] != "thales" {
+		r.Inputs["KUBE_NAMESPACES"] != "thales-pre-prod" || r.Inputs["KUBE_CONFIGMAP"] != "thales" {
 		t.Errorf("inputs: %v", r.Inputs)
 	}
 	for _, s := range []string{"POSTGRES_PASSWORD", "GRAFANA_PASSWORD", "OAUTH2_COOKIE_SECRET"} {
@@ -714,6 +727,7 @@ func TestSysHostAllowsOnlyMigratesShapes(t *testing.T) {
 		{"just", "--justfile", jf, "--working-directory", wd, "backup"},
 		{"just", "--justfile", jf, "--working-directory", wd, "up-auth"},
 		{"env", "BOTHY_UP_NO_BUILD=1", "BOTHY_IMAGE_TAG=abc123", "just", "--justfile", jf, "--working-directory", wd, "up-apps"},
+		{"kubectl", "--context", "thales-scc", "get", "namespaces", "-o", "name"},
 	} {
 		if !allowedCommand(ok[0], ok[1:]) {
 			t.Errorf("refused %v", ok)
@@ -730,6 +744,10 @@ func TestSysHostAllowsOnlyMigratesShapes(t *testing.T) {
 		{"env", "BOTHY_UP_NO_BUILD=1", "BOTHY_IMAGE_TAG=abc", "just", "--justfile", jf, "--working-directory", wd, "backup"},
 		{"env", "PATH=/tmp", "sh"},
 		{"sudo", "systemctl", "disable", "--now", "x"},
+		{"kubectl", "--context", "thales-scc", "delete", "namespace", "thales-dev"},
+		{"kubectl", "--context", "x;y", "get", "namespaces", "-o", "name"},
+		{"kubectl", "get", "namespaces"},
+		{"kubectl", "--context", "thales-scc", "get", "secrets", "-o", "name"},
 	} {
 		if allowedCommand(bad[0], bad[1:]) {
 			t.Errorf("allowed %v", bad)
@@ -866,5 +884,170 @@ func TestCheckoutConfigMap(t *testing.T) {
 	// the real checkout's catalog names the dev box's ConfigMap
 	if got := readCheckoutCatalog(filepath.Join("..", "..", "..")).configmap(); got != "thales" {
 		t.Errorf("this repository's kube catalog: %q", got)
+	}
+}
+
+// #542 decision 1: the namespaces carried are the catalog's that the LIVE
+// cluster has; a catalog namespace it lacks is a warning, not carried. A
+// cluster that cannot be asked carries the catalog unchecked, saying so. A
+// flag is carried as given, with a warning for what the cluster lacks.
+func TestMigrateNamespacesFromTheLiveCluster(t *testing.T) {
+	b := newMigBox(t)
+	b.mo.DryRun = true
+	out, err := b.migrate()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if b.mo.Inputs["KUBE_NAMESPACES"] != "" {
+		t.Fatalf("the caller's inputs changed")
+	}
+	if !strings.Contains(out, "KUBE_NAMESPACES from the checkout's kube catalog, as the cluster (context thales-scc) has them") ||
+		!strings.Contains(out, "names thales-dev, which the cluster (context thales-scc) does not have: not carried (bothy-ops acts in thales-pre-prod)") {
+		t.Errorf("live namespaces:\n%s", out)
+	}
+	if !slices.Contains(b.f.ran, "kubectl --context thales-scc get namespaces -o name") {
+		t.Errorf("the cluster was not asked: %v", b.f.ran)
+	}
+	// the real run carries only what the cluster has
+	b.mo.DryRun = false
+	if out, err := b.migrate(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if env := readEnvFile(t, filepath.Join(b.o.stackDir(), ".env")); env["KUBE_NAMESPACES"] != "thales-pre-prod" {
+		t.Errorf("KUBE_NAMESPACES in the installed .env: %q", env["KUBE_NAMESPACES"])
+	}
+
+	b = newMigBox(t)
+	b.mo.DryRun, b.kubeErr = true, true
+	if out, err := b.migrate(); err != nil || !strings.Contains(out, "could not be asked for its namespaces") || !strings.Contains(out, "unchecked") {
+		t.Errorf("unreachable cluster: %v\n%s", err, out)
+	}
+
+	b = newMigBox(t)
+	b.mo.DryRun = true
+	b.mo.Inputs = map[string]string{"KUBE_NAMESPACES": "thales-dev,thales-pre-prod"}
+	if out, err := b.migrate(); err != nil || !strings.Contains(out, "--cluster-namespaces names thales-dev, which the cluster") || !strings.Contains(out, "KUBE_NAMESPACES from --cluster-namespaces") {
+		t.Errorf("a flag: %v\n%s", err, out)
+	}
+}
+
+func readEnvFile(t *testing.T, p string) map[string]string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := ParseEnvFile(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// #590: a master admin password changed in Keycloak is a refusal before
+// anything stops (the dry run says it too), never a failed install after.
+func TestMigrateRefusesAChangedKeycloakAdmin(t *testing.T) {
+	b := newMigBox(t)
+	b.kc.admin = "changed-in-keycloak"
+	for _, dry := range []bool{true, false} {
+		b.mo.DryRun = dry
+		out, err := b.migrate()
+		if err == nil || !strings.Contains(out, "does not sign in with the checkout's DEV_LOGIN_PASSWORD") || !strings.Contains(out, "kcadm.sh set-password -r master --username admin") {
+			t.Fatalf("dry=%v: want a refusal: %v\n%s", dry, err, out)
+		}
+		if strings.Contains(out, checkoutEnv["DEV_LOGIN_PASSWORD"]) {
+			t.Errorf("printed the password")
+		}
+	}
+	for _, r := range b.f.ran {
+		if strings.HasPrefix(r, "docker stop") || strings.HasPrefix(r, "docker compose") {
+			t.Errorf("ran %q before refusing", r)
+		}
+	}
+	if b.runningNames() != checkoutRunning {
+		t.Errorf("the checkout changed: %s", b.runningNames())
+	}
+	// the right password: the check passes and says so
+	b.kc.admin = checkoutEnv["DEV_LOGIN_PASSWORD"]
+	b.mo.DryRun = true
+	if out, err := b.migrate(); err != nil || !strings.Contains(out, `the master admin "admin" signs in with DEV_LOGIN_PASSWORD`) {
+		t.Errorf("admin ok: %v\n%s", err, out)
+	}
+	// a Keycloak that does not answer is a refusal too
+	b.mo.HTTPDo = func(*http.Request) (*http.Response, error) { return nil, fmt.Errorf("connection refused") }
+	if out, err := b.migrate(); err == nil || !strings.Contains(out, "did not answer a sign-in check") {
+		t.Errorf("no answer: %v\n%s", err, out)
+	}
+}
+
+// #587/#588: with --host the host layer gets the groups whose units do the
+// checkout units' jobs (the updater's system units are DISABLED by then, as
+// the refusal demands), the cluster profile from the carried overlay, and the
+// checkout's BOTHY_BACKUP_MIRROR; --back keeps host.json, so they are
+// remembered.
+func TestMigrateHostGroupsAndMirror(t *testing.T) {
+	b := newMigBox(t)
+	putHostAsset(t, b.o.ChecksumsSrc, "2026.11.0")
+	mirror := filepath.Join(b.home, "mirror")
+	f, err := os.OpenFile(filepath.Join(b.from, ".env"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintf(f, "BOTHY_BACKUP_MIRROR=%s\n", mirror)
+	f.Close()
+	sys := b.mo.SystemUnitDir
+	writeFile(t, filepath.Join(sys, "bothy-updater.path"), "[Path]\nPathChanged="+b.from+"/x\n", 0o644)
+	writeFile(t, filepath.Join(sys, "bothy-updater.service"), "[Service]\nExecStart="+b.from+"/apps/bothy-ops/updater/run.sh\n", 0o644)
+	writeFile(t, filepath.Join(sys, "minikube.service"), "[Service]\nExecStartPost=/bin/bash "+b.from+"/scripts/minikube-node-ip.sh\n", 0o644)
+	b.sysUnits["bothy-updater.path"], b.sysUnits["bothy-updater.service"], b.sysUnits["minikube.service"] = "disabled", "static", "enabled"
+
+	b.mo.DryRun = true
+	out, err := b.migrate(func(mo *MigrateOptions) { mo.WithHost = true })
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"group updater  for bothy-updater.path, bothy-updater.service", "group cluster  for minikube.service, profile thales-scc",
+		"backup mirror " + mirror + " (from the checkout's .env)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dry run lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "left in the checkout): BOTHY_BACKUP_MIRROR") {
+		t.Errorf("the mirror is said to be left behind:\n%s", out)
+	}
+
+	b.mo.DryRun = false
+	if out, err := b.migrate(func(mo *MigrateOptions) { mo.WithHost = true }); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	hs, err := readHostState(b.mo.HostOptions)
+	if err != nil || hs == nil {
+		t.Fatalf("host.json: %v", err)
+	}
+	if strings.Join(hs.Groups, ",") != "core,cluster,updater" || hs.ClusterProfile != "thales-scc" || hs.BackupMirror != mirror {
+		t.Errorf("host.json: %+v", hs)
+	}
+	env := readEnvFile(t, filepath.Join(b.o.hostDir(), "host.env"))
+	if env["BOTHY_BACKUP_MIRROR"] != mirror || env["BOTHY_COLLECTOR_K8S_CONTEXT"] != "thales-scc" {
+		t.Errorf("host.env: %v", env)
+	}
+	for _, u := range []string{"bothy-updater.path", "bothy-updates-discover.timer", "bothy-inventory.timer", "bothy-cluster-auth.timer"} {
+		if _, mine := ours(filepath.Join(b.mo.UserUnitDir, u)); !mine {
+			t.Errorf("%s was not installed", u)
+		}
+	}
+	if out, err := b.migrate(func(mo *MigrateOptions) { mo.Back = true }); err != nil {
+		t.Fatalf("--back: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(b.mo.UserUnitDir, "bothy-cluster-auth.timer")); err == nil {
+		t.Error("--back left the host layer's cluster unit")
+	}
+	// again: a mirror given as a flag wins over the remembered one
+	other := filepath.Join(b.home, "other-mirror")
+	if out, err := b.migrate(func(mo *MigrateOptions) { mo.WithHost, mo.BackupMirror, mo.BackupMirrorSet = true, other, true }); err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if hs, _ := readHostState(b.mo.HostOptions); hs == nil || hs.BackupMirror != other || !contains(hs.Groups, HostUpdater) {
+		t.Errorf("again: %+v", hs)
 	}
 }

@@ -18,7 +18,7 @@ import (
 
 const hostHelp = `bothy host - the host half of an installed box: systemd units for the backup and the collector
 
-  bothy host install [--with GROUP,...] [--cluster-profile NAME] [--dry-run]
+  bothy host install [--with GROUP,...] [--cluster-profile NAME] [--backup-mirror DIR|none] [--dry-run]
                      [--root DIR] [--config-dir DIR] [--checksums SRC] [--host-asset SRC] [--require-attestation]
   bothy host status  [--root DIR]
   bothy host remove  [--dry-run] [--root DIR]
@@ -35,6 +35,11 @@ against the release's checksums.txt) to <root>/host/<version>, points
   cluster       bothy-minikube.service: start the minikube profile --cluster-profile
                 with the machine (system unit).
   windows-host  bothy-wsl-fix-mtu.service: WSL's eth0 MTU fix (system unit).
+
+--backup-mirror DIR sets the backup's second copy (BOTHY_BACKUP_MIRROR in host.env:
+the small sets are copied there, on another device); it is remembered, and
+--backup-mirror none clears it. status warns while a box has no mirror.
+--with may be repeated; the groups are merged.
 
 bothy never runs sudo: for a system unit it writes the file under <root>/host/units
 and prints the sudo commands that copy it into /etc/systemd/system and enable it.
@@ -56,7 +61,7 @@ func cmdHost(args []string, flags map[string]string, g globals, io IO) error {
 	}
 	for k := range flags {
 		switch k {
-		case "dry-run", "root", "config-dir", "checksums", "manifest", "with", "cluster-profile", "host-asset", "require-attestation":
+		case "dry-run", "root", "config-dir", "checksums", "manifest", "with", "cluster-profile", "backup-mirror", "host-asset", "require-attestation":
 		default:
 			return usagef("unknown flag --%s for `bothy host %s`", k, verb)
 		}
@@ -85,6 +90,21 @@ func cmdHost(args []string, flags map[string]string, g globals, io IO) error {
 func hostOptions(o install.Options, flags map[string]string, io IO) (install.HostOptions, error) {
 	home := io.Getenv("HOME")
 	ho := install.HostOptions{Options: o, Home: home, ClusterProfile: flags["cluster-profile"], AssetSrc: flags["host-asset"]}
+	if v, ok := flags["cluster-profile"]; ok && (v == "" || v == noValue || v == "true") {
+		return ho, usagef("--cluster-profile needs a minikube profile name")
+	}
+	if v, ok := flags["backup-mirror"]; ok {
+		switch {
+		case v == "" || v == noValue || v == "true":
+			return ho, usagef("--backup-mirror needs a directory on another device (or none)")
+		case v == "none":
+			ho.BackupMirror, ho.BackupMirrorSet = "", true
+		case !filepath.IsAbs(v):
+			return ho, usagef("--backup-mirror %q must be an absolute path", v)
+		default:
+			ho.BackupMirror, ho.BackupMirrorSet = filepath.Clean(v), true
+		}
+	}
 	if v := flags["with"]; v != "" && v != noValue {
 		for _, g := range strings.Split(v, ",") {
 			if g = strings.TrimSpace(g); g != "" {

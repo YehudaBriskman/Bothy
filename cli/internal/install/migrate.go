@@ -262,6 +262,13 @@ type migration struct {
 	inputs      map[string]string // input name -> where its value comes from
 	otherKeys   []string
 	refusals    []string
+	warnings    []string // printed, not refused
+	kcAdminOK   string   // the master admin sign-in check passed (#590)
+	hostGroups  []string // --host: the opt-in groups the host layer gets (#587)
+	hostProfile string
+	hostWhy     map[string]string // group -> the checkout units it replaces
+	mirror      string            // --host: BOTHY_BACKUP_MIRROR the host layer gets (#588)
+	mirrorFrom  string
 	notes       []string
 	notesBind   string // the checkout's notes folder, bound as NOTES_DIR
 	getenv      func(string) string
@@ -400,6 +407,10 @@ func inventory(ctx context.Context, h Host, mo MigrateOptions) (*migration, erro
 	m.readState()
 	m.readUnits(ctx, h)
 	m.readPorts()
+	m.checkKeycloakAdmin(ctx)
+	if mo.WithHost {
+		m.planHost()
+	}
 	return m, nil
 }
 
@@ -414,25 +425,20 @@ func (m *migration) readCluster(ctx context.Context, h Host) {
 		m.mo.Inputs = map[string]string{}
 	}
 	m.addModules = append(m.addModules, "cluster")
-	// bothy-ops' scope (#576): the namespaces the checkout's kube catalog acts
-	// in, carried as --cluster-namespaces. A flag wins; a file that does not
-	// read or holds a value the input refuses leaves it unset (the input is
-	// optional: kube verbs off, nothing else lost) rather than guessing.
+	m.readClusterNode(ctx, h)
 	cat := readCheckoutCatalog(m.mo.From)
-	if m.mo.Inputs["KUBE_NAMESPACES"] == "" {
-		if ns := cat.namespaces(); ns != "" {
-			m.mo.Inputs["KUBE_NAMESPACES"] = ns
-			m.inputs["KUBE_NAMESPACES"] = "the checkout's kube catalog (" + kubeCatalogFile + ")"
-		}
-	}
-	// The editable ConfigMap (#582), from the same file and by the same rule:
-	// exactly one valid name, else unset (no ConfigMap editable, nothing else lost).
+	m.readNamespaces(ctx, h, cat)
+	// The editable ConfigMap (#582), from the checkout's kube catalog: exactly
+	// one valid name, else unset (no ConfigMap editable, nothing else lost).
 	if m.mo.Inputs["KUBE_CONFIGMAP"] == "" {
 		if cm := cat.configmap(); cm != "" {
 			m.mo.Inputs["KUBE_CONFIGMAP"] = cm
 			m.inputs["KUBE_CONFIGMAP"] = "the checkout's kube catalog (" + kubeCatalogFile + ")"
 		}
 	}
+}
+
+func (m *migration) readClusterNode(ctx context.Context, h Host) {
 	if m.mo.Inputs["KUBE_NETWORK"] != "" && m.mo.Inputs["KUBE_NODE"] != "" {
 		m.clusterFrom = "flags"
 		return
@@ -468,6 +474,78 @@ func (m *migration) readCluster(ctx context.Context, h Host) {
 		}
 	}
 	m.refuse("the checkout runs its cluster overlay, but no cluster node was found on the networks its containers joined: pass --cluster-network and --cluster-address, or --without-cluster to migrate without it")
+}
+
+// clusterContext is the kube context the checkout's own scripts use
+// (gen-kube-token.sh: KUBE_CONTEXT, default its minikube profile), which is
+// also the profile the host layer's cluster group starts.
+func (m *migration) clusterContext() string {
+	if p := m.mo.ClusterProfile; p != "" {
+		return p
+	}
+	return m.checkoutVar("KUBE_CONTEXT", m.mo.Inputs["KUBE_NETWORK"])
+}
+
+// readNamespaces is bothy-ops' scope (#576), carried as --cluster-namespaces:
+// the namespaces of the checkout's kube catalog that the LIVE cluster has
+// (#542 decision 1). The catalog may name a namespace the cluster lacks (the
+// live box's thales-dev); carried, it made cluster-auth skip bothy-ops'
+// account. So the cluster is asked, read only, and a catalog namespace it
+// lacks is a warning, not carried. A flag wins (and is checked the same way).
+// When the cluster cannot be asked, the catalog is carried as it is, with a
+// warning that it was not checked.
+func (m *migration) readNamespaces(ctx context.Context, h Host, cat checkoutCatalog) {
+	flag := m.mo.Inputs["KUBE_NAMESPACES"]
+	want := cat.Namespaces
+	if flag != "" {
+		want = strings.Split(flag, ",")
+	}
+	if len(want) == 0 {
+		return
+	}
+	kctx := m.clusterContext()
+	var live map[string]bool
+	if profileRe.MatchString(kctx) {
+		if b, err := h.Run(ctx, "kubectl", "--context", kctx, "get", "namespaces", "-o", "name"); err == nil {
+			live = map[string]bool{}
+			for _, l := range strings.Fields(string(b)) {
+				live[strings.TrimPrefix(l, "namespace/")] = true
+			}
+		} else {
+			m.warnings = append(m.warnings, fmt.Sprintf("the cluster (context %s) could not be asked for its namespaces (%s): %s carried unchecked", kctx, firstLine(string(b)), strings.Join(want, ",")))
+		}
+	}
+	var keep, gone []string
+	for _, ns := range want {
+		if live == nil || live[ns] {
+			keep = append(keep, ns)
+		} else {
+			gone = append(gone, ns)
+		}
+	}
+	if len(gone) > 0 {
+		if flag != "" {
+			m.warnings = append(m.warnings, fmt.Sprintf("--cluster-namespaces names %s, which the cluster (context %s) does not have: cluster-auth will skip bothy-ops' account until it does (its kube verbs answer 503)", strings.Join(gone, ","), kctx))
+		} else {
+			m.warnings = append(m.warnings, fmt.Sprintf("the checkout's kube catalog (%s) names %s, which the cluster (context %s) does not have: not carried (bothy-ops acts in %s)", kubeCatalogFile, strings.Join(gone, ","), kctx, dashIfEmpty(strings.Join(keep, ","))))
+		}
+	}
+	v := strings.Join(keep, ",")
+	if v != "" && CheckInput("namespaces", v) != nil {
+		v = ""
+	}
+	if flag != "" {
+		return // a flag is the person's choice: warned about, carried as given
+	}
+	if v == "" {
+		return
+	}
+	m.mo.Inputs["KUBE_NAMESPACES"] = v
+	if live != nil {
+		m.inputs["KUBE_NAMESPACES"] = "the checkout's kube catalog, as the cluster (context " + kctx + ") has them"
+	} else {
+		m.inputs["KUBE_NAMESPACES"] = "the checkout's kube catalog (" + kubeCatalogFile + "), unchecked"
+	}
 }
 
 // kubeCatalogFile is the checkout's kube catalog as GET /kube/catalog serves it:
@@ -931,8 +1009,9 @@ func pathMentioned(s, dir string) bool {
 	}
 }
 
-// hostReplacement names the host layer's unit that does a checkout unit's job.
-func hostReplacement(name string) string {
+// hostReplacementSpec is the host layer's unit that does a checkout unit's
+// job (nil when there is none).
+func hostReplacementSpec(name string) *hostUnitSpec {
 	want := name
 	switch {
 	case strings.HasPrefix(name, "stacks-backup."):
@@ -940,12 +1019,90 @@ func hostReplacement(name string) string {
 	case strings.HasPrefix(name, "minikube."), strings.HasPrefix(name, "wsl-fix-mtu."):
 		want = "bothy-" + name
 	}
-	for _, u := range hostUnits {
-		if u.Name == want {
-			return u.Name + " (host layer, group " + u.Group + ")"
+	for i := range hostUnits {
+		if hostUnits[i].Name == want {
+			return &hostUnits[i]
 		}
 	}
+	return nil
+}
+
+// hostReplacement names the host layer's unit that does a checkout unit's job.
+func hostReplacement(name string) string {
+	if u := hostReplacementSpec(name); u != nil {
+		return u.Name + " (host layer, group " + u.Group + ")"
+	}
 	return ""
+}
+
+// planHost (--host) is #587: the host layer gets the groups whose units do the
+// jobs of the checkout's own units, whatever their enabled state (the updater's
+// system units must be DISABLED before the real run, so "enabled" cannot be the
+// test). Without them the installed box had no pod logs (cluster: the token
+// unit copies kubernetes.alloy) and Settings > Updates said `checkout`
+// (updater: discovery). Groups an earlier `bothy host install` chose are kept,
+// and its cluster profile; a flag wins. The cluster group needs the cluster
+// module carried (its token unit reads KUBE_NODE) and a profile. And #588: the
+// checkout's BOTHY_BACKUP_MIRROR becomes the host layer's mirror.
+func (m *migration) planHost() {
+	m.hostWhy = map[string]string{}
+	groups := map[string]bool{}
+	prev, _ := readHostState(m.mo.HostOptions)
+	if prev != nil {
+		for _, g := range optGroups(prev.Groups) {
+			groups[g] = true
+			m.hostWhy[g] = "chosen by an earlier `bothy host install`"
+		}
+	}
+	m.hostProfile = m.mo.ClusterProfile
+	if m.hostProfile == "" && prev != nil {
+		m.hostProfile = prev.ClusterProfile
+	}
+	for _, u := range m.units {
+		spec := hostReplacementSpec(u.Name)
+		if spec == nil || spec.Group == HostCore {
+			continue
+		}
+		if spec.Group == HostCluster && !m.st.hasModule("cluster") {
+			m.notes = append(m.notes, "the cluster host group (for "+u.Name+"): not installed, the cluster module is not carried")
+			continue
+		}
+		if !groups[spec.Group] {
+			m.hostWhy[spec.Group] = ""
+		}
+		groups[spec.Group] = true
+		if w := m.hostWhy[spec.Group]; !strings.Contains(w, u.Name) {
+			m.hostWhy[spec.Group] = strings.TrimPrefix(w+", "+u.Name, ", ")
+		}
+	}
+	if groups[HostCluster] && m.hostProfile == "" {
+		m.hostProfile = m.clusterContext()
+	}
+	if groups[HostCluster] && !profileRe.MatchString(m.hostProfile) {
+		m.refuse("the host layer's cluster group needs the minikube profile to start, and none was found: pass --cluster-profile NAME")
+	}
+	for _, g := range HostGroups() {
+		if groups[g] {
+			m.hostGroups = append(m.hostGroups, g)
+		}
+	}
+	switch {
+	case m.mo.BackupMirrorSet:
+		m.mirror, m.mirrorFrom = m.mo.BackupMirror, "--backup-mirror"
+	case prev != nil && prev.BackupMirror != "":
+		m.mirror, m.mirrorFrom = prev.BackupMirror, "an earlier `bothy host install`"
+	case m.env["BOTHY_BACKUP_MIRROR"] != "":
+		m.mirror, m.mirrorFrom = filepath.Clean(m.env["BOTHY_BACKUP_MIRROR"]), "the checkout's .env"
+	}
+	if m.mirror != "" {
+		ho := m.mo.HostOptions
+		ho.BackupMirror = m.mirror
+		if !filepath.IsAbs(m.mirror) {
+			m.refuse("BOTHY_BACKUP_MIRROR %q (from %s) is not an absolute path: pass --backup-mirror DIR", m.mirror, m.mirrorFrom)
+		} else if err := checkMirror(ho); err != nil {
+			m.refuse("%v (from %s): pass --backup-mirror DIR", err, m.mirrorFrom)
+		}
+	}
 }
 
 var portRe = regexp.MustCompile(`(?:([0-9.]+|\[::\]|::):)?(\d+)->(\d+)/tcp`)
@@ -1089,7 +1246,16 @@ func (m *migration) print(p func(string, ...any)) {
 		}
 	}
 	if len(m.otherKeys) > 0 {
-		p("  .env keys %s does not use (left in the checkout): %s", mo.Mode, strings.Join(m.otherKeys, " "))
+		var left []string
+		for _, k := range m.otherKeys {
+			if k == "BOTHY_BACKUP_MIRROR" && m.mirror != "" {
+				continue // carried into the host layer (below)
+			}
+			left = append(left, k)
+		}
+		if len(left) > 0 {
+			p("  .env keys %s does not use (left in the checkout): %s", mo.Mode, strings.Join(left, " "))
+		}
 	}
 
 	p("\nlive state (copied after the checkout stops, verified by hash; the originals are never changed; the notes are bound, not copied):")
@@ -1136,8 +1302,29 @@ func (m *migration) print(p func(string, ...any)) {
 		p("  %-6s %-32s %-9s %s%s", kind, u.Name, u.State, act, rep)
 	}
 
+	if mo.WithHost {
+		p("\nthe host layer (--host): core (the backup, the collector)")
+		for _, g := range m.hostGroups {
+			extra := ""
+			if g == HostCluster {
+				extra = ", profile " + m.hostProfile
+			}
+			p("  group %-8s for %s%s", g, dashIfEmpty(m.hostWhy[g]), extra)
+		}
+		if m.mirror != "" {
+			p("  backup mirror %s (from %s): BOTHY_BACKUP_MIRROR in host.env, the second copy of the small sets", m.mirror, m.mirrorFrom)
+		} else {
+			p("  backup mirror: none (the checkout sets no BOTHY_BACKUP_MIRROR): the backups share a device with the data; --backup-mirror DIR sets one")
+		}
+	} else if m.env["BOTHY_BACKUP_MIRROR"] != "" {
+		p("\nbackup mirror: the checkout's BOTHY_BACKUP_MIRROR goes with the host layer (--host); without it the installed box has no backup units, so no second copy")
+	}
+
 	p("\nKeycloak: realm devbox, its users and sessions live in Postgres (%s, adopted); the issuer stays http://%s:8090/realms/devbox (BOX_IP from %s)",
 		adoptedName(m.st, "postgres"), dashIfEmpty(m.inputValue("BOX_IP")), dashIfEmpty(m.inputs["BOX_IP"]))
+	if m.kcAdminOK != "" {
+		p("  %s: the installed keycloak-init signs in the same way", m.kcAdminOK)
+	}
 	p("  the adopted realm was imported from the checkout's file: after the install the oauth2-proxy client also accepts the installed edge's redirect URI (the old one stays) and the headlamp client is enabled with the installed secret, over Keycloak's admin API as KEYCLOAK_ADMIN_USER with DEV_LOGIN_PASSWORD; the way back undoes both")
 
 	p("\nports:")
@@ -1157,12 +1344,22 @@ func (m *migration) print(p func(string, ...any)) {
 		}
 	}
 
+	if len(m.warnings) > 0 {
+		p("\nwarnings (not refusals):")
+		for _, w := range m.warnings {
+			p("  - %s", w)
+		}
+	}
+
 	p("\nnot migrated / unsupported:")
 	if m.cluster && mo.WithoutCluster {
 		p("  - the cluster overlay (compose.cluster.yml): dropped with --without-cluster")
 	}
-	if m.st.hasModule("cluster") {
-		p("  - the cluster's token unit: after the checkout's minikube.service is retired, `bothy host install --with cluster --cluster-profile %s` mints the tokens on a timer (until then the copied ones are used)", m.mo.Inputs["KUBE_NETWORK"])
+	if m.st.hasModule("cluster") && !contains(m.hostGroups, HostCluster) {
+		p("  - the cluster's token unit (pod logs, fresh tokens): `bothy migrate --host` installs it where the checkout has minikube.service; otherwise `bothy host install --with cluster --cluster-profile %s` (until then the copied tokens are used and Alloy ships no pod logs)", dashIfEmpty(m.clusterContext()))
+	}
+	if contains(m.hostGroups, HostCluster) {
+		p("  - bothy-minikube.service, the host layer's replacement of minikube.service, is a system unit: its sudo commands are printed after the install, never run")
 	}
 	for _, u := range m.unknown {
 		p("  - paths.tsv row %s: this binary does not know where it belongs", u)
@@ -1271,6 +1468,11 @@ func (m *migration) apply(ctx context.Context, h Host, out io.Writer) error {
 	}
 	man, _, err := VerifyManifest(mb, cb, o.BinaryVersion, PinnedManifestSHA)
 	if err != nil {
+		return fmt.Errorf("%w (nothing was changed)", err)
+	}
+	// the attestation too, before anything stops (install checks it again):
+	// fail closed (#542 decision 5) unless --skip-attestation
+	if err := checkAttestation(ctx, h, o.ChecksumsSrc, cb, out, o.attestPolicy()); err != nil {
 		return fmt.Errorf("%w (nothing was changed)", err)
 	}
 	// pull every image while the checkout still serves: the downtime is the switch, not the download
@@ -1414,6 +1616,9 @@ func (m *migration) apply(ctx context.Context, h Host, out io.Writer) error {
 		_ = writeMigration(mo, rec)
 		ho := mo.HostOptions
 		ho.Options = o
+		// #587/#588: the groups that replace the checkout's units, and its mirror
+		ho.Groups, ho.ClusterProfile = m.hostGroups, m.hostProfile
+		ho.BackupMirror, ho.BackupMirrorSet = m.mirror, true
 		if err := InstallWithHost(ctx, h, ho, out); err != nil {
 			return fail("install", err)
 		}

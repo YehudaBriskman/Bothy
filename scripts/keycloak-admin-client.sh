@@ -153,6 +153,22 @@ for r in viewer editor operator admin shell; do
 done
 echo "  keycloak: $sa holds realm-management view-users and no other client role"
 
+# The admin API's audience (Keycloak 26.8). The admin REST API now accepts a
+# token only when it carries scope kc-admin-api, whose mapper adds the realm's
+# admin API URL to `aud`; without it every call answers 401 to a token that
+# holds view-users, and Settings > Users answered 502 - on a fresh checkout as
+# on the live box, migrate or not (found in the #542 cutover lab, 2026-12).
+# Keycloak creates the scope in every realm on upgrade, but makes it a default
+# only of its own admin clients, so this client is given it. Idempotent; on a
+# Keycloak without the scope there is nothing to add.
+scope_id="$(kc get client-scopes -r devbox --fields id,name --format csv --noquotes | grep ',kc-admin-api$' | cut -d, -f1 || true)"
+if [ -n "$scope_id" ]; then
+  kc update "clients/$id/default-client-scopes/$scope_id" -r devbox -b '{}' >/dev/null
+  echo "  keycloak: bothy-admin's tokens carry kc-admin-api (the admin API's audience)"
+else
+  echo "  keycloak: no kc-admin-api client scope in this Keycloak - nothing to add"
+fi
+
 got="$(kc get "clients/$id/client-secret" -r devbox --fields value --format csv --noquotes)"
 [ "$got" = "$CLIENT_SECRET" ] || { echo "  keycloak: the stored secret does not match the file" >&2; exit 1; }
 echo "  keycloak: secret matches"

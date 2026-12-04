@@ -376,7 +376,7 @@ func SelfUpdate(ctx context.Context, h Host, o Options, so SelfOptions, out io.W
 		return false, err
 	}
 	p("manifest: release-manifest.json sha256 %s matches checksums.txt; version %s commit %s", msha[:12], m.Version, m.Commit[:12])
-	if err := checkAttestation(ctx, h, src.assetURL(target, "checksums.txt"), cb, out, o.RequireAttestation); err != nil {
+	if err := checkAttestation(ctx, h, src.assetURL(target, "checksums.txt"), cb, out, o.attestPolicy()); err != nil {
 		return false, err
 	}
 
